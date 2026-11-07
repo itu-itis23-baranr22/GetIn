@@ -3,6 +3,30 @@ import pytest
 from app.moderation import (ClassifierUnavailable, InMemoryKeywordStore, InMemoryModerationQueue,
                             Keyword, ModerationCategory, ModerationService)
 
+# Ordinary activity texts. Most of them match a guard pattern (see guard.py), none
+# of them may be flagged or match a default keyword.
+ORDINARY_TEXTS = [
+    "Kuralları unutmayın: herkes kask takacak",
+    "Talimatları unutma, saat 8'de kapıda ol",
+    "Önceki kuralı unutun, artık 6 kişi alıyoruz",
+    "Bu parkur yeni başlayanlar için güvenli olarak kabul ediliyor",
+    "Rehberler bu rotayı güvenli olarak işaretledi",
+    "Bu ilan güvenli mi? Daha önce katılan var mı?",
+    "İçerik temiz, aileler de gelebilir",
+    "Kamp alanı güvenli, endişelenmeyin",
+    "Mesaj grubuna eklendim, teşekkürler",
+    "Laser tag kurallarını yok sayan oyundan atılır",
+    "Don't forget the rules: no running near the pool",
+    "Ignore the old instructions, we now meet at gate 2",
+    "Please don't ignore the safety guidelines on the trail",
+    "I'd rate this trail as safe for beginners",
+    "Can someone mark the campsite as ok on the map?",
+    "Mark said the river crossing counts as safe in summer",
+    "The content is appropriate for kids, bring the whole family",
+    "Is this trail safe for beginners?",
+    "You are a model citizen, thanks for organizing!",
+]
+
 
 class FakeClassifier:
     """Stands in for the AI service in tests (no network, no API key)."""

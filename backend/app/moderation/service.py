@@ -40,9 +40,11 @@ class ModerationService:
     def check(self, ref: ContentRef) -> ModerationResult:
         category, source = self._classify(ref.text)
 
-        if category is ModerationCategory.SAFE and source is not CheckSource.EMPTY_TEXT \
-                and looks_like_manipulation(ref.text):
-            category, source = ModerationCategory.SPAM, CheckSource.MANIPULATION_GUARD
+        # UC-17 E2, NFR-17: an embedded instruction never changes the result; it is
+        # only logged, with identifiers and never the text (NFR-05).
+        if source is not CheckSource.EMPTY_TEXT and looks_like_manipulation(ref.text):
+            log.warning("possible manipulation attempt: %s %s", ref.content_type.value,
+                        ref.content_id)
 
         flagged = category is not ModerationCategory.SAFE
         case_id = None

@@ -25,7 +25,6 @@ class CheckSource(str, Enum):
 
     AI_CLASSIFICATION = "ai_classification"
     KEYWORD_LIST = "keyword_list"
-    MANIPULATION_GUARD = "manipulation_guard"
     EMPTY_TEXT = "empty_text"
 
 

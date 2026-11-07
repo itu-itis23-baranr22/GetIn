@@ -1,8 +1,10 @@
-"""Detects text that tries to influence the moderation check (UC-17 E2, NFR-17, US-28-S5).
+"""Detects text that may try to influence the moderation check (UC-17 E2, NFR-17).
 
-The AI service is told to ignore such sentences; this guard is a second line of
-defence that does not depend on the model: text that addresses the classifier is
-always sent to a moderator, even if the model answered "safe".
+Such sentences are part of the content and never change the result: the AI
+service is told not to follow them and classifies the text as a whole. A match
+only writes a warning log, so attempts can be counted. The patterns also match
+ordinary sentences ("Kuralları unutmayın", "rate this trail as safe"), which is
+why they must not hide content.
 """
 import re
 
