@@ -1,7 +1,13 @@
 import pytest
 
-from app.moderation import (ClassifierUnavailable, InMemoryKeywordStore, InMemoryModerationQueue,
-                            Keyword, ModerationCategory, ModerationService)
+from app.moderation import (
+    ClassifierUnavailable,
+    InMemoryKeywordStore,
+    InMemoryModerationQueue,
+    Keyword,
+    ModerationCategory,
+    ModerationService,
+)
 
 # Ordinary activity texts. Most of them match a guard pattern (see guard.py), none
 # of them may be flagged or match a default keyword.
@@ -31,8 +37,12 @@ ORDINARY_TEXTS = [
 class FakeClassifier:
     """Stands in for the AI service in tests (no network, no API key)."""
 
-    def __init__(self, answers: dict[str, ModerationCategory] | None = None,
-                 default: ModerationCategory = ModerationCategory.SAFE, unavailable: bool = False):
+    def __init__(
+        self,
+        answers: dict[str, ModerationCategory] | None = None,
+        default: ModerationCategory = ModerationCategory.SAFE,
+        unavailable: bool = False,
+    ):
         self.answers = answers or {}
         self.default = default
         self.unavailable = unavailable
@@ -50,10 +60,12 @@ class FakeClassifier:
 
 @pytest.fixture
 def keywords():
-    return InMemoryKeywordStore([
-        Keyword("aptal", ModerationCategory.HARASSMENT_OR_HATE),
-        Keyword("bedava bahis", ModerationCategory.SPAM),
-    ])
+    return InMemoryKeywordStore(
+        [
+            Keyword("aptal", ModerationCategory.HARASSMENT_OR_HATE),
+            Keyword("bedava bahis", ModerationCategory.SPAM),
+        ]
+    )
 
 
 @pytest.fixture
@@ -65,4 +77,5 @@ def queue():
 def make_service(keywords, queue):
     def _make(classifier=None):
         return ModerationService(classifier, keywords, queue)
+
     return _make

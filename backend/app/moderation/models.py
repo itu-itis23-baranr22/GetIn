@@ -1,10 +1,11 @@
 """Data types of the content moderation service (WBS-14.1, FR-44 – FR-46)."""
+
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 
 
-class ModerationCategory(str, Enum):
+class ModerationCategory(StrEnum):
     """Classes of FR-44. Everything except SAFE is flagged for review."""
 
     SAFE = "safe"
@@ -14,13 +15,13 @@ class ModerationCategory(str, Enum):
     DANGEROUS = "dangerous"
 
 
-class ContentType(str, Enum):
+class ContentType(StrEnum):
     LISTING = "listing"
     MESSAGE = "message"
     BIO = "bio"
 
 
-class CheckSource(str, Enum):
+class CheckSource(StrEnum):
     """Which check produced the result (stored on the moderation case)."""
 
     AI_CLASSIFICATION = "ai_classification"
@@ -28,7 +29,7 @@ class CheckSource(str, Enum):
     EMPTY_TEXT = "empty_text"
 
 
-class Visibility(str, Enum):
+class Visibility(StrEnum):
     """Who may see a piece of content after the check (FR-45)."""
 
     PUBLIC = "public"
@@ -38,7 +39,7 @@ class Visibility(str, Enum):
     PARTICIPANTS_ONLY = "participants_only"
 
 
-class CaseStatus(str, Enum):
+class CaseStatus(StrEnum):
     OPEN = "open"
     RESOLVED = "resolved"
 
@@ -66,7 +67,7 @@ class ModerationCase:
     category: ModerationCategory
     source: CheckSource
     status: CaseStatus = CaseStatus.OPEN
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 @dataclass(frozen=True)

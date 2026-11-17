@@ -3,9 +3,11 @@
 Moderators maintain the list in the moderation dashboard (WBS-15.1); until the
 database exists, an in-memory store with the same interface is used.
 """
+
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Protocol
+from typing import Protocol
 
 from .models import ModerationCategory
 from .text import normalize

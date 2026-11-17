@@ -1,4 +1,5 @@
 """Text normalisation shared by the keyword list and the manipulation guard."""
+
 import re
 import unicodedata
 

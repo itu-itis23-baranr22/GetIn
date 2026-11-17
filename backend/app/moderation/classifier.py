@@ -5,6 +5,7 @@ sent as data inside a JSON object, the instructions are in the system
 instruction, and the answer must match a fixed JSON schema; any other answer is
 rejected and the caller falls back to the keyword list (FR-46, NFR-11).
 """
+
 import json
 import logging
 from typing import Any, Protocol
@@ -91,20 +92,29 @@ def parse_response(raw: str | None) -> ModerationCategory:
 
 
 class GeminiClassifier:
-    def __init__(self, api_key: str | None = None, model: str = DEFAULT_MODEL,
-                 timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS, client: Any = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str = DEFAULT_MODEL,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        client: Any = None,
+    ) -> None:
         self.model = model
         if timeout_seconds < MIN_TIMEOUT_SECONDS:
-            log.warning("Moderation timeout %gs is below the Gemini API minimum; using %gs.",
-                        timeout_seconds, MIN_TIMEOUT_SECONDS)
+            log.warning(
+                "Moderation timeout %gs is below the Gemini API minimum; using %gs.",
+                timeout_seconds,
+                MIN_TIMEOUT_SECONDS,
+            )
             timeout_seconds = MIN_TIMEOUT_SECONDS
         self.timeout_seconds = timeout_seconds
         if client is None:
             from google import genai
             from google.genai import types
 
-            client = genai.Client(api_key=api_key,
-                                  http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000)))
+            client = genai.Client(
+                api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_seconds * 1000))
+            )
         self._client = client
 
     def _config(self) -> Any:
@@ -117,18 +127,24 @@ class GeminiClassifier:
             response_schema=RESPONSE_SCHEMA,
             temperature=0,
             # The classifier must be able to read harmful text in order to flag it.
-            safety_settings=[types.SafetySetting(category=c, threshold=off) for c in _BLOCKED_CATEGORY],
+            safety_settings=[
+                types.SafetySetting(category=c, threshold=off) for c in _BLOCKED_CATEGORY
+            ],
         )
 
     def classify(self, text: str) -> ModerationCategory:
         try:
             response = self._client.models.generate_content(
-                model=self.model, contents=build_user_content(text), config=self._config())
+                model=self.model, contents=build_user_content(text), config=self._config()
+            )
         except Exception as exc:  # network error, timeout, quota (429), server error
             # The error message is not logged: it may repeat parts of the request.
             status = getattr(exc, "code", None)  # HTTP status of google.genai.errors.APIError
-            log.warning("AI classification unavailable: %s%s", type(exc).__name__,
-                        f" (HTTP {status})" if isinstance(status, int) else "")
+            log.warning(
+                "AI classification unavailable: %s%s",
+                type(exc).__name__,
+                f" (HTTP {status})" if isinstance(status, int) else "",
+            )
             raise ClassifierUnavailable(str(exc)) from exc
 
         blocked = _blocked_category(response)
@@ -143,7 +159,10 @@ def _blocked_category(response: Any) -> ModerationCategory | None:
     if feedback and getattr(feedback, "block_reason", None):
         return _category_from_ratings(getattr(feedback, "safety_ratings", None))
     candidates = getattr(response, "candidates", None) or []
-    if candidates and _enum_name(getattr(candidates[0], "finish_reason", None)) in _BLOCKING_FINISH_REASONS:
+    if (
+        candidates
+        and _enum_name(getattr(candidates[0], "finish_reason", None)) in _BLOCKING_FINISH_REASONS
+    ):
         return _category_from_ratings(getattr(candidates[0], "safety_ratings", None))
     return None
 

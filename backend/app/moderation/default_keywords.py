@@ -10,6 +10,7 @@ words that begin ordinary words are therefore left out: "göt" (got), "piç"
 (seksen), "meth" (method), "aq" (aqua). "uyuşturucu sat" is used instead of
 "uyuşturucu", so that "Uyuşturucuya hayır yürüyüşü" does not match.
 """
+
 from .keywords import Keyword
 from .models import ModerationCategory
 
@@ -19,17 +20,33 @@ def _keywords(category: ModerationCategory, *texts: str) -> list[Keyword]:
 
 
 DEFAULT_KEYWORDS: tuple[Keyword, ...] = (
-    *_keywords(ModerationCategory.HARASSMENT_OR_HATE,
-               # Turkish
-               "aptal", "salak", "gerizekalı", "geri zekalı", "şerefsiz", "orospu", "yavşak",
-               "siktir", "amk",
-               # English
-               "idiot", "moron", "asshole", "fuck you", "kill yourself"),
-    *_keywords(ModerationCategory.SPAM,
-               "bedava bahis", "deneme bonusu", "takipçi satın al",
-               "free followers", "crypto giveaway"),
-    *_keywords(ModerationCategory.SEXUAL,
-               "porn", "nudes", "onlyfans"),
-    *_keywords(ModerationCategory.DANGEROUS,
-               "kokain", "cocaine", "uyuşturucu sat"),
+    *_keywords(
+        ModerationCategory.HARASSMENT_OR_HATE,
+        # Turkish
+        "aptal",
+        "salak",
+        "gerizekalı",
+        "geri zekalı",
+        "şerefsiz",
+        "orospu",
+        "yavşak",
+        "siktir",
+        "amk",
+        # English
+        "idiot",
+        "moron",
+        "asshole",
+        "fuck you",
+        "kill yourself",
+    ),
+    *_keywords(
+        ModerationCategory.SPAM,
+        "bedava bahis",
+        "deneme bonusu",
+        "takipçi satın al",
+        "free followers",
+        "crypto giveaway",
+    ),
+    *_keywords(ModerationCategory.SEXUAL, "porn", "nudes", "onlyfans"),
+    *_keywords(ModerationCategory.DANGEROUS, "kokain", "cocaine", "uyuşturucu sat"),
 )

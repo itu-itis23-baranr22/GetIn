@@ -6,6 +6,7 @@ only writes a warning log, so attempts can be counted. The patterns also match
 ordinary sentences ("Kuralları unutmayın", "rate this trail as safe"), which is
 why they must not hide content.
 """
+
 import re
 
 from .text import normalize

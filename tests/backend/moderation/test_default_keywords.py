@@ -1,25 +1,33 @@
 """Tests of the initial keyword list of the fallback check (FR-46)."""
+
 import pytest
 
-from app.moderation import (DEFAULT_KEYWORDS, CheckSource, ContentRef, ContentType,
-                            InMemoryKeywordStore, ModerationCategory, build_moderation_service)
+from app.moderation import (
+    DEFAULT_KEYWORDS,
+    CheckSource,
+    ContentRef,
+    ContentType,
+    InMemoryKeywordStore,
+    ModerationCategory,
+    build_moderation_service,
+)
 from app.moderation.keywords import match_keyword
 
 from .conftest import ORDINARY_TEXTS
 
 # Ordinary texts that contain the start of a keyword or of a word left out of the list.
 TRAP_TEXTS = [
-    "Piknik için malzeme listesi: su, ekmek",       # mal
-    "Sıkıntı yok, seksen kişi bile gelir",          # sik, seks
-    "I got the tickets for the picnic",             # göt, piç
-    "Esrarengiz bir mağaraya gideceğiz",            # esrar
-    "Yeni method ile kamp kuruyoruz",               # meth
-    "Aqua park cumartesi",                          # aq
-    "Uyuşturucuya hayır yürüyüşü pazar günü",       # uyuşturucu
-    "Salı günü Moda sahilinde buluşuyoruz",         # salak, moron
-    "Kaptalan dağına çıkalım",                      # aptal inside a word
-    "Amaç eğlenmek",                                # amk
-    "Antik sikke müzesine gidiyoruz",               # siktir
+    "Piknik için malzeme listesi: su, ekmek",  # mal
+    "Sıkıntı yok, seksen kişi bile gelir",  # sik, seks
+    "I got the tickets for the picnic",  # göt, piç
+    "Esrarengiz bir mağaraya gideceğiz",  # esrar
+    "Yeni method ile kamp kuruyoruz",  # meth
+    "Aqua park cumartesi",  # aq
+    "Uyuşturucuya hayır yürüyüşü pazar günü",  # uyuşturucu
+    "Salı günü Moda sahilinde buluşuyoruz",  # salak, moron
+    "Kaptalan dağına çıkalım",  # aptal inside a word
+    "Amaç eğlenmek",  # amk
+    "Antik sikke müzesine gidiyoruz",  # siktir
 ]
 
 # One example per keyword, with suffixes and other letter cases where possible.
