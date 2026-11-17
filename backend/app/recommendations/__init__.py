@@ -1,13 +1,33 @@
 """Personalised recommendations (WBS-12.1). See service.py for the ranking."""
+
 import os
 
 from .default_categories import DEFAULT_CATEGORIES
 from .eligibility import is_recommendable
-from .embeddings import (DEFAULT_DIMENSIONS, DEFAULT_MODEL, DEFAULT_TIMEOUT_SECONDS, Embedder,
-                         EmbeddingUnavailable, GeminiEmbedder, category_text, embed_categories,
-                         embed_listing, listing_text)
-from .models import (Audience, Category, HistoryItem, ListingCandidate, ListingStatus,
-                     Recommendation, RecommendationResult, ResultStatus, UserContext, Vector)
+from .embeddings import (
+    DEFAULT_DIMENSIONS,
+    DEFAULT_MODEL,
+    DEFAULT_TIMEOUT_SECONDS,
+    Embedder,
+    EmbeddingUnavailable,
+    GeminiEmbedder,
+    category_text,
+    embed_categories,
+    embed_listing,
+    listing_text,
+)
+from .models import (
+    Audience,
+    Category,
+    HistoryItem,
+    ListingCandidate,
+    ListingStatus,
+    Recommendation,
+    RecommendationResult,
+    ResultStatus,
+    UserContext,
+    Vector,
+)
 from .service import HISTORY_WEIGHT, MAX_RECOMMENDATIONS, RecommendationService
 
 
@@ -36,9 +56,27 @@ def build_embedder() -> GeminiEmbedder | None:
 
 
 __all__ = [
-    "Audience", "Category", "DEFAULT_CATEGORIES", "Embedder", "EmbeddingUnavailable",
-    "GeminiEmbedder", "HISTORY_WEIGHT", "HistoryItem", "ListingCandidate", "ListingStatus",
-    "MAX_RECOMMENDATIONS", "Recommendation", "RecommendationResult", "RecommendationService",
-    "ResultStatus", "UserContext", "Vector", "build_embedder", "category_text",
-    "embed_categories", "embed_listing", "is_recommendable", "listing_text",
+    "Audience",
+    "Category",
+    "DEFAULT_CATEGORIES",
+    "Embedder",
+    "EmbeddingUnavailable",
+    "GeminiEmbedder",
+    "HISTORY_WEIGHT",
+    "HistoryItem",
+    "ListingCandidate",
+    "ListingStatus",
+    "MAX_RECOMMENDATIONS",
+    "Recommendation",
+    "RecommendationResult",
+    "RecommendationService",
+    "ResultStatus",
+    "UserContext",
+    "Vector",
+    "build_embedder",
+    "category_text",
+    "embed_categories",
+    "embed_listing",
+    "is_recommendable",
+    "listing_text",
 ]

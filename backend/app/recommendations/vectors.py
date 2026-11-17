@@ -1,6 +1,7 @@
 """Small vector helpers. In the database, pgvector does the same with `<=>`."""
+
 import math
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from .models import Vector
 
@@ -30,4 +31,4 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> float:
     nb = math.sqrt(sum(x * x for x in b))
     if na == 0 or nb == 0:
         return 0.0
-    return sum(x * y for x, y in zip(a, b)) / (na * nb)
+    return sum(x * y for x, y in zip(a, b, strict=True)) / (na * nb)

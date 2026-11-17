@@ -1,19 +1,30 @@
 """Unit tests of the embedding client, the vector helpers and the fallbacks."""
+
 import logging
 import math
 from types import SimpleNamespace
 
 import pytest
 
-from app.recommendations import (DEFAULT_CATEGORIES, Category, EmbeddingUnavailable,
-                                 GeminiEmbedder, HistoryItem, RecommendationService, build_embedder,
-                                 category_text, embed_categories, embed_listing, listing_text)
+from app.recommendations import (
+    DEFAULT_CATEGORIES,
+    Category,
+    EmbeddingUnavailable,
+    GeminiEmbedder,
+    HistoryItem,
+    RecommendationService,
+    build_embedder,
+    category_text,
+    embed_categories,
+    embed_listing,
+    listing_text,
+)
 from app.recommendations.vectors import cosine, mean, normalize
 
 from .conftest import NOW, FakeEmbedder, listing, user
 
-
 # --- vectors ---------------------------------------------------------------------
+
 
 def test_vector_helpers():
     assert normalize([3.0, 4.0]) == pytest.approx([0.6, 0.8])
@@ -29,6 +40,7 @@ def test_vector_helpers():
 
 # --- listing text (NFR-05) -------------------------------------------------------
 
+
 def test_listing_text_contains_no_location_and_is_limited():
     text = listing_text("Hiking", "  Belgrad Ormanı yürüyüşü ", "10 km, orta zorluk")
     assert text == "Category: Hiking\nTitle: Belgrad Ormanı yürüyüşü\n10 km, orta zorluk"
@@ -36,6 +48,7 @@ def test_listing_text_contains_no_location_and_is_limited():
 
 
 # --- Gemini embedder -------------------------------------------------------------
+
 
 class _FakeModels:
     def __init__(self, dims=4, error=None, count=None, values=None):
@@ -76,13 +89,16 @@ def test_gemini_embedder_sends_batches_of_100():
     assert [len(c["contents"]) for c in models.calls] == [100, 100, 50]
 
 
-@pytest.mark.parametrize("kw", [
-    dict(error=TimeoutError("timeout")),
-    dict(count=1),                               # fewer embeddings than texts
-    dict(values=[1.0, 2.0]),                     # wrong size
-    dict(values=[float("nan"), 0.0, 0.0, 0.0]),  # invalid value
-    dict(values=[0.0, 0.0, 0.0, 0.0]),           # zero vector
-])
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(error=TimeoutError("timeout")),
+        dict(count=1),  # fewer embeddings than texts
+        dict(values=[1.0, 2.0]),  # wrong size
+        dict(values=[float("nan"), 0.0, 0.0, 0.0]),  # invalid value
+        dict(values=[0.0, 0.0, 0.0, 0.0]),  # zero vector
+    ],
+)
 def test_gemini_embedder_bad_answers_make_it_unavailable(kw):
     emb, _ = _embedder(**kw)
     with pytest.raises(EmbeddingUnavailable):
@@ -106,7 +122,9 @@ def test_gemini_embedder_rejects_empty_text():
         emb.embed(["ok", "  "])
 
 
-@pytest.mark.parametrize("seconds,expected_ms", [(10, 10_000), (12.5, 12_500), (5, 10_000), (0.5, 10_000)])
+@pytest.mark.parametrize(
+    "seconds,expected_ms", [(10, 10_000), (12.5, 12_500), (5, 10_000), (0.5, 10_000)]
+)
 def test_timeout_is_at_least_ten_seconds(seconds, expected_ms):
     emb = GeminiEmbedder(timeout_seconds=seconds, client=SimpleNamespace(models=None))
     assert emb.timeout_ms == expected_ms
@@ -127,6 +145,7 @@ def test_build_embedder_from_environment(monkeypatch):
 
 # --- embedding at save time and fallbacks (R-06, NFR-11) -------------------------
 
+
 def test_embed_listing_returns_none_when_unavailable():
     assert embed_listing(FakeEmbedder(), "Hiking", "Hike", "") == [1.0, 0.0, 0.0]
     assert embed_listing(FakeEmbedder(unavailable=True), "Hiking", "Hike", "") is None
@@ -134,8 +153,10 @@ def test_embed_listing_returns_none_when_unavailable():
 
 def test_embed_categories():
     cats = [Category("hiking", "Hiking"), Category("board_games", "Board games")]
-    assert embed_categories(FakeEmbedder(), cats) == {"hiking": [1.0, 0.0, 0.0],
-                                                     "board_games": [0.0, 1.0, 0.0]}
+    assert embed_categories(FakeEmbedder(), cats) == {
+        "hiking": [1.0, 0.0, 0.0],
+        "board_games": [0.0, 1.0, 0.0],
+    }
     assert embed_categories(FakeEmbedder(unavailable=True), cats) == {}
 
 
@@ -144,14 +165,16 @@ def test_listing_without_embedding_does_not_jump_to_the_top():
     category vector scored about 0.93 against a user vector while real listings scored
     about 0.85. A listing scored by its category vector was ranked first, even in a
     category the user is not interested in. The toy vectors reproduce this geometry."""
-    cats = {"hiking": normalize([1.0, 0.3, 0.0, 0.0]),
-            "board_games": normalize([1.0, 0.0, 0.3, 0.0])}
+    cats = {
+        "hiking": normalize([1.0, 0.3, 0.0, 0.0]),
+        "board_games": normalize([1.0, 0.0, 0.3, 0.0]),
+    }
     service = RecommendationService(cats)
     me = user(interest_category_ids=frozenset({"board_games"}))
     candidates = [
-        listing("hike_no_vec", "hiking", days=1),           # not an interest, no embedding
+        listing("hike_no_vec", "hiking", days=1),  # not an interest, no embedding
         listing("board", "board_games", days=3, embedding=normalize([0.5, 0.0, 0.8, 0.33])),
-        listing("board_no_vec", "board_games", days=2),     # interest, no embedding
+        listing("board_no_vec", "board_games", days=2),  # interest, no embedding
     ]
 
     result = service.recommend(me, candidates, NOW)
@@ -160,13 +183,18 @@ def test_listing_without_embedding_does_not_jump_to_the_top():
     assert cosine(service.user_vector(me), cats["hiking"]) > result.items[0].score
     # Scored listings first; a listing without an embedding follows only in an interest category.
     assert [(r.listing_id, r.score) for r in result.items] == [
-        ("board", pytest.approx(0.709, abs=1e-3)), ("board_no_vec", None)]
+        ("board", pytest.approx(0.709, abs=1e-3)),
+        ("board_no_vec", None),
+    ]
 
 
 def test_without_any_vectors_interest_categories_are_shown_by_start_time():
     service = RecommendationService(category_vectors={})  # embedding service was down at start-up
-    candidates = [listing("late", "hiking", days=5), listing("soon", "hiking", days=1),
-                  listing("other", "board_games", days=1)]
+    candidates = [
+        listing("late", "hiking", days=5),
+        listing("soon", "hiking", days=1),
+        listing("other", "board_games", days=1),
+    ]
 
     result = service.recommend(user(), candidates, NOW)
 
@@ -176,8 +204,10 @@ def test_without_any_vectors_interest_categories_are_shown_by_start_time():
 def test_embedding_with_another_size_is_ignored_and_logged(service, caplog):
     # E.g. stored before EMBEDDING_DIMENSIONS was changed: treated as missing.
     me = user(history=(HistoryItem("laser_tag", embedding=[0.0, 0.0, 1.0, 0.0]),))
-    candidates = [listing("old", "hiking", days=1, embedding=[1.0, 0.0, 0.0, 0.0]),
-                  listing("ok", "board_games", days=2, embedding=[0.0, 1.0, 0.0])]
+    candidates = [
+        listing("old", "hiking", days=1, embedding=[1.0, 0.0, 0.0, 0.0]),
+        listing("ok", "board_games", days=2, embedding=[0.0, 1.0, 0.0]),
+    ]
 
     with caplog.at_level(logging.WARNING, logger="app.recommendations"):
         result = service.recommend(me, candidates, NOW)
@@ -188,7 +218,7 @@ def test_embedding_with_another_size_is_ignored_and_logged(service, caplog):
         "ignoring history embedding laser_tag: 4 values, expected 3",
         "ignoring listing embedding old: 4 values, expected 3",
     ]
-    assert "Listing old" not in caplog.text   # identifiers only, no text
+    assert "Listing old" not in caplog.text  # identifiers only, no text
     # The history item falls back to its category vector.
     assert service.user_vector(me) == pytest.approx(normalize([1.0, 0.0, 0.2]))
 
@@ -199,7 +229,8 @@ def test_category_vector_with_another_size_is_ignored(caplog):
 
     assert service.user_vector(user(interest_category_ids=frozenset({"odd"}))) is None
     assert [r.getMessage() for r in caplog.records] == [
-        "ignoring category embedding odd: 2 values, expected 3"]
+        "ignoring category embedding odd: 2 values, expected 3"
+    ]
 
 
 def test_dimensions_can_be_given_explicitly():
@@ -217,12 +248,15 @@ def test_default_categories_are_unique_and_described():
     assert 6 <= len(ids) == len(set(ids))
     assert all(c.name and c.description for c in DEFAULT_CATEGORIES)
     assert category_text(DEFAULT_CATEGORIES[0]) == (
-        "Activity category: Hiking. walking on nature trails, in forests and mountains")
+        "Activity category: Hiking. walking on nature trails, in forests and mountains"
+    )
 
 
 def test_user_vector_is_normalised(service):
-    me = user(interest_category_ids=frozenset({"hiking", "board_games"}),
-              history=(HistoryItem("laser_tag", embedding=[0.0, 0.0, 1.0]),))
+    me = user(
+        interest_category_ids=frozenset({"hiking", "board_games"}),
+        history=(HistoryItem("laser_tag", embedding=[0.0, 0.0, 1.0]),),
+    )
     vec = service.user_vector(me)
     assert math.isclose(sum(x * x for x in vec), 1.0)
     assert vec[2] > 0  # history contributes

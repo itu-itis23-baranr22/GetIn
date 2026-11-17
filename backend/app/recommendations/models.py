@@ -4,26 +4,27 @@ The engine does not read the database itself: the caller (the listing and profil
 modules, later a pgvector repository) passes the candidate listings and the
 user's context. Field names follow the domain model of the Requirements Analysis.
 """
+
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 Vector = list[float]
 
 
-class ListingStatus(str, Enum):
+class ListingStatus(StrEnum):
     """Listing states of the Requirements Specification (Section 2, "Listing states")."""
 
     DRAFT = "draft"
-    UNDER_REVIEW = "under_review"   # flagged by the content moderation (FR-45)
-    OPEN = "open"                   # accepting requests
-    FULL = "full"                   # only waitlist requests (FR-24)
+    UNDER_REVIEW = "under_review"  # flagged by the content moderation (FR-45)
+    OPEN = "open"  # accepting requests
+    FULL = "full"  # only waitlist requests (FR-24)
     STARTED = "started"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
 
 
-class Audience(str, Enum):
+class Audience(StrEnum):
     EVERYONE = "everyone"
     VERIFIED_STUDENTS = "verified_students"
     ONE_UNIVERSITY = "one_university"
@@ -47,8 +48,8 @@ class ListingCandidate:
     start_time: datetime
     capacity: int
     status: ListingStatus = ListingStatus.OPEN
-    approved_count: int = 0          # approved participations
-    offered_count: int = 0           # places reserved by active waitlist offers (FR-25)
+    approved_count: int = 0  # approved participations
+    offered_count: int = 0  # places reserved by active waitlist offers (FR-25)
     audience: Audience = Audience.EVERYONE
     restricted_university_id: str | None = None
     club_id: str | None = None
@@ -76,22 +77,22 @@ class UserContext:
     # Listings the user has any participation in (request, waitlist, approval,
     # rejection …): the user cannot send another request to them (FR-22).
     participated_listing_ids: frozenset[str] = frozenset()
-    blocked_user_ids: frozenset[str] = frozenset()      # users this user blocked
-    blocked_by_user_ids: frozenset[str] = frozenset()   # users who blocked this user (FR-38)
+    blocked_user_ids: frozenset[str] = frozenset()  # users this user blocked
+    blocked_by_user_ids: frozenset[str] = frozenset()  # users who blocked this user (FR-38)
     verified_university_id: str | None = None
-    club_ids: frozenset[str] = frozenset()               # accepted club memberships
+    club_ids: frozenset[str] = frozenset()  # accepted club memberships
 
 
-class ResultStatus(str, Enum):
+class ResultStatus(StrEnum):
     OK = "ok"
-    NO_INTERESTS = "no_interests"   # UC-16 E2: ask the user to select interests
-    NO_LISTINGS = "no_listings"     # UC-16 E1: show "No recommendations yet"
+    NO_INTERESTS = "no_interests"  # UC-16 E2: ask the user to select interests
+    NO_LISTINGS = "no_listings"  # UC-16 E1: show "No recommendations yet"
 
 
 @dataclass(frozen=True)
 class Recommendation:
     listing_id: str
-    score: float | None   # cosine similarity; None when ranked by the category fallback
+    score: float | None  # cosine similarity; None when ranked by the category fallback
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,5 @@
 """Which listings may be recommended to a user (FR-39, US-26-S3)."""
+
 from datetime import datetime
 
 from .models import Audience, ListingCandidate, ListingStatus, UserContext
@@ -9,15 +10,18 @@ def is_recommendable(listing: ListingCandidate, user: UserContext, now: datetime
     # completed and cancelled ones are never recommended.
     if listing.status != ListingStatus.OPEN:
         return False
-    if listing.start_time <= now:              # started
+    if listing.start_time <= now:  # started
         return False
-    if listing.is_full:                        # full listings only accept waitlist requests
+    if listing.is_full:  # full listings only accept waitlist requests
         return False
-    if listing.organizer_id == user.user_id:   # own listing
+    if listing.organizer_id == user.user_id:  # own listing
         return False
-    if listing.listing_id in user.participated_listing_ids:   # already joined or requested
+    if listing.listing_id in user.participated_listing_ids:  # already joined or requested
         return False
-    if listing.organizer_id in user.blocked_user_ids or listing.organizer_id in user.blocked_by_user_ids:
+    if (
+        listing.organizer_id in user.blocked_user_ids
+        or listing.organizer_id in user.blocked_by_user_ids
+    ):
         return False
     return _may_join(listing, user)
 
@@ -27,8 +31,10 @@ def _may_join(listing: ListingCandidate, user: UserContext) -> bool:
     if listing.audience is Audience.VERIFIED_STUDENTS:
         return user.verified_university_id is not None
     if listing.audience is Audience.ONE_UNIVERSITY:
-        return (user.verified_university_id is not None
-                and user.verified_university_id == listing.restricted_university_id)
+        return (
+            user.verified_university_id is not None
+            and user.verified_university_id == listing.restricted_university_id
+        )
     if listing.audience is Audience.CLUB_MEMBERS:
         return listing.club_id is not None and listing.club_id in user.club_ids
     return True

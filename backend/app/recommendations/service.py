@@ -24,19 +24,26 @@ With pgvector the same ranking becomes one query, e.g.:
     ORDER BY e.embedding <=> :user_vector, l.start_time
     LIMIT 10;
 """
+
 import logging
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Iterable
 
 from .eligibility import is_recommendable
 from .embeddings import DEFAULT_DIMENSIONS
-from .models import (ListingCandidate, Recommendation, RecommendationResult, ResultStatus,
-                     UserContext, Vector)
+from .models import (
+    ListingCandidate,
+    Recommendation,
+    RecommendationResult,
+    ResultStatus,
+    UserContext,
+    Vector,
+)
 from .vectors import cosine, mean, normalize
 
 log = logging.getLogger(__name__)
 
-MAX_RECOMMENDATIONS = 10      # FR-39
+MAX_RECOMMENDATIONS = 10  # FR-39
 # Interests count five times as much as history: with 1.0, users with history got
 # only 40% interest matches in their first 5 recommendations (FR-39 asks for at
 # least 70%). Measured on a small sample; the final value is set in the AI evaluation (#53).
@@ -44,34 +51,51 @@ HISTORY_WEIGHT = 0.2
 
 
 class RecommendationService:
-    def __init__(self, category_vectors: dict[str, Vector], history_weight: float = HISTORY_WEIGHT,
-                 limit: int = MAX_RECOMMENDATIONS, dimensions: int | None = None) -> None:
+    def __init__(
+        self,
+        category_vectors: dict[str, Vector],
+        history_weight: float = HISTORY_WEIGHT,
+        limit: int = MAX_RECOMMENDATIONS,
+        dimensions: int | None = None,
+    ) -> None:
         """`dimensions` is the size of the stored embeddings (the embedder's dimensions);
         by default the size of the category vectors, or DEFAULT_DIMENSIONS without them."""
         if dimensions is None:
-            dimensions = len(next(iter(category_vectors.values()))) if category_vectors else DEFAULT_DIMENSIONS
+            dimensions = (
+                len(next(iter(category_vectors.values())))
+                if category_vectors
+                else DEFAULT_DIMENSIONS
+            )
         self._dimensions = dimensions
-        self._categories = {c: v for c, v in category_vectors.items()
-                            if self._checked(v, "category", c) is not None}
+        self._categories = {
+            c: v for c, v in category_vectors.items() if self._checked(v, "category", c) is not None
+        }
         self._history_weight = history_weight
         self._limit = limit
 
     def user_vector(self, user: UserContext) -> Vector | None:
-        interest = mean(self._categories[c] for c in sorted(user.interest_category_ids)
-                        if c in self._categories)
-        history = mean(v for v in (self._history_vector(h.embedding, h.category_id) for h in user.history)
-                       if v is not None)
+        interest = mean(
+            self._categories[c] for c in sorted(user.interest_category_ids) if c in self._categories
+        )
+        history = mean(
+            v
+            for v in (self._history_vector(h.embedding, h.category_id) for h in user.history)
+            if v is not None
+        )
         if interest is None and history is None:
             return None
         if history is None:
             return normalize(interest)
         if interest is None:
             return normalize(history)
-        return normalize([i + self._history_weight * h for i, h in zip(interest, history)])
+        return normalize(
+            [i + self._history_weight * h for i, h in zip(interest, history, strict=True)]
+        )
 
-    def recommend(self, user: UserContext, candidates: Iterable[ListingCandidate],
-                  now: datetime) -> RecommendationResult:
-        if not user.interest_category_ids:   # UC-16 E2, also for users with history
+    def recommend(
+        self, user: UserContext, candidates: Iterable[ListingCandidate], now: datetime
+    ) -> RecommendationResult:
+        if not user.interest_category_ids:  # UC-16 E2, also for users with history
             return RecommendationResult(ResultStatus.NO_INTERESTS)
 
         eligible = [c for c in candidates if is_recommendable(c, user, now)]
@@ -84,13 +108,13 @@ class RecommendationService:
             if user_vec is not None and vec is not None:
                 scored.append((cosine(user_vec, vec), listing))
             elif listing.category_id in user.interest_category_ids:
-                unscored.append(listing)   # no embedding: interest category, by start time
+                unscored.append(listing)  # no embedding: interest category, by start time
 
         scored.sort(key=lambda s: (-s[0], s[1].start_time, s[1].listing_id))
         unscored.sort(key=lambda c: (c.start_time, c.listing_id))
         items = [Recommendation(c.listing_id, round(score, 4)) for score, c in scored]
         items += [Recommendation(c.listing_id, None) for c in unscored]
-        items = items[:self._limit]
+        items = items[: self._limit]
         if not items:
             return RecommendationResult(ResultStatus.NO_LISTINGS)
         return RecommendationResult(ResultStatus.OK, items)
@@ -105,7 +129,12 @@ class RecommendationService:
         if embedding is None:
             return None
         if len(embedding) != self._dimensions:
-            log.warning("ignoring %s embedding %s: %d values, expected %d",
-                        kind, ref, len(embedding), self._dimensions)
+            log.warning(
+                "ignoring %s embedding %s: %d values, expected %d",
+                kind,
+                ref,
+                len(embedding),
+                self._dimensions,
+            )
             return None
         return embedding
