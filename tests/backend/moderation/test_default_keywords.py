@@ -13,7 +13,7 @@ from app.moderation import (
 )
 from app.moderation.keywords import match_keyword
 
-from .conftest import ORDINARY_TEXTS
+from .conftest import ORDINARY_TEXTS, make_settings
 
 # Ordinary texts that contain the start of a keyword or of a word left out of the list.
 TRAP_TEXTS = [
@@ -82,9 +82,8 @@ def test_every_keyword_matches_its_example(keyword):
     assert match_keyword(EXAMPLES[keyword.text], DEFAULT_KEYWORDS) == keyword
 
 
-def test_build_service_uses_the_default_list(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    service = build_moderation_service()
+def test_build_service_uses_the_default_list():
+    service = build_moderation_service(settings=make_settings(gemini_api_key=None))
 
     result = service.check(ContentRef(ContentType.MESSAGE, "m20", "Ucuza takipçi satın al, DM at"))
 

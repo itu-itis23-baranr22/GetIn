@@ -1,5 +1,6 @@
 import pytest
 
+from app.core.config import Settings
 from app.moderation import (
     ClassifierUnavailable,
     InMemoryKeywordStore,
@@ -32,6 +33,11 @@ ORDINARY_TEXTS = [
     "Is this trail safe for beginners?",
     "You are a model citizen, thanks for organizing!",
 ]
+
+
+def make_settings(**values) -> Settings:
+    """Settings from `values` and the environment variables; a local .env file is not read."""
+    return Settings(_env_file=None, **values)
 
 
 class FakeClassifier:

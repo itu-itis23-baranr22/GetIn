@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,13 @@ class Settings(BaseSettings):
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
+    # İçerik moderasyonu (issue #36). API anahtarı yoksa yalnızca anahtar kelime listesi
+    # kullanılır. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
+    # DEFAULT_TIMEOUT_SECONDS ile aynıdır.
+    gemini_api_key: str | None = None
+    gemini_moderation_model: str = "gemini-3.5-flash-lite"
+    moderation_timeout_seconds: float = 10.0
+
     # Repo kökündeki .env (backend/ içinden çalıştırınca) ya da bulunulan klasördeki .env
     model_config = SettingsConfigDict(
         env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore"
@@ -30,6 +37,19 @@ class Settings(BaseSettings):
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
                 return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
+
+    @field_validator(
+        "gemini_api_key", "gemini_moderation_model", "moderation_timeout_seconds", mode="before"
+    )
+    @classmethod
+    def blank_means_default(cls, value: object, info: ValidationInfo) -> object:
+        """Boş ya da yalnızca boşluktan oluşan değer verilmemiş sayılır (.env.example'daki
+        `GEMINI_API_KEY=` gibi); diğer değerlerin başındaki ve sonundaki boşluklar atılır."""
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                return cls.model_fields[info.field_name].default
         return value
 
     @property

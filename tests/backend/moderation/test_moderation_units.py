@@ -8,6 +8,7 @@ import pytest
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
+from app.core.config import get_settings
 from app.moderation import (
     CheckSource,
     ClassifierUnavailable,
@@ -30,7 +31,7 @@ from app.moderation.guard import looks_like_manipulation
 from app.moderation.keywords import match_keyword
 from app.moderation.text import normalize
 
-from .conftest import ORDINARY_TEXTS, FakeClassifier
+from .conftest import ORDINARY_TEXTS, FakeClassifier, make_settings
 
 # --- text normalisation and keyword list (FR-46) ---------------------------------
 
@@ -347,37 +348,52 @@ def test_build_service_without_api_key_uses_keywords(monkeypatch, api_key):
         monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     else:
         monkeypatch.setenv("GEMINI_API_KEY", api_key)
-    service = build_moderation_service(InMemoryKeywordStore([Keyword("aptal")]))
+    service = build_moderation_service(
+        InMemoryKeywordStore([Keyword("aptal")]), settings=make_settings()
+    )
     result = service.check(ContentRef(ContentType.MESSAGE, "m10", "aptal"))
     assert result.flagged and result.source is CheckSource.KEYWORD_LIST
 
 
-@pytest.mark.parametrize("value", ["", "   "], ids=["empty", "blank"])
+@pytest.mark.parametrize("value", [None, "", "   "], ids=["unset", "empty", "blank"])
 def test_build_service_uses_defaults_for_empty_settings(monkeypatch, value):
     import app.moderation as moderation
 
     created = []
     monkeypatch.setattr(moderation, "GeminiClassifier", lambda **kwargs: created.append(kwargs))
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GEMINI_MODERATION_MODEL", value)
-    monkeypatch.setenv("MODERATION_TIMEOUT_SECONDS", value)
+    for name in ("GEMINI_MODERATION_MODEL", "MODERATION_TIMEOUT_SECONDS"):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
 
-    moderation.build_moderation_service()
+    moderation.build_moderation_service(settings=make_settings())
 
+    # The Settings defaults are the classifier's defaults.
     assert created == [
         {"api_key": "test-key", "model": DEFAULT_MODEL, "timeout_seconds": DEFAULT_TIMEOUT_SECONDS}
     ]
 
 
-def test_build_service_reads_the_settings(monkeypatch):
+@pytest.fixture
+def fresh_settings():
+    """get_settings() is cached: clear it so the test sees its own environment variables."""
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_build_service_reads_the_settings(monkeypatch, fresh_settings):
     import app.moderation as moderation
 
     created = []
     monkeypatch.setattr(moderation, "GeminiClassifier", lambda **kwargs: created.append(kwargs))
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("GEMINI_MODERATION_MODEL", "other-model")
-    monkeypatch.setenv("MODERATION_TIMEOUT_SECONDS", "2.5")
+    # Surrounding spaces are dropped.
+    monkeypatch.setenv("GEMINI_API_KEY", " test-key ")
+    monkeypatch.setenv("GEMINI_MODERATION_MODEL", " other-model ")
+    monkeypatch.setenv("MODERATION_TIMEOUT_SECONDS", " 2.5 ")
 
-    moderation.build_moderation_service()
+    moderation.build_moderation_service()  # no settings: get_settings() is used
 
     assert created == [{"api_key": "test-key", "model": "other-model", "timeout_seconds": 2.5}]

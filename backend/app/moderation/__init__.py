@@ -1,10 +1,8 @@
 """Content moderation (WBS-14.1). See service.py for how other modules use it."""
 
-import os
+from app.core.config import Settings, get_settings
 
 from .classifier import (
-    DEFAULT_MODEL,
-    DEFAULT_TIMEOUT_SECONDS,
     ClassifierUnavailable,
     GeminiClassifier,
     TextClassifier,
@@ -25,31 +23,29 @@ from .queue import InMemoryModerationQueue, ModerationQueue
 from .service import ModerationService, visibility_for
 
 
-def _env(name: str) -> str | None:
-    """The value of an environment variable; unset, empty or blank give None."""
-    value = os.getenv(name, "").strip()
-    return value or None
-
-
 def build_moderation_service(
-    keywords: KeywordStore | None = None, queue: ModerationQueue | None = None
+    keywords: KeywordStore | None = None,
+    queue: ModerationQueue | None = None,
+    *,
+    settings: Settings | None = None,
 ) -> ModerationService:
-    """Create the service from environment variables (an empty value counts as unset).
+    """Create the service from the application settings (app.core.config.Settings).
 
-    GEMINI_API_KEY               without it, only the keyword list is used
-    GEMINI_MODERATION_MODEL      default: DEFAULT_MODEL
-    MODERATION_TIMEOUT_SECONDS   default: DEFAULT_TIMEOUT_SECONDS, at least MIN_TIMEOUT_SECONDS
+    gemini_api_key               GEMINI_API_KEY; without it, only the keyword list is used
+    gemini_moderation_model      GEMINI_MODERATION_MODEL
+    moderation_timeout_seconds   MODERATION_TIMEOUT_SECONDS, at least MIN_TIMEOUT_SECONDS
 
-    Without `keywords`, the keyword list starts with DEFAULT_KEYWORDS.
+    An empty value counts as unset and gives the default. Without `settings`, get_settings()
+    is used. Without `keywords`, the keyword list starts with DEFAULT_KEYWORDS.
     """
-    api_key = _env("GEMINI_API_KEY")
+    if settings is None:
+        settings = get_settings()
     classifier = None
-    if api_key:
-        timeout = _env("MODERATION_TIMEOUT_SECONDS")
+    if settings.gemini_api_key:
         classifier = GeminiClassifier(
-            api_key=api_key,
-            model=_env("GEMINI_MODERATION_MODEL") or DEFAULT_MODEL,
-            timeout_seconds=float(timeout) if timeout else DEFAULT_TIMEOUT_SECONDS,
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_moderation_model,
+            timeout_seconds=settings.moderation_timeout_seconds,
         )
     return ModerationService(
         classifier,
