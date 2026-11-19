@@ -50,6 +50,9 @@ uvicorn app.main:app --reload
 | `JWT_SECRET` | `change-me` | Kimlik doğrulama (issue #24) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
 | `ENVIRONMENT` | `development` | |
+| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu; boşsa yalnızca anahtar kelime listesi kullanılır |
+| `GEMINI_MODERATION_MODEL` | `gemini-3.5-flash-lite` | Moderasyonda kullanılan Gemini modeli |
+| `MODERATION_TIMEOUT_SECONDS` | `10` | Gemini isteğinin zaman aşımı (saniye); en az 10 |
 
 ## Test ve lint
 

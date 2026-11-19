@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.core.config import Settings
 
@@ -31,3 +32,17 @@ def test_env_file_does_not_depend_on_working_directory(tmp_path, monkeypatch):
 def test_cors_origins_are_split_and_trimmed():
     settings = Settings(cors_origins=" http://a.com , http://b.com ,")
     assert settings.cors_origin_list == ["http://a.com", "http://b.com"]
+
+
+def test_invalid_moderation_timeout_names_the_setting(monkeypatch):
+    monkeypatch.setenv("MODERATION_TIMEOUT_SECONDS", "abc")
+
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(_env_file=None)
+
+    [error] = exc_info.value.errors()
+    assert error["loc"] == ("moderation_timeout_seconds",)
+    assert error["type"] == "float_parsing"
+    assert error["input"] == "abc"
+    message = str(exc_info.value)
+    assert "moderation_timeout_seconds" in message and "valid number" in message
