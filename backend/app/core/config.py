@@ -1,9 +1,14 @@
 """Uygulama ayarları: ortam değişkenlerinden ve .env dosyasından okunur."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# .env yolları çalışma klasörüne göre değil, bu dosyanın konumuna göre çözülür (#60).
+BACKEND_DIR = Path(__file__).resolve().parents[2]  # backend/
+REPO_ROOT = BACKEND_DIR.parent  # repo kökü
 
 
 class Settings(BaseSettings):
@@ -18,9 +23,11 @@ class Settings(BaseSettings):
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
-    # Repo kökündeki .env (backend/ içinden çalıştırınca) ya da bulunulan klasördeki .env
+    # Önce repo kökündeki .env, sonra backend/.env (sonraki dosya öncekini ezer).
     model_config = SettingsConfigDict(
-        env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore"
+        env_file=(REPO_ROOT / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
     )
 
     @field_validator("database_url")
