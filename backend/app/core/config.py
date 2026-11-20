@@ -2,8 +2,10 @@
 
 from functools import lru_cache
 
-from pydantic import ValidationInfo, field_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_JWT_SECRET = "change-me"
 
 
 class Settings(BaseSettings):
@@ -13,7 +15,10 @@ class Settings(BaseSettings):
 
     # docker-compose `postgresql://...@db:5432/...` verir; yerelde localhost varsayılır.
     database_url: str = "postgresql+psycopg://getin:getin@localhost:5432/getin"
-    jwt_secret: str = "change-me"
+    jwt_secret: str = DEFAULT_JWT_SECRET
+    # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür).
+    access_token_ttl_hours: int = 24
+    bcrypt_rounds: int = 12
 
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
@@ -51,6 +56,15 @@ class Settings(BaseSettings):
             if not value:
                 return cls.model_fields[info.field_name].default
         return value
+
+    @model_validator(mode="after")
+    def require_real_jwt_secret_in_production(self) -> "Settings":
+        """NFR-04: production'da varsayılan JWT_SECRET ile uygulama açılmaz."""
+        if self.environment.strip().lower() == "production" and (
+            self.jwt_secret == DEFAULT_JWT_SECRET
+        ):
+            raise ValueError("JWT_SECRET must be set to a real secret when ENVIRONMENT=production")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

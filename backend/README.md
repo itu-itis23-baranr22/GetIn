@@ -5,11 +5,16 @@ Python 3.12 + FastAPI REST API (web ve mobil istemcilerin ortak API'si).
 ## Klasör yapısı
 
 ```
+backend/alembic/versions/  # Veritabanı migration'ları
 backend/app/
-├── main.py            # create_app(): CORS + router'lar; giriş noktası `app.main:app`
+├── main.py            # create_app(): CORS, hata formatı, router'lar; giriş noktası `app.main:app`
 ├── core/
 │   ├── config.py      # Ayarlar (.env / ortam değişkenleri)
-│   └── database.py    # SQLAlchemy engine, SessionLocal, get_db()
+│   ├── database.py    # SQLAlchemy engine, SessionLocal, get_db()
+│   ├── errors.py      # application/problem+json hata formatı, ApiError
+│   ├── security.py    # bcrypt şifre hash'i, JWT
+│   └── clock.py       # Zaman kaynağı (testlerde değiştirilir)
+├── api/deps.py        # get_current_user, require_role
 ├── api/routers/       # Uç noktalar (her alan için bir router: health, auth, listings, ...)
 ├── schemas/           # Pydantic istek/yanıt modelleri
 ├── models/            # SQLAlchemy ORM modelleri (Base: models/base.py)
@@ -34,8 +39,33 @@ Docker olmadan (PostgreSQL'in localhost:5432'de çalıştığı varsayılır):
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
+
+Docker ile çalışırken `alembic upgrade head` backend açılırken otomatik çalışır.
+
+## Veritabanı migration'ları (Alembic)
+
+`backend/` içinden:
+
+```bash
+alembic upgrade head                       # şemayı son sürüme getirir
+alembic upgrade head --sql                 # veritabanına bağlanmadan SQL'i gösterir
+alembic revision -m "add listings table"   # yeni migration dosyası
+alembic downgrade -1                       # son migration'ı geri alır
+```
+
+Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa Alembic onu görmez.
+
+## Kimlik doğrulama ve hatalar
+
+- `/api/v1/auth/register`, `/api/v1/auth/login` → 24 saat geçerli JWT; `Authorization: Bearer <token>`.
+- `/api/v1/auth/logout` token'ı sunucuda geçersiz kılar.
+- Korunan bir uç nokta için `Depends(get_current_user)`, role özel uç nokta için
+  `dependencies=[Depends(require_role(UserRole.MODERATOR))]` kullanın.
+- Hatalar `application/problem+json` olarak döner. İş kuralı hatası için
+  `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir.
 
 - API: http://localhost:8000
 - Swagger dokümantasyonu: http://localhost:8000/docs
@@ -47,7 +77,9 @@ uvicorn app.main:app --reload
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg://getin:getin@localhost:5432/getin` | `postgres://` / `postgresql://` otomatik olarak psycopg sürücüsüne çevrilir (Neon, Render ve docker-compose adresleri olduğu gibi kullanılabilir) |
-| `JWT_SECRET` | `change-me` | Kimlik doğrulama (issue #24) |
+| `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
+| `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
+| `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
 | `ENVIRONMENT` | `development` | |
 | `GEMINI_API_KEY` | (boş) | İçerik moderasyonu; boşsa yalnızca anahtar kelime listesi kullanılır |
