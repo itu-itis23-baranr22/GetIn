@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.core.config import Settings
 from app.recommendations import (
     EmbeddingUnavailable,
     ListingCandidate,
@@ -17,6 +18,11 @@ CATEGORY_VECTORS = {
     "board_games": [0.0, 1.0, 0.0],
     "laser_tag": [0.0, 0.0, 1.0],
 }
+
+
+def make_settings(**values) -> Settings:
+    """Settings from `values` and the environment variables; a local .env file is not read."""
+    return Settings(_env_file=None, **values)
 
 
 def listing(listing_id, category="hiking", embedding=None, days=2, **kw):

@@ -1,16 +1,21 @@
 """Which listings may be recommended to a user (FR-39, US-26-S3)."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from .models import Audience, ListingCandidate, ListingStatus, UserContext
 
 
 def is_recommendable(listing: ListingCandidate, user: UserContext, now: datetime) -> bool:
+    """Whether `listing` may be recommended to `user` at the time `now`.
+
+    listing.start_time and `now` are converted to UTC before they are compared; a value
+    without time zone information (naive datetime) is taken to be in UTC.
+    """
     # Only open listings accept new requests; draft, under review, full, started,
     # completed and cancelled ones are never recommended.
     if listing.status != ListingStatus.OPEN:
         return False
-    if listing.start_time <= now:  # started
+    if _as_utc(listing.start_time) <= _as_utc(now):  # started
         return False
     if listing.is_full:  # full listings only accept waitlist requests
         return False
@@ -24,6 +29,13 @@ def is_recommendable(listing: ListingCandidate, user: UserContext, now: datetime
     ):
         return False
     return _may_join(listing, user)
+
+
+def _as_utc(value: datetime) -> datetime:
+    """`value` in UTC; a naive datetime (no UTC offset) is taken to be in UTC already."""
+    if value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _may_join(listing: ListingCandidate, user: UserContext) -> bool:

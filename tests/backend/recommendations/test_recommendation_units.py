@@ -1,11 +1,13 @@
-"""Unit tests of the embedding client, the vector helpers and the fallbacks."""
+"""Unit tests of the embedding client, the vector helpers, the fallbacks and time zones."""
 
 import logging
 import math
+from datetime import timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
+from app.core.config import get_settings
 from app.recommendations import (
     DEFAULT_CATEGORIES,
     Category,
@@ -17,11 +19,17 @@ from app.recommendations import (
     category_text,
     embed_categories,
     embed_listing,
+    is_recommendable,
     listing_text,
+)
+from app.recommendations.embeddings import (
+    DEFAULT_DIMENSIONS,
+    DEFAULT_MODEL,
+    DEFAULT_TIMEOUT_SECONDS,
 )
 from app.recommendations.vectors import cosine, mean, normalize
 
-from .conftest import NOW, FakeEmbedder, listing, user
+from .conftest import NOW, FakeEmbedder, listing, make_settings, user
 
 # --- vectors ---------------------------------------------------------------------
 
@@ -130,17 +138,55 @@ def test_timeout_is_at_least_ten_seconds(seconds, expected_ms):
     assert emb.timeout_ms == expected_ms
 
 
-def test_build_embedder_from_environment(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "  ")
-    assert build_embedder() is None
+EMBEDDING_ENV = ("GEMINI_EMBEDDING_MODEL", "EMBEDDING_DIMENSIONS", "EMBEDDING_TIMEOUT_SECONDS")
+
+
+@pytest.mark.parametrize("api_key", [None, "", "   "], ids=["unset", "empty", "blank"])
+def test_build_embedder_without_api_key_gives_none(monkeypatch, api_key):
+    if api_key is None:
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("GEMINI_API_KEY", api_key)
+    assert build_embedder(settings=make_settings()) is None
+
+
+@pytest.mark.parametrize("value", [None, "", "   "], ids=["unset", "empty", "blank"])
+def test_build_embedder_uses_defaults_for_empty_settings(monkeypatch, value):
     monkeypatch.setenv("GEMINI_API_KEY", "key")
-    monkeypatch.setenv("GEMINI_EMBEDDING_MODEL", "")
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "")
-    monkeypatch.setenv("EMBEDDING_TIMEOUT_SECONDS", " ")
-    emb = build_embedder()
-    assert (emb.model, emb.dimensions, emb.timeout_ms) == ("gemini-embedding-001", 768, 10_000)
-    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "1536")
-    assert build_embedder().dimensions == 1536
+    for name in EMBEDDING_ENV:
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    emb = build_embedder(settings=make_settings())
+
+    # The Settings defaults are the embedder's defaults.
+    assert (emb.model, emb.dimensions, emb.timeout_ms) == (
+        DEFAULT_MODEL,
+        DEFAULT_DIMENSIONS,
+        int(DEFAULT_TIMEOUT_SECONDS * 1000),
+    )
+
+
+@pytest.fixture
+def fresh_settings():
+    """get_settings() is cached: clear it so the test sees its own environment variables."""
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_build_embedder_reads_the_settings(monkeypatch, fresh_settings):
+    # Surrounding spaces are dropped.
+    monkeypatch.setenv("GEMINI_API_KEY", " key ")
+    monkeypatch.setenv("GEMINI_EMBEDDING_MODEL", " other-model ")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", " 1536 ")
+    monkeypatch.setenv("EMBEDDING_TIMEOUT_SECONDS", " 12.5 ")
+
+    emb = build_embedder()  # no settings: get_settings() is used
+
+    assert (emb.model, emb.dimensions, emb.timeout_ms) == ("other-model", 1536, 12_500)
 
 
 # --- embedding at save time and fallbacks (R-06, NFR-11) -------------------------
@@ -260,3 +306,52 @@ def test_user_vector_is_normalised(service):
     vec = service.user_vector(me)
     assert math.isclose(sum(x * x for x in vec), 1.0)
     assert vec[2] > 0  # history contributes
+
+
+# --- time zones in is_recommendable ----------------------------------------------
+
+
+@pytest.mark.parametrize("now_aware", [True, False], ids=["now-aware", "now-naive"])
+@pytest.mark.parametrize("start_aware", [True, False], ids=["start-aware", "start-naive"])
+@pytest.mark.parametrize(
+    "offset,expected",
+    [(timedelta(hours=1), True), (timedelta(0), False), (timedelta(hours=-1), False)],
+    ids=["starts-later", "starts-now", "started"],
+)
+def test_naive_and_aware_times_are_compared_in_utc(start_aware, now_aware, offset, expected):
+    # A naive value is taken to be in UTC, so all four combinations give the same answer.
+    start = NOW + offset
+    if not start_aware:
+        start = start.replace(tzinfo=None)
+    now = NOW if now_aware else NOW.replace(tzinfo=None)
+
+    assert is_recommendable(listing("x", start_time=start), user(), now) is expected
+
+
+@pytest.mark.parametrize("now", [NOW, NOW.replace(tzinfo=None)], ids=["now-aware", "now-naive"])
+def test_istanbul_time_is_compared_in_utc(now):
+    istanbul = timezone(timedelta(hours=3))
+    # NOW is 12:00 UTC = 15:00 in Istanbul.
+    started = listing("started", start_time=NOW.replace(hour=14, minute=30, tzinfo=istanbul))
+    upcoming = listing("upcoming", start_time=NOW.replace(hour=15, minute=30, tzinfo=istanbul))
+
+    assert not is_recommendable(started, user(), now)  # 11:30 UTC
+    assert is_recommendable(upcoming, user(), now)  # 12:30 UTC
+
+
+@pytest.mark.parametrize("vectors", [True, False], ids=["scored", "unscored"])
+def test_recommend_sorts_mixed_naive_and_aware_times_in_utc(service, vectors):
+    istanbul = timezone(timedelta(hours=3))
+    hiking = [1.0, 0.0, 0.0] if vectors else None  # same score: only the start time decides
+    candidates = [
+        # 16:00 in Istanbul = 13:00 UTC
+        listing("aware", embedding=hiking, start_time=NOW.replace(hour=16, tzinfo=istanbul)),
+        # naive = UTC: 12:30 UTC, and 14:00 UTC
+        listing("naive-soon", embedding=hiking, start_time=NOW.replace(minute=30, tzinfo=None)),
+        listing("naive-late", embedding=hiking, start_time=NOW.replace(hour=14, tzinfo=None)),
+    ]
+
+    result = service.recommend(user(), candidates, NOW)
+
+    assert [r.listing_id for r in result.items] == ["naive-soon", "aware", "naive-late"]
+    assert all((r.score is not None) is vectors for r in result.items)

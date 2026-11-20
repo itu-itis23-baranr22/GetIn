@@ -29,7 +29,7 @@ import logging
 from collections.abc import Iterable
 from datetime import datetime
 
-from .eligibility import is_recommendable
+from .eligibility import _as_utc, is_recommendable
 from .embeddings import DEFAULT_DIMENSIONS
 from .models import (
     ListingCandidate,
@@ -110,8 +110,10 @@ class RecommendationService:
             elif listing.category_id in user.interest_category_ids:
                 unscored.append(listing)  # no embedding: interest category, by start time
 
-        scored.sort(key=lambda s: (-s[0], s[1].start_time, s[1].listing_id))
-        unscored.sort(key=lambda c: (c.start_time, c.listing_id))
+        # Start times are compared in UTC, as in is_recommendable: candidates may mix naive
+        # and aware datetimes, which cannot be compared directly.
+        scored.sort(key=lambda s: (-s[0], _as_utc(s[1].start_time), s[1].listing_id))
+        unscored.sort(key=lambda c: (_as_utc(c.start_time), c.listing_id))
         items = [Recommendation(c.listing_id, round(score, 4)) for score, c in scored]
         items += [Recommendation(c.listing_id, None) for c in unscored]
         items = items[: self._limit]

@@ -1,13 +1,10 @@
 """Personalised recommendations (WBS-12.1). See service.py for the ranking."""
 
-import os
+from app.core.config import Settings, get_settings
 
 from .default_categories import DEFAULT_CATEGORIES
 from .eligibility import is_recommendable
 from .embeddings import (
-    DEFAULT_DIMENSIONS,
-    DEFAULT_MODEL,
-    DEFAULT_TIMEOUT_SECONDS,
     Embedder,
     EmbeddingUnavailable,
     GeminiEmbedder,
@@ -31,27 +28,26 @@ from .models import (
 from .service import HISTORY_WEIGHT, MAX_RECOMMENDATIONS, RecommendationService
 
 
-def _env(name: str) -> str | None:
-    value = os.getenv(name)
-    return value.strip() if value and value.strip() else None
+def build_embedder(*, settings: Settings | None = None) -> GeminiEmbedder | None:
+    """Create the embedder from the application settings; None without an API key.
 
+    gemini_api_key               GEMINI_API_KEY; without it, the category fallback is used
+    gemini_embedding_model       GEMINI_EMBEDDING_MODEL
+    embedding_dimensions         EMBEDDING_DIMENSIONS
+    embedding_timeout_seconds    EMBEDDING_TIMEOUT_SECONDS, at least MIN_TIMEOUT_SECONDS
 
-def build_embedder() -> GeminiEmbedder | None:
-    """Create the embedder from environment variables; None without an API key.
-
-    GEMINI_API_KEY               without it, recommendations use the category fallback
-    GEMINI_EMBEDDING_MODEL       default: DEFAULT_MODEL
-    EMBEDDING_DIMENSIONS         default: DEFAULT_DIMENSIONS
-    EMBEDDING_TIMEOUT_SECONDS    default: DEFAULT_TIMEOUT_SECONDS (minimum 10)
+    An empty value counts as unset and gives the default. Without `settings`, get_settings()
+    is used.
     """
-    api_key = _env("GEMINI_API_KEY")
-    if not api_key:
+    if settings is None:
+        settings = get_settings()
+    if not settings.gemini_api_key:
         return None
     return GeminiEmbedder(
-        api_key=api_key,
-        model=_env("GEMINI_EMBEDDING_MODEL") or DEFAULT_MODEL,
-        dimensions=int(_env("EMBEDDING_DIMENSIONS") or DEFAULT_DIMENSIONS),
-        timeout_seconds=float(_env("EMBEDDING_TIMEOUT_SECONDS") or DEFAULT_TIMEOUT_SECONDS),
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_embedding_model,
+        dimensions=settings.embedding_dimensions,
+        timeout_seconds=settings.embedding_timeout_seconds,
     )
 
 
