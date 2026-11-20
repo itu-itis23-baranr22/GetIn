@@ -162,9 +162,25 @@ paths:
                 title: Email address already registered
                 status: 409
                 code: EMAIL_ALREADY_REGISTERED
-                detail: An account with this email address already exists. Sign in or reset your password.
+                detail: This email address is already in use
         '422':
-          $ref: '#/components/responses/ValidationError'
+          description: |
+            One or more fields are invalid. A missing or `false` `isAdult` gives the field error
+            "GetIn is only for adults. You must be at least 18 years old." (FR-58).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid input
+                status: 422
+                code: VALIDATION_FAILED
+                detail: Some fields are invalid. Correct them and try again.
+                errors:
+                  - field: isAdult
+                    code: value_error
+                    message: GetIn is only for adults. You must be at least 18 years old.
 
   /auth/login:
     post:
@@ -202,7 +218,7 @@ paths:
                 title: Sign-in failed
                 status: 401
                 code: INVALID_CREDENTIALS
-                detail: The email address or password is wrong.
+                detail: Email address or password is wrong
         '403':
           description: The account is suspended or banned (`ACCOUNT_SUSPENDED`).
           content:
@@ -2459,7 +2475,7 @@ components:
             title: Not allowed
             status: 403
             code: FORBIDDEN
-            detail: Only the organizer of this listing can do this.
+            detail: You do not have permission to do this.
     NotFound:
       description: The resource does not exist or is not visible to the caller.
       content:
@@ -2497,12 +2513,15 @@ components:
             code: VALIDATION_FAILED
             detail: Some fields are invalid. Correct them and try again.
             errors:
-              - field: capacity
-                code: too_small
-                message: Capacity must be at least 2.
-              - field: startTime
-                code: in_past
-                message: The start time must be in the future.
+              - field: email
+                code: missing
+                message: Field required
+              - field: name
+                code: string_too_short
+                message: String should have at least 1 character
+              - field: password
+                code: value_error
+                message: Password must have at least 8 characters.
     TooManyRequests:
       description: A rate or daily limit was reached (`TOO_MANY_LOGIN_ATTEMPTS`, `RATE_LIMITED`, `DAILY_LIMIT_REACHED`).
       headers:
@@ -2517,7 +2536,7 @@ components:
             title: Too many attempts
             status: 429
             code: TOO_MANY_LOGIN_ATTEMPTS
-            detail: Too many failed sign-in attempts. Try again in 15 minutes.
+            detail: Too many attempts, please try again in 15 minutes
     ServiceUnavailable:
       description: A required service is unavailable; the client should use its fallback (NFR-11).
       content:
@@ -2729,6 +2748,8 @@ components:
         - UNAUTHENTICATED
         - FORBIDDEN
         - NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - HTTP_ERROR
         - INTERNAL_ERROR
         - EMAIL_ALREADY_REGISTERED
         - EMAIL_BANNED
@@ -2806,14 +2827,17 @@ components:
       properties:
         field:
           type: string
-          description: JSON path of the field, dot-separated.
-          examples: [capacity]
+          description: JSON path of the field in camelCase, dot-separated.
+          examples: [password]
         code:
           type: string
-          examples: [too_small]
+          description: |
+            Pydantic error type, e.g. `missing`, `string_too_short` or `value_error` (rules of
+            GetIn such as the password length or the age declaration).
+          examples: [value_error]
         message:
           type: string
-          examples: [Capacity must be at least 2.]
+          examples: [Password must have at least 8 characters.]
 
     PageMeta:
       type: object
@@ -2888,8 +2912,11 @@ components:
         password:
           type: string
           format: password
+          description: |
+            At least 8 characters and at most 72 bytes in UTF-8 (bcrypt limit). Letters such as
+            ş, ğ or ü count as 2 bytes, so the character limit can be lower than 72.
           minLength: 8
-          maxLength: 128
+          maxLength: 72
           writeOnly: true
           examples: [s3cure-pass]
         isAdult:
@@ -2909,7 +2936,12 @@ components:
       properties:
         email:
           type: string
-          format: email
+          description: |
+            Not validated as an email address on purpose: a malformed address gets the same 401
+            `INVALID_CREDENTIALS` as a wrong password, so the answer never reveals anything about
+            the address (FR-02). Compared case-insensitively and without surrounding spaces.
+          minLength: 1
+          maxLength: 254
           examples: [deniz@example.com]
         password:
           type: string
@@ -2952,8 +2984,11 @@ components:
         newPassword:
           type: string
           format: password
+          description: |
+            At least 8 characters and at most 72 bytes in UTF-8 (bcrypt limit). Letters such as
+            ş, ğ or ü count as 2 bytes, so the character limit can be lower than 72.
           minLength: 8
-          maxLength: 128
+          maxLength: 72
           writeOnly: true
           examples: [n3w-s3cure-pass]
 
