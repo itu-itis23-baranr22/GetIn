@@ -17,6 +17,18 @@ def test_database_url_uses_psycopg_driver(url):
     assert settings.database_url == "postgresql+psycopg://u:p@host:5432/db"
 
 
+def test_env_file_does_not_depend_on_working_directory(tmp_path, monkeypatch):
+    """#60: .env yolları çalışma klasörüne göre değil, config.py'nin konumuna göre çözülür."""
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    (tmp_path / ".env").write_text("DATABASE_URL=not-a-url\n", encoding="utf-8")
+    (repo_dir / ".env").write_text("DATABASE_URL=not-a-url\n", encoding="utf-8")
+    monkeypatch.chdir(repo_dir)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    assert Settings().database_url != "not-a-url"
+
+
 def test_cors_origins_are_split_and_trimmed():
     settings = Settings(cors_origins=" http://a.com , http://b.com ,")
     assert settings.cors_origin_list == ["http://a.com", "http://b.com"]
