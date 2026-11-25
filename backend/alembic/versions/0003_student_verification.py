@@ -54,20 +54,22 @@ def upgrade() -> None:
         ],
     )
 
-    op.add_column("users", sa.Column("verified_university_id", sa.Uuid(), nullable=True))
-    op.add_column("users", sa.Column("student_email_hash", sa.String(64), nullable=True))
-    op.add_column("users", sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True))
-    op.add_column(
-        "users", sa.Column("sessions_valid_from", sa.DateTime(timezone=True), nullable=True)
-    )
-    op.create_foreign_key(
-        "fk_users_verified_university_id",
-        "users",
-        "universities",
-        ["verified_university_id"],
-        ["id"],
-    )
-    op.create_unique_constraint("uq_users_student_email_hash", "users", ["student_email_hash"])
+    # Batch modu: SQLite kısıt eklemeyi ALTER ile desteklemez, tabloyu kopyalayarak yapar;
+    # PostgreSQL'de normal ALTER TABLE çalışır.
+    with op.batch_alter_table("users") as batch:
+        batch.add_column(sa.Column("verified_university_id", sa.Uuid(), nullable=True))
+        batch.add_column(sa.Column("student_email_hash", sa.String(64), nullable=True))
+        batch.add_column(sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True))
+        batch.add_column(
+            sa.Column("sessions_valid_from", sa.DateTime(timezone=True), nullable=True)
+        )
+        batch.create_foreign_key(
+            "fk_users_verified_university_id",
+            "universities",
+            ["verified_university_id"],
+            ["id"],
+        )
+        batch.create_unique_constraint("uq_users_student_email_hash", ["student_email_hash"])
 
     op.create_table(
         "student_verification_requests",
@@ -140,11 +142,12 @@ def downgrade() -> None:
         "ix_student_verification_requests_user_id", table_name="student_verification_requests"
     )
     op.drop_table("student_verification_requests")
-    op.drop_constraint("uq_users_student_email_hash", "users", type_="unique")
-    op.drop_constraint("fk_users_verified_university_id", "users", type_="foreignkey")
-    op.drop_column("users", "sessions_valid_from")
-    op.drop_column("users", "verified_at")
-    op.drop_column("users", "student_email_hash")
-    op.drop_column("users", "verified_university_id")
+    with op.batch_alter_table("users") as batch:
+        batch.drop_constraint("uq_users_student_email_hash", type_="unique")
+        batch.drop_constraint("fk_users_verified_university_id", type_="foreignkey")
+        batch.drop_column("sessions_valid_from")
+        batch.drop_column("verified_at")
+        batch.drop_column("student_email_hash")
+        batch.drop_column("verified_university_id")
     op.drop_table("university_domains")
     op.execute(sa.text("DELETE FROM universities WHERE id = :id").bindparams(id=ITU_ID))
