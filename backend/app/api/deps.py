@@ -7,6 +7,7 @@ Kullanım:
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -16,6 +17,7 @@ from app.core.database import get_db
 from app.core.errors import ApiError
 from app.core.security import TokenClaims, decode_access_token
 from app.models.user import User, UserRole
+from app.moderation import ModerationService, build_moderation_service
 from app.repositories import auth_records, users
 
 _bearer = HTTPBearer(auto_error=False)
@@ -58,6 +60,22 @@ def get_current_session(
 
 def get_current_user(session: CurrentSession = Depends(get_current_session)) -> User:
     return session.user
+
+
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Giriş zorunlu olmayan uç noktalar için: token yoksa None, geçersiz token'a yine 401."""
+    if credentials is None:
+        return None
+    return get_current_session(credentials, db).user
+
+
+@lru_cache
+def get_moderation_service() -> ModerationService:
+    """Uygulama boyunca tek moderasyon servisi (ayarlar: GEMINI_API_KEY, ...)."""
+    return build_moderation_service()
 
 
 def require_role(*roles: UserRole) -> Callable[..., User]:

@@ -31,9 +31,8 @@ def make_moderator(session_factory, email):
         db.commit()
 
 
-@pytest.mark.skip(reason="#28'de ilan endpoint'i gelince")
-def test_us03_s1_editing_someone_elses_listing():
-    pass
+# US-03-S1 (başkasının ilanını düzenleme): ilan uç noktalarıyla birlikte
+# tests/backend/listings/test_us10_edit.py ve test_us11_cancel.py içinde test edilir.
 
 
 def test_us03_s2_moderator_only_function_is_refused_for_participants(client, moderator_route):
