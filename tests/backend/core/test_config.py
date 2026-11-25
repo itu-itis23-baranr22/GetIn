@@ -46,3 +46,19 @@ def test_invalid_moderation_timeout_names_the_setting(monkeypatch):
     assert error["input"] == "abc"
     message = str(exc_info.value)
     assert "moderation_timeout_seconds" in message and "valid number" in message
+
+
+def test_production_refuses_the_default_jwt_secret():
+    # NFR-04: the app must not start in production with the placeholder secret.
+    with pytest.raises(ValidationError, match="JWT_SECRET"):
+        Settings(_env_file=None, environment="production", jwt_secret="change-me")
+
+
+def test_production_accepts_a_real_jwt_secret():
+    settings = Settings(_env_file=None, environment="production", jwt_secret="x" * 32)
+    assert settings.jwt_secret == "x" * 32
+
+
+def test_development_allows_the_default_jwt_secret():
+    settings = Settings(_env_file=None, environment="development", jwt_secret="change-me")
+    assert settings.jwt_secret == "change-me"
