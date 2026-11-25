@@ -1,0 +1,139 @@
+"""Uygulama içi bildirimler, push token'ları ve push tercihleri (WBS-9.2, #42; FR-27 – FR-29).
+
+Push gönderimi "outbox" düzeniyle yapılır: her bildirim `push_status = pending` ile yazılır,
+arka plan görevi (services/jobs.py) bekleyenleri gönderir ve hata olursa yeniden dener.
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core import clock
+from app.models.base import Base
+from app.models.types import UtcDateTime
+
+
+class NotificationType(StrEnum):
+    """FR-27 olay türleri (API sözleşmesi: NotificationType) + `participant_left` (US-21-S1)."""
+
+    JOIN_REQUEST_RECEIVED = "join_request_received"
+    MEMBERSHIP_REQUEST_RECEIVED = "membership_request_received"
+    JOIN_REQUEST_APPROVED = "join_request_approved"
+    JOIN_REQUEST_REJECTED = "join_request_rejected"
+    JOIN_REQUEST_EXPIRED = "join_request_expired"
+    JOIN_REQUEST_WAITLISTED = "join_request_waitlisted"
+    WAITLIST_OFFER = "waitlist_offer"
+    WAITLIST_OFFER_EXPIRED = "waitlist_offer_expired"
+    PARTICIPANT_REMOVED = "participant_removed"
+    PARTICIPANT_LEFT = "participant_left"
+    LISTING_CHANGED = "listing_changed"
+    LISTING_CANCELLED = "listing_cancelled"
+    LISTING_REMOVED = "listing_removed"
+    NEW_MESSAGE = "new_message"
+    ACTIVITY_REMINDER = "activity_reminder"
+    RATING_WINDOW_OPENED = "rating_window_opened"
+    MARKED_NO_SHOW = "marked_no_show"
+    DISPUTE_DECIDED = "dispute_decided"
+    CLUB_REQUEST_DECIDED = "club_request_decided"
+    CONTENT_UNDER_REVIEW = "content_under_review"
+    CONTENT_RESTORED = "content_restored"
+    CONTENT_REMOVED = "content_removed"
+    ACCOUNT_SUSPENDED = "account_suspended"
+    ACCOUNT_BANNED = "account_banned"
+    ACCOUNT_REINSTATED = "account_reinstated"
+
+
+class PushStatus(StrEnum):
+    PENDING = "pending"  # gönderilecek (veya yeniden denenecek)
+    SENT = "sent"
+    SKIPPED = "skipped"  # kullanıcı bu türü kapatmış veya kayıtlı cihazı yok
+    FAILED = "failed"  # deneme hakkı bitti
+
+
+def _values(enum_cls: type[StrEnum]) -> str:
+    return ", ".join(f"'{member.value}'" for member in enum_cls)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(f"type IN ({_values(NotificationType)})", name="ck_notifications_type"),
+        CheckConstraint(
+            f"push_status IN ({_values(PushStatus)})", name="ck_notifications_push_status"
+        ),
+        # Aynı hatırlatma iki kez gönderilmesin (FR-29).
+        UniqueConstraint("dedup_key", name="uq_notifications_dedup_key"),
+        Index("ix_notifications_user_id_created_at", "user_id", "created_at"),
+        Index("ix_notifications_push_status_next_attempt", "push_status", "push_next_attempt_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE", name="fk_notifications_user_id")
+    )
+    type: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str] = mapped_column(String(500))
+    # Bildirime dokununca açılacak yer (API: target). İlan silinirse bağlantı kalkar.
+    listing_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("listings.id", ondelete="SET NULL", name="fk_notifications_listing_id")
+    )
+    join_request_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey(
+            "join_requests.id", ondelete="SET NULL", name="fk_notifications_join_request_id"
+        ),
+    )
+    club_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    dedup_key: Mapped[str | None] = mapped_column(String(200))
+    read_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    push_status: Mapped[str] = mapped_column(String(10), default=PushStatus.PENDING.value)
+    push_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    push_next_attempt_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(
+        UtcDateTime, default=lambda: clock.now(), server_default=func.now()
+    )
+
+
+class PushToken(Base):
+    """Bir cihazın Expo push token'ı (FR-28). Aynı token başka hesapta açılırsa ona geçer."""
+
+    __tablename__ = "push_tokens"
+    __table_args__ = (
+        CheckConstraint("platform IN ('android', 'ios')", name="ck_push_tokens_platform"),
+        Index("ix_push_tokens_user_id", "user_id"),
+    )
+
+    token: Mapped[str] = mapped_column(String(200), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE", name="fk_push_tokens_user_id")
+    )
+    platform: Mapped[str] = mapped_column(String(10))
+    updated_at: Mapped[datetime] = mapped_column(
+        UtcDateTime, default=lambda: clock.now(), server_default=func.now()
+    )
+
+
+class DisabledPushType(Base):
+    """Kullanıcının push'u kapattığı türler (FR-28, US-38). Listede olmayan türler açıktır."""
+
+    __tablename__ = "disabled_push_types"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_disabled_push_types_user_id"),
+        primary_key=True,
+    )
+    type: Mapped[str] = mapped_column(String(40), primary_key=True)

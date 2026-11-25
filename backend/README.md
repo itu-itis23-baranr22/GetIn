@@ -111,6 +111,22 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
   `participation_service.refresh_due_listings()` periyodik görevden çağrılmak içindir (#42).
 - Başlangıca 24 saatten az kala ayrılmak `lastMinuteCancellation` olarak kaydedilir (FR-26).
 
+## Bildirimler ve arka plan görevi (#42)
+
+- Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
+  `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
+  Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
+  `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
+  `POST|DELETE /users/me/push-tokens`.
+- Push "outbox" düzeniyle gider: arka plan görevi bekleyen bildirimleri kayıtlı cihazlara
+  gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
+  Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
+- Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
+  hatırlatmaları (24 ve 2 saat kala) ve push'ları işler. `BACKGROUND_JOBS_ENABLED=false` ile
+  kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()` ile elle çalıştırır.
+- Testlerdeki SQLite veritabanı yabancı anahtarları denetler (`PRAGMA foreign_keys=ON`,
+  `tests/backend/conftest.py`), PostgreSQL gibi.
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |
@@ -119,6 +135,8 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
 | `EMAIL_HASH_KEY` | `change-me-email-hash-key` | Okul e-postası ve yasaklı adres hash'lerinin (HMAC) anahtarı. Değişirse eski kayıtlar eşleşmez; production'da varsayılan değerle uygulama açılmaz |
 | `FRONTEND_URL` | `http://localhost:5173` | E-postadaki linklerin açılacağı istemci adresi (`/verify-student?token=…`, `/reset-password?token=…`) |
+| `BACKGROUND_JOBS_ENABLED` | `true` | Arka plan görevi (zaman aşımları, hatırlatmalar, push) |
+| `BACKGROUND_JOBS_INTERVAL_SECONDS` | `30` | Arka plan görevinin çalışma aralığı |
 | `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
 | `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |

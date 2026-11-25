@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # eşleşmez; production'da bir kez belirlenip sabit kalmalı.
     email_hash_key: str = DEFAULT_EMAIL_HASH_KEY
 
+    # Arka plan görevi (#42): zaman aşımları, hatırlatmalar ve push gönderimi. Testler kapatır.
+    background_jobs_enabled: bool = True
+    background_jobs_interval_seconds: float = 30.0
+
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
