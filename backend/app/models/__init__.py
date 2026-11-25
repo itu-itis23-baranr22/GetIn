@@ -5,6 +5,7 @@ from app.models.auth import LoginAttempt, RevokedToken
 from app.models.base import Base
 from app.models.category import Category
 from app.models.listing import Listing
+from app.models.message import BoardMessage
 from app.models.notification import DisabledPushType, Notification, PushToken
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.university import University, UniversityDomain
@@ -14,6 +15,7 @@ from app.models.verification import BannedEmail, PasswordResetToken, StudentVeri
 __all__ = [
     "BannedEmail",
     "Base",
+    "BoardMessage",
     "Category",
     "DisabledPushType",
     "JoinRequest",

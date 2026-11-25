@@ -599,3 +599,8 @@ def participants(
         raise _forbidden("Only the organizer and approved participants can see this list.")
     approved = [r for r in listing.join_requests if r.status is S.APPROVED]
     return listing, sorted(approved, key=lambda r: r.approved_at)
+
+
+def lock_listing(db: Session, listing_id: uuid.UUID) -> Listing | None:
+    """Diğer modüller için: ilan satırını kilitleyerek yükler (ör. mesaj sırası, #45)."""
+    return _lock_listing(db, listing_id)

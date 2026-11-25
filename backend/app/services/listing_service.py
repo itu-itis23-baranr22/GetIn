@@ -397,3 +397,8 @@ def cancel_listing(
     db.commit()
     db.refresh(listing)
     return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
+
+
+def can_view(listing: Listing, viewer: User | None) -> bool:
+    """İlan bu kullanıcıya gösterilebilir mi (moderasyon ve taslak kuralları, FR-45)."""
+    return _is_visible_to(listing, viewer)
