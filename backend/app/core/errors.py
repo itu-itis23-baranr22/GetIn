@@ -46,6 +46,17 @@ class ApiError(Exception):
         self.headers = headers
 
 
+def field_error(field: str, code: str, message: str) -> RequestValidationError:
+    """İş kuralından doğan alan hatası; şema hatalarıyla aynı 422 biçiminde döner.
+
+    Kullanım: `raise field_error("startTime", "start_time_in_past", "...")`.
+    `field` noktayla ayrılabilir (ör. "location.lat").
+    """
+    return RequestValidationError(
+        [{"loc": ("body", *field.split(".")), "msg": message, "type": code}]
+    )
+
+
 def problem_response(
     request: Request,
     status: int,

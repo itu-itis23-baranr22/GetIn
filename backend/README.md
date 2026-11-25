@@ -65,7 +65,20 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 - Korunan bir uç nokta için `Depends(get_current_user)`, role özel uç nokta için
   `dependencies=[Depends(require_role(UserRole.MODERATOR))]` kullanın.
 - Hatalar `application/problem+json` olarak döner. İş kuralı hatası için
-  `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir.
+  `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir. Belirli bir alana ait
+  iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`.
+- Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
+
+## İlanlar (#28)
+
+- `POST /api/v1/listings` ilan yayımlar (günde en fazla 5), `GET /api/v1/listings/{id}` gösterir,
+  `PATCH /api/v1/listings/{id}` düzenler, `POST /api/v1/listings/{id}/cancel` iptal eder.
+- `GET /api/v1/categories`: sabit kategori listesi. Kategori id'leri anahtardan türetilir
+  (`category_id_for("hiking")`), bu yüzden her ortamda aynıdır.
+- Tam buluşma noktası yalnızca organizatöre döner; diğerleri ilçeyi (`publicArea`) görür. İlçe,
+  `app/services/geo.py`'de İstanbul ilçe merkezlerinden en yakını seçilerek bulunur.
+- Metin her oluşturma ve metin düzenlemesinde moderasyondan geçer; işaretlenen ilan
+  `under_review` olur ve yalnızca organizatör görür.
 
 - API: http://localhost:8000
 - Swagger dokümantasyonu: http://localhost:8000/docs
