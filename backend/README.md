@@ -82,9 +82,12 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
 | `ENVIRONMENT` | `development` | |
-| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu; boşsa yalnızca anahtar kelime listesi kullanılır |
+| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu ve öneriler; boşsa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır |
 | `GEMINI_MODERATION_MODEL` | `gemini-3.5-flash-lite` | Moderasyonda kullanılan Gemini modeli |
 | `MODERATION_TIMEOUT_SECONDS` | `10` | Gemini isteğinin zaman aşımı (saniye); en az 10 |
+| `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` | Önerilerde kullanılan Gemini embedding modeli |
+| `EMBEDDING_DIMENSIONS` | `768` | Embedding vektörünün boyutu |
+| `EMBEDDING_TIMEOUT_SECONDS` | `10` | Embedding isteğinin zaman aşımı (saniye); en az 10 |
 
 ## Test ve lint
 

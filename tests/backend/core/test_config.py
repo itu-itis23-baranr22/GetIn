@@ -34,18 +34,26 @@ def test_cors_origins_are_split_and_trimmed():
     assert settings.cors_origin_list == ["http://a.com", "http://b.com"]
 
 
-def test_invalid_moderation_timeout_names_the_setting(monkeypatch):
-    monkeypatch.setenv("MODERATION_TIMEOUT_SECONDS", "abc")
+@pytest.mark.parametrize(
+    "name,error_type,words",
+    [
+        ("moderation_timeout_seconds", "float_parsing", "valid number"),
+        ("embedding_timeout_seconds", "float_parsing", "valid number"),
+        ("embedding_dimensions", "int_parsing", "valid integer"),
+    ],
+)
+def test_invalid_number_names_the_setting(monkeypatch, name, error_type, words):
+    monkeypatch.setenv(name.upper(), "abc")
 
     with pytest.raises(ValidationError) as exc_info:
         Settings(_env_file=None)
 
     [error] = exc_info.value.errors()
-    assert error["loc"] == ("moderation_timeout_seconds",)
-    assert error["type"] == "float_parsing"
+    assert error["loc"] == (name,)
+    assert error["type"] == error_type
     assert error["input"] == "abc"
     message = str(exc_info.value)
-    assert "moderation_timeout_seconds" in message and "valid number" in message
+    assert name in message and words in message
 
 
 def test_production_refuses_the_default_jwt_secret():

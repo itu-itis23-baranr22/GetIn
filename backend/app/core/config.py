@@ -28,12 +28,20 @@ class Settings(BaseSettings):
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
-    # İçerik moderasyonu (issue #36). API anahtarı yoksa yalnızca anahtar kelime listesi
-    # kullanılır. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
-    # DEFAULT_TIMEOUT_SECONDS ile aynıdır.
+    # Gemini API anahtarı moderasyon (issue #36) ve öneriler (issue #35) için ortaktır. Anahtar
+    # yoksa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır.
     gemini_api_key: str | None = None
+
+    # İçerik moderasyonu. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
+    # DEFAULT_TIMEOUT_SECONDS ile aynıdır.
     gemini_moderation_model: str = "gemini-3.5-flash-lite"
     moderation_timeout_seconds: float = 10.0
+
+    # Öneriler. Varsayılanlar app/recommendations/embeddings.py'deki DEFAULT_MODEL,
+    # DEFAULT_DIMENSIONS ve DEFAULT_TIMEOUT_SECONDS ile aynıdır.
+    gemini_embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 768
+    embedding_timeout_seconds: float = 10.0
 
     # Önce repo kökündeki .env, sonra backend/.env (sonraki dosya öncekini ezer).
     model_config = SettingsConfigDict(
@@ -52,7 +60,13 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "gemini_api_key", "gemini_moderation_model", "moderation_timeout_seconds", mode="before"
+        "gemini_api_key",
+        "gemini_moderation_model",
+        "moderation_timeout_seconds",
+        "gemini_embedding_model",
+        "embedding_dimensions",
+        "embedding_timeout_seconds",
+        mode="before",
     )
     @classmethod
     def blank_means_default(cls, value: object, info: ValidationInfo) -> object:
