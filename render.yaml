@@ -1,0 +1,33 @@
+# Render Blueprint (WBS-1.4, #37): backend API'yi main dalından Docker ile yayımlar.
+# Kurulum adımları: docs/deployment.md
+services:
+  - type: web
+    name: getin-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeploy: true
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      # Neon bağlantı adresi (sslmode=require ile); panelden girilir.
+      - key: DATABASE_URL
+        sync: false
+      # Render ilk kurulumda rastgele üretir. EMAIL_HASH_KEY sonradan değiştirilmemeli:
+      # değişirse yasaklı ve doğrulanmış okul adresleri tanınmaz (FR-56).
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EMAIL_HASH_KEY
+        generateValue: true
+      # Vercel adresi, ör. https://getin.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

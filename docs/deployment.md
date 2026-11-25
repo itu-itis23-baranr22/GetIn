@@ -1,0 +1,98 @@
+# Deployment (WBS-1.4, #37)
+
+Backend **Render**'da (Docker), veritabanı **Neon**'da (PostgreSQL), web **Vercel**'de çalışır.
+Üçü de `main` dalından otomatik güncellenir ve GitHub Actions dakikası harcamaz. Mimari ve
+tasarım kararları: [design/deployment-view.md](design/deployment-view.md).
+
+```
+Tarayıcı ──HTTPS──> Vercel (web)        Telefon (Expo)
+     └──────HTTPS /api/v1──────> Render (FastAPI) ──TLS──> Neon (PostgreSQL)
+```
+
+## İlk kurulum
+
+Sıra önemli: Render'a veritabanı adresi, Vercel'e API adresi, Render'a da Vercel adresi lazım.
+
+### 1. Neon (veritabanı)
+
+1. https://neon.tech → GitHub ile giriş → **New project**
+   - Name: `getin`, Postgres **16**, Region: **AWS Europe Central (Frankfurt)** (Render ile aynı bölge).
+2. **Connection string**'i kopyala (*Pooled connection* kapalı, doğrudan bağlantı). Şuna benzer:
+   `postgresql://<kullanıcı>:<şifre>@ep-...eu-central-1.aws.neon.tech/neondb?sslmode=require`
+   Bu adres gizli bilgidir; repoya, issue'ya veya mesaja yazılmaz.
+3. Tabloları oluşturmaya gerek yok: backend açılırken migration'ları kendisi çalıştırır.
+
+### 2. Render (backend)
+
+1. https://render.com → GitHub ile giriş → repoya erişim izni ver.
+2. **New → Blueprint** → repo `GetIn` → Render `render.yaml`'ı okur (`getin-api` servisi).
+3. Sorulan değerleri gir:
+   | Değişken | Değer |
+   |---|---|
+   | `DATABASE_URL` | Neon'dan kopyalanan adres |
+   | `CORS_ORIGINS` | Şimdilik boş bırak; Vercel adresi belli olunca doldurulacak (adım 4) |
+   | `FRONTEND_URL` | Aynı şekilde adım 4'te |
+   | `GEMINI_API_KEY` | Rojhat'tan (boş bırakılırsa moderasyon anahtar kelime listesiyle çalışır) |
+
+   `JWT_SECRET` ve `EMAIL_HASH_KEY` Render tarafından rastgele üretilir. **`EMAIL_HASH_KEY`
+   sonradan değiştirilmemeli**: değişirse yasaklı ve doğrulanmış okul adresleri tanınmaz.
+4. İlk deploy birkaç dakika sürer. Bitince kontrol et:
+   - `https://getin-api.onrender.com/health` → `{"status":"ok"}`
+   - `https://getin-api.onrender.com/health/db` → `{"status":"ok","database":"reachable"}`
+   - `https://getin-api.onrender.com/docs` → Swagger
+   (Servis adı alınmışsa Render farklı bir adres verir; aşağıda o adres kullanılır.)
+
+### 3. Vercel (web)
+
+1. https://vercel.com → GitHub ile giriş → **Add New → Project** → `GetIn`.
+2. **Root Directory: `web`**. Framework (Vite), kurulum ve build komutları `web/vercel.json`'dan gelir.
+3. **Environment Variables**: `VITE_API_URL` = Render adresi (ör. `https://getin-api.onrender.com`).
+4. **Settings → Git → Production Branch: `main`**. Deploy et; adres ör. `https://getin.vercel.app`.
+
+### 4. Bağlantıyı tamamla
+
+1. Render → `getin-api` → **Environment**:
+   - `CORS_ORIGINS` = Vercel adresi (birden fazlaysa virgülle: `https://getin.vercel.app,https://getin-git-develop-....vercel.app`)
+   - `FRONTEND_URL` = Vercel adresi (e-postadaki doğrulama ve şifre sıfırlama linkleri buraya gider)
+2. Kaydet → Render yeniden başlatır.
+3. Vercel adresini aç: ana sayfa "Backend bağlantısı başarılı" göstermeli.
+
+### 5. Mobil (Hakan, WBS-1.4 / 2.6)
+
+EAS build'de `EXPO_PUBLIC_API_URL` = Render adresi. Android build: `eas build -p android`.
+
+## Günlük kullanım
+
+- **Deploy:** `develop` → `main` PR'ı merge edilince Render ve Vercel kendiliğinden deploy eder.
+  Vercel her PR için ayrıca bir önizleme adresi üretir (önizlemenin API'ye erişmesi için adresi
+  `CORS_ORIGINS`'e eklenmelidir).
+- **Migration:** her backend açılışında `alembic upgrade head` çalışır. Migration hata verirse
+  servis açılmaz ve Render önceki sürümü çalıştırmaya devam eder; Render loglarında hata görünür.
+- **Geri alma:** Render → Deploys → önceki başarılı deploy → **Rollback**. Vercel → Deployments →
+  önceki sürüm → **Promote to Production**. Migration geri alınacaksa önce yerelde
+  `alembic downgrade -1` denenir.
+- **Loglar:** Render → `getin-api` → Logs. E-posta sağlayıcısı bağlanana kadar doğrulama
+  linkleri loglara yazılır; bu yalnızca test içindir.
+
+## Ücretsiz katman sınırları
+
+| Servis | Sınır | Etkisi |
+|---|---|---|
+| Render free | 512 MB bellek; bir süre trafik yoksa uyur, ilk istek yavaş açılır | Demodan önce `/health` açılarak uyandırılır (R-11). API'de yerel ML modeli çalıştırılmaz (R-06). |
+| Neon free | Sınırlı depolama ve işlem süresi; boştayken askıya alınır | İlk sorgu birkaç saniye gecikebilir. |
+| Vercel Hobby | Kişisel kullanım | Ders projesi için yeterli. |
+
+## Yerelde production imajını denemek
+
+```bash
+cd backend
+docker build -t getin-api-prod .
+docker run --rm -p 18080:10000 -e PORT=10000 -e ENVIRONMENT=production \
+  -e JWT_SECRET=$(openssl rand -hex 32) -e EMAIL_HASH_KEY=$(openssl rand -hex 32) \
+  -e DATABASE_URL=postgresql://<kullanıcı>:<şifre>@host.docker.internal:5432/getin \
+  getin-api-prod
+curl localhost:18080/health/db
+```
+
+`ENVIRONMENT=production` iken `JWT_SECRET` veya `EMAIL_HASH_KEY` varsayılan değerdeyse uygulama
+bilerek açılmaz.
