@@ -1,9 +1,9 @@
-"""Kullanıcı yanıt şemaları (API sözleşmesi: CurrentUser)."""
+"""Kullanıcı şemaları (API sözleşmesi: CurrentUser, hesap silme isteği)."""
 
 import uuid
 from typing import Literal
 
-from pydantic import EmailStr
+from pydantic import EmailStr, Field
 
 from app.models.user import User, UserRole
 from app.schemas.common import CamelModel, IstanbulDateTime
@@ -47,3 +47,9 @@ class CurrentUser(CamelModel):
             is_moderator=user.role == UserRole.MODERATOR,
             member_since=user.created_at,
         )
+
+
+class DeleteAccountRequest(CamelModel):
+    """Hesap silme onayı: kullanıcının şu anki şifresi (FR-06.1, NFR-09.2)."""
+
+    password: str = Field(min_length=1)

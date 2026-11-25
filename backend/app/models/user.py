@@ -1,4 +1,4 @@
-"""Kullanıcı hesabı (FR-01, FR-03)."""
+"""Kullanıcı hesabı (FR-01, FR-03, FR-06)."""
 
 import uuid
 from datetime import datetime
@@ -46,3 +46,10 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, default=lambda: clock.now(), server_default=func.now()
     )
+    # Hesap silindiyse dolu (FR-06). Satır silinmez, kişisel veriler silinir: ilanlar, mesajlar
+    # ve verilen puanlar "deleted user" adıyla kalabilsin. Ayrıntı: services/account_service.py.
+    deleted_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+
+    @property
+    def is_deleted(self) -> bool:
+        return self.deleted_at is not None

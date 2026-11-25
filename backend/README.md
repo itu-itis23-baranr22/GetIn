@@ -62,6 +62,10 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 
 - `/api/v1/auth/register`, `/api/v1/auth/login` → 24 saat geçerli JWT; `Authorization: Bearer <token>`.
 - `/api/v1/auth/logout` token'ı sunucuda geçersiz kılar.
+- `DELETE /api/v1/users/me` (gövde: `{"password": "…"}`) hesabı siler (FR-06). Satır kalır,
+  kişisel veriler silinir ve `deleted_at` dolar; başlamamış ilanlar iptal edilir. Silinmiş
+  kullanıcının token'ları geçersizdir. Ayrıntılar ve sonra eklenecek adımlar:
+  `app/services/account_service.py`.
 - Korunan bir uç nokta için `Depends(get_current_user)`, role özel uç nokta için
   `dependencies=[Depends(require_role(UserRole.MODERATOR))]` kullanın.
 - Hatalar `application/problem+json` olarak döner. İş kuralı hatası için

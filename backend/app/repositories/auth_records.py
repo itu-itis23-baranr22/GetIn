@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models.auth import LoginAttempt, RevokedToken
@@ -40,3 +40,8 @@ def failed_attempts_since(db: Session, email: str, since: datetime) -> list[date
     if last_success is not None:
         query = query.where(LoginAttempt.attempted_at > last_success)
     return list(db.scalars(query.order_by(LoginAttempt.attempted_at, LoginAttempt.id)))
+
+
+def delete_login_attempts(db: Session, email: str) -> None:
+    """Adrese ait giriş denemelerini siler (hesap silme, FR-06.1)."""
+    db.execute(delete(LoginAttempt).where(LoginAttempt.email == email))
