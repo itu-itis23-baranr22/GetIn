@@ -98,6 +98,19 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
   `ConsoleEmailSender` linki loga yazar; gerçek sağlayıcı deploy aşamasında (#37) eklenecek.
 - Kullanıcı banlama #51'de gelecek; o, `services.bans.ban_addresses(db, user)` çağırır.
 
+## Katılım ve bekleme listesi (#34)
+
+- `POST /api/v1/listings/{id}/join-requests`: onay gerekiyorsa `pending`, açık ilanda `approved`,
+  doluysa `waitlisted`. Organizatör `/join-requests/{id}/approve|reject|remove`, başvuran
+  `/withdraw` ve `/offer/accept|decline` kullanır. Listeler: `GET /listings/{id}/join-requests`
+  (organizatör), `GET /listings/{id}/participants`, `GET /users/me/join-requests`.
+- Kapasite = organizatör + onaylılar + aktif teklifler. Değiştiren her işlem ilan satırını
+  `SELECT ... FOR UPDATE` ile kilitler; son yerler için gelen eşzamanlı istekler sıraya girer.
+- Boşalan yer bekleme listesindeki ilk kişiye teklif edilir (2 saat; başlangıca 3 saatten az
+  kaldıysa 30 dakika; en geç başlangıç). Zaman aşımları her katılım işleminde işlenir;
+  `participation_service.refresh_due_listings()` periyodik görevden çağrılmak içindir (#42).
+- Başlangıca 24 saatten az kala ayrılmak `lastMinuteCancellation` olarak kaydedilir (FR-26).
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |

@@ -8,6 +8,7 @@ from app.api.routers import (
     categories,
     health,
     listings,
+    participation,
     student_verification,
     universities,
     users,
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
     app.include_router(users.router, prefix=API_PREFIX)
     app.include_router(categories.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
+    app.include_router(participation.router, prefix=API_PREFIX)
     app.include_router(student_verification.router, prefix=API_PREFIX)
     app.include_router(universities.router, prefix=API_PREFIX)
     app.include_router(universities.moderation_router, prefix=API_PREFIX)
