@@ -14,6 +14,7 @@ from app.schemas.listing import (
     UserSummary,
     ViewerRelation,
 )
+from app.schemas.user import VerifiedStudentBadge
 from app.services import listing_service
 
 
@@ -50,7 +51,11 @@ def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
         join_mode=listing.join_mode,
         audience=listing.audience,
         status=status,
-        organizer=UserSummary(id=listing.organizer.id, display_name=listing.organizer.display_name),
+        organizer=UserSummary(
+            id=listing.organizer.id,
+            display_name=listing.organizer.display_name,
+            verified_student=VerifiedStudentBadge.of(listing.organizer),
+        ),
         description=listing.description,
         exact_location=exact,
         requirements=listing.requirements,

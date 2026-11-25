@@ -3,7 +3,15 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import auth, categories, health, listings, users
+from app.api.routers import (
+    auth,
+    categories,
+    health,
+    listings,
+    student_verification,
+    universities,
+    users,
+)
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 
@@ -28,6 +36,9 @@ def create_app() -> FastAPI:
     app.include_router(users.router, prefix=API_PREFIX)
     app.include_router(categories.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
+    app.include_router(student_verification.router, prefix=API_PREFIX)
+    app.include_router(universities.router, prefix=API_PREFIX)
+    app.include_router(universities.moderation_router, prefix=API_PREFIX)
     return app
 
 
