@@ -27,9 +27,14 @@ class MessageOut(CamelModel):
     # Bakan kullanıcıdan gizliyse (incelemede veya kaldırılmış) null.
     body: str | None
     moderation_status: Literal["visible", "under_review", "removed"]
+    # Silinen mesaj yalnızca `changedSince` yanıtında döner (gövdesi null).
+    deleted: bool = False
     created_at: IstanbulDateTime
+    updated_at: IstanbulDateTime
 
 
 class MessageList(CamelModel):
     items: list[MessageOut]
     next_cursor: uuid.UUID | None
+    # Bir sonraki `changedSince` yoklamasında kullanılacak sunucu zamanı.
+    synced_at: IstanbulDateTime

@@ -3,10 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Response, status
+from pydantic import AwareDatetime
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_moderation_service
 from app.api.participation_views import user_summary
+from app.core import clock
 from app.core.database import get_db
 from app.models.message import BoardMessage
 from app.models.user import User
@@ -21,9 +23,11 @@ def _out(message: BoardMessage, viewer: User) -> MessageOut:
     return MessageOut(
         id=message.id,
         author=user_summary(message.author) if message.author else None,
-        body=service.body_for(message, viewer),
+        body=None if message.deleted_at else service.body_for(message, viewer),
         moderation_status=message.moderation_status,
+        deleted=message.deleted_at is not None,
         created_at=message.created_at,
+        updated_at=message.updated_at,
     )
 
 
@@ -31,13 +35,23 @@ def _out(message: BoardMessage, viewer: User) -> MessageOut:
 def list_messages(
     listing_id: uuid.UUID,
     after: uuid.UUID | None = Query(default=None),
+    changed_since: AwareDatetime | None = Query(default=None, alias="changedSince"),
     limit: int = Query(default=50, ge=1, le=service.MAX_PAGE),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> MessageList:
-    """Eskiden yeniye. İstemci en fazla 10 saniyede bir `after` = son mesaj ile yoklar (FR-31)."""
-    items, cursor = service.list_messages(db, listing_id, user, after, limit)
-    return MessageList(items=[_out(m, user) for m in items], next_cursor=cursor)
+    """Yeni mesajlar eskiden yeniye; istemci en fazla 10 saniyede bir `after` = son mesaj ile
+    yoklar (FR-31). `changedSince` verilirse, o andan sonra silinen veya moderasyonu değişen
+    mesajlar döner (`deleted: true` dahil); bir sonraki yoklama için `syncedAt` kullanılır."""
+    synced_at = clock.now()
+    if changed_since is not None:
+        items = service.changed_messages(db, listing_id, user, changed_since, limit)
+        cursor = None
+    else:
+        items, cursor = service.list_messages(db, listing_id, user, after, limit)
+    return MessageList(
+        items=[_out(m, user) for m in items], next_cursor=cursor, synced_at=synced_at
+    )
 
 
 @router.post("", response_model=MessageOut, status_code=status.HTTP_201_CREATED)

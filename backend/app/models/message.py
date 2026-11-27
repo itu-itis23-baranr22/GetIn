@@ -23,6 +23,8 @@ class BoardMessage(Base):
         ),
         # Polling: bir ilanın mesajları zamana göre (FR-31).
         Index("ix_board_messages_listing_id_created_at", "listing_id", "created_at"),
+        # Değişiklik yoklaması: silinen veya moderasyonu değişen mesajlar (FR-31).
+        Index("ix_board_messages_listing_id_updated_at", "listing_id", "updated_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -38,5 +40,7 @@ class BoardMessage(Base):
     # Sıra ve polling imleci: bir ilanda kesin artan (posting sırasında ilan satırı kilitli).
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # Silme ve moderasyon kararlarında güncellenir; `changedSince` yoklaması buna bakar.
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
     author: Mapped["User | None"] = relationship(lazy="joined")

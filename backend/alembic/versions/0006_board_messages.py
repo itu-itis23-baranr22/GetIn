@@ -37,6 +37,7 @@ def upgrade() -> None:
         sa.Column("moderation_status", sa.String(20), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
             "moderation_status IN ('visible', 'under_review', 'removed')",
             name="ck_board_messages_moderation_status",
@@ -45,8 +46,12 @@ def upgrade() -> None:
     op.create_index(
         "ix_board_messages_listing_id_created_at", "board_messages", ["listing_id", "created_at"]
     )
+    op.create_index(
+        "ix_board_messages_listing_id_updated_at", "board_messages", ["listing_id", "updated_at"]
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_board_messages_listing_id_updated_at", table_name="board_messages")
     op.drop_index("ix_board_messages_listing_id_created_at", table_name="board_messages")
     op.drop_table("board_messages")

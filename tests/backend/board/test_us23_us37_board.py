@@ -202,3 +202,49 @@ def test_fr06_messages_of_a_deleted_user_stay_without_author(client, people, ses
 
     assert message["author"] is None
     assert message["body"] == "Görüşürüz"
+
+
+def test_changes_are_polled_with_changed_since(client, people, clock):
+    """Silinen mesajı zaten almış istemci, `changedSince` ile bunu öğrenir (FR-31, FR-32)."""
+    organizer, ali, item = board_with_member(client, people)
+    first = posted(client, ali, item["id"], "Bir")
+    posted(client, ali, item["id"], "İki")
+    clock.advance(seconds=1)
+    synced = read(client, organizer, item["id"])["syncedAt"]
+    assert read(client, organizer, item["id"], changedSince=synced)["items"] == []
+
+    clock.advance(seconds=1)
+    client.delete(f"{board(item['id'])}/{first['id']}", headers=ali)
+
+    changes = read(client, organizer, item["id"], changedSince=synced)
+    assert [(m["id"], m["deleted"], m["body"]) for m in changes["items"]] == [
+        (first["id"], True, None)
+    ]
+    # Normal liste silinen mesajı göstermez.
+    assert bodies(read(client, organizer, item["id"])) == ["İki"]
+
+
+def test_moderation_runs_before_the_listing_lock(client, people, monkeypatch):
+    """Yavaş yapay zekâ çağrısı ilan kilidini tutmasın: önce denetim, sonra kilit."""
+    from app.moderation import ModerationService
+    from app.services import participation_service
+
+    _, ali, item = board_with_member(client, people)
+    order = []
+    original_check = ModerationService.check
+    original_lock = participation_service.lock_listing
+
+    def check(self, ref):
+        order.append("check")
+        return original_check(self, ref)
+
+    def lock(db, listing_id):
+        order.append("lock")
+        return original_lock(db, listing_id)
+
+    monkeypatch.setattr(ModerationService, "check", check)
+    monkeypatch.setattr(participation_service, "lock_listing", lock)
+
+    posted(client, ali, item["id"], "Merhaba")
+
+    assert order == ["check", "lock"]

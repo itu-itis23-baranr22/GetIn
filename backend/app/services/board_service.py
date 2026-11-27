@@ -60,7 +60,7 @@ def body_for(message: BoardMessage, viewer: User) -> str | None:
 def list_messages(
     db: Session, listing_id: uuid.UUID, user: User, after: uuid.UUID | None, limit: int
 ) -> tuple[list[BoardMessage], uuid.UUID | None]:
-    """(mesajlar, sonraki imleç). İmleç yalnızca daha fazla mesaj varsa döner."""
+    """Yeni mesajlar: (mesajlar, sonraki imleç). İmleç yalnızca daha fazla mesaj varsa döner."""
     _check_member(db.get(Listing, listing_id), user)
     query = (
         select(BoardMessage)
@@ -78,6 +78,29 @@ def list_messages(
     return items, (items[-1].id if more else None)
 
 
+def changed_messages(
+    db: Session, listing_id: uuid.UUID, user: User, since: datetime, limit: int
+) -> list[BoardMessage]:
+    """`since`'ten sonra silinen veya moderasyon durumu değişen mesajlar (silinenler dahil).
+
+    İstemci yeni mesajları `after` ile, değişiklikleri bununla yoklar; böylece silinen mesajı
+    göstermeye veya geri getirileni boş göstermeye devam etmez.
+    """
+    _check_member(db.get(Listing, listing_id), user)
+    return list(
+        db.scalars(
+            select(BoardMessage)
+            .where(
+                BoardMessage.listing_id == listing_id,
+                BoardMessage.updated_at >= since,  # aynı andaki değişiklik kaçmasın
+                BoardMessage.updated_at > BoardMessage.created_at,
+            )
+            .order_by(BoardMessage.updated_at)
+            .limit(limit)
+        )
+    )
+
+
 def _next_time(db: Session, listing_id: uuid.UUID, now: datetime) -> datetime:
     latest = db.scalar(
         select(BoardMessage.created_at)
@@ -93,18 +116,26 @@ def _next_time(db: Session, listing_id: uuid.UUID, now: datetime) -> datetime:
 def post_message(
     db: Session, listing_id: uuid.UUID, user: User, body: str, moderation: ModerationService
 ) -> BoardMessage:
-    """FR-30, US-23-S1. Mesaj denetlenir; işaretlenirse yalnızca yazar görür (FR-44, FR-45)."""
+    """FR-30, US-23-S1. Mesaj denetlenir; işaretlenirse yalnızca yazar görür (FR-44, FR-45).
+
+    Denetim ilan kilidinden önce yapılır: yapay zekâ çağrısı saniyeler sürebilir ve bu sürede
+    aynı ilandaki katılım işlemleri beklememeli. Kilit yalnızca sıra numarası için alınır.
+    """
+    _check_member(db.get(Listing, listing_id), user)
+    message_id = uuid.uuid4()
+    result = moderation.check(ContentRef(ContentType.MESSAGE, str(message_id), body))
+
     listing = _check_member(participation_service.lock_listing(db, listing_id), user)
-    now = clock.now()
+    created_at = _next_time(db, listing.id, clock.now())
     message = BoardMessage(
-        id=uuid.uuid4(),
+        id=message_id,
         listing_id=listing.id,
         author_id=user.id,
         body=body,
         moderation_status="visible",
-        created_at=_next_time(db, listing.id, now),
+        created_at=created_at,
+        updated_at=created_at,
     )
-    result = moderation.check(ContentRef(ContentType.MESSAGE, str(message.id), body))
     db.add(message)
     if result.visibility is not Visibility.PUBLIC:
         message.moderation_status = "under_review"
@@ -126,4 +157,5 @@ def delete_message(db: Session, listing_id: uuid.UUID, message_id: uuid.UUID, us
     if message.author_id != user.id and listing.organizer_id != user.id:
         raise ApiError(403, "FORBIDDEN", "Not allowed", "You can only delete your own messages.")
     message.deleted_at = clock.now()
+    message.updated_at = message.deleted_at
     db.commit()
