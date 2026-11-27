@@ -4,6 +4,10 @@
 US-21-S2'deki uyarı ve onay istemcide yapılır (NFR-09); sunucu `lastMinuteCancellation` döner.
 """
 
+import uuid
+
+from sqlalchemy import text
+
 from .conftest import (
     API,
     LISTINGS,
@@ -154,3 +158,36 @@ def test_my_join_requests(client, people, clock):
         f"{API}/users/me/join-requests", params={"status": "approved"}, headers=ali
     ).json()
     assert filtered["items"] == []
+
+
+def test_rejoining_keeps_the_last_minute_cancellation_record(
+    client, people, clock, session_factory
+):
+    """FR-26, FR-37: geç ayrılıp yeniden istek gönderen kullanıcının kaydı silinmez."""
+    item = new_listing(
+        client, people.add("Ece"), joinMode="open", startTime=starts_in(clock, hours=10)
+    )
+    ali = people.add("Ali")
+    request = joined(client, ali, item["id"])
+    assert leave(client, ali, request["id"]).json()["lastMinuteCancellation"] is True
+
+    again = joined(client, ali, item["id"])
+    assert again["id"] == request["id"]
+
+    with session_factory() as db:
+        flag = db.execute(
+            text("SELECT last_minute_cancellation FROM join_requests WHERE id = :id"),
+            {"id": uuid.UUID(request["id"]).hex},
+        ).scalar_one()
+    assert flag in (True, 1)
+
+
+def test_leaving_a_cancelled_activity_is_refused(client, people, clock):
+    """Organizatörün iptali katılımcıya son dakika iptali olarak yazılmaz."""
+    organizer = people.add("Ece")
+    item = new_listing(client, organizer, joinMode="open", startTime=starts_in(clock, hours=10))
+    ali = people.add("Ali")
+    request = joined(client, ali, item["id"])
+    client.post(f"{LISTINGS}/{item['id']}/cancel", headers=organizer)
+
+    assert_problem(leave(client, ali, request["id"]), 409, "LISTING_NOT_JOINABLE")
