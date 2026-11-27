@@ -1,0 +1,187 @@
+"""Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı ve askıya alma (#51)
+
+Revision ID: 0007_moderation
+Revises: 0006_board_messages
+Create Date: 2026-11-25
+"""
+
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+import sqlalchemy as sa
+
+from alembic import op
+
+revision: str = "0007_moderation"
+down_revision: str | None = "0006_board_messages"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+AUDIT_ACTIONS = (
+    "restore",
+    "remove",
+    "suspend",
+    "ban",
+    "reinstate",
+    "club_approve",
+    "club_reject",
+    "dispute_accept",
+    "dispute_reject",
+    "domain_add",
+    "domain_remove",
+    "keyword_add",
+    "keyword_remove",
+)
+
+
+def upgrade() -> None:
+    op.create_table(
+        "moderation_cases",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("kind", sa.String(20), nullable=False),
+        sa.Column("content_type", sa.String(20), nullable=False),
+        sa.Column("content_id", sa.Uuid(), nullable=False),
+        sa.Column("reason", sa.String(40), nullable=False),
+        sa.Column("source", sa.String(20), nullable=False),
+        sa.Column("status", sa.String(10), nullable=False),
+        sa.Column("decision", sa.String(10), nullable=True),
+        sa.Column("decision_reason", sa.String(500), nullable=True),
+        sa.Column(
+            "decided_by_id",
+            sa.Uuid(),
+            sa.ForeignKey(
+                "users.id", ondelete="SET NULL", name="fk_moderation_cases_decided_by_id"
+            ),
+            nullable=True,
+        ),
+        sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            _in("kind", ("flagged_content", "report")), name="ck_moderation_cases_kind"
+        ),
+        sa.CheckConstraint(
+            _in("content_type", ("listing", "message", "bio", "user")),
+            name="ck_moderation_cases_content_type",
+        ),
+        sa.CheckConstraint(_in("status", ("open", "resolved")), name="ck_moderation_cases_status"),
+        sa.CheckConstraint(
+            "decision IS NULL OR decision IN ('restore', 'remove')",
+            name="ck_moderation_cases_decision",
+        ),
+    )
+    op.create_index(
+        "ix_moderation_cases_status_created_at", "moderation_cases", ["status", "created_at"]
+    )
+    op.create_index(
+        "ix_moderation_cases_content", "moderation_cases", ["content_type", "content_id", "status"]
+    )
+
+    op.create_table(
+        "reports",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "case_id",
+            sa.Uuid(),
+            sa.ForeignKey("moderation_cases.id", ondelete="CASCADE", name="fk_reports_case_id"),
+            nullable=False,
+        ),
+        sa.Column(
+            "reporter_id",
+            sa.Uuid(),
+            sa.ForeignKey("users.id", ondelete="SET NULL", name="fk_reports_reporter_id"),
+            nullable=True,
+        ),
+        sa.Column("target_type", sa.String(10), nullable=False),
+        sa.Column("target_id", sa.Uuid(), nullable=False),
+        sa.Column("reason", sa.String(20), nullable=False),
+        sa.Column("comment", sa.String(500), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            _in("target_type", ("listing", "message", "user")), name="ck_reports_target_type"
+        ),
+        sa.CheckConstraint(
+            _in("reason", ("spam", "harassment", "unsafe_behaviour", "fake_listing", "other")),
+            name="ck_reports_reason",
+        ),
+        sa.UniqueConstraint("case_id", "reporter_id", name="uq_reports_case_reporter"),
+    )
+
+    keywords = op.create_table(
+        "moderation_keywords",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("keyword", sa.String(100), nullable=False),
+        sa.Column("normalized", sa.String(100), nullable=False),
+        sa.Column("category", sa.String(20), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("normalized", name="uq_moderation_keywords_normalized"),
+        sa.CheckConstraint(
+            _in("category", ("spam", "harassment_or_hate", "sexual", "dangerous")),
+            name="ck_moderation_keywords_category",
+        ),
+    )
+    # Başlangıç listesi: migration anındaki app.moderation.default_keywords. Sonrasını
+    # moderatörler panelden yönetir (FR-46).
+    from app.moderation.default_keywords import DEFAULT_KEYWORDS
+    from app.moderation.text import normalize
+
+    now = datetime.now(UTC)
+    rows, seen = [], set()
+    for kw in DEFAULT_KEYWORDS:
+        key = normalize(kw.text)
+        if key and key not in seen:
+            seen.add(key)
+            rows.append(
+                {
+                    "id": uuid.uuid4(),
+                    "keyword": kw.text,
+                    "normalized": key,
+                    "category": kw.category.value,
+                    "created_at": now,
+                }
+            )
+    op.bulk_insert(keywords, rows)
+
+    op.create_table(
+        "moderator_actions",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "moderator_id",
+            sa.Uuid(),
+            sa.ForeignKey(
+                "users.id", ondelete="SET NULL", name="fk_moderator_actions_moderator_id"
+            ),
+            nullable=True,
+        ),
+        sa.Column("action", sa.String(20), nullable=False),
+        sa.Column("target_type", sa.String(20), nullable=False),
+        sa.Column("target_id", sa.Uuid(), nullable=False),
+        sa.Column("reason", sa.String(500), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(_in("action", AUDIT_ACTIONS), name="ck_moderator_actions_action"),
+    )
+    op.create_index("ix_moderator_actions_created_at", "moderator_actions", ["created_at"])
+
+    with op.batch_alter_table("users") as batch:
+        batch.add_column(sa.Column("suspended_until", sa.DateTime(timezone=True), nullable=True))
+        batch.add_column(sa.Column("banned_at", sa.DateTime(timezone=True), nullable=True))
+        batch.add_column(sa.Column("suspension_reason", sa.String(500), nullable=True))
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("users") as batch:
+        batch.drop_column("suspension_reason")
+        batch.drop_column("banned_at")
+        batch.drop_column("suspended_until")
+    op.drop_index("ix_moderator_actions_created_at", table_name="moderator_actions")
+    op.drop_table("moderator_actions")
+    op.drop_table("moderation_keywords")
+    op.drop_table("reports")
+    op.drop_index("ix_moderation_cases_content", table_name="moderation_cases")
+    op.drop_index("ix_moderation_cases_status_created_at", table_name="moderation_cases")
+    op.drop_table("moderation_cases")

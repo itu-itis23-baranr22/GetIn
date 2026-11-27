@@ -97,6 +97,8 @@ def _is_visible_to(listing: Listing, viewer: User | None) -> bool:
     """FR-45: incelemedeki veya kaldırılmış ilanı yalnızca organizatör ve onaylılar görür."""
     if listing.moderation_status is ModerationStatus.VISIBLE:
         return listing.status is not ListingStatus.DRAFT or is_organizer(listing, viewer)
+    if listing.moderation_status is ModerationStatus.REMOVED:
+        return is_organizer(listing, viewer)  # US-31-S1: moderatörün kaldırdığı ilan
     return can_see_exact_location(listing, viewer)
 
 
