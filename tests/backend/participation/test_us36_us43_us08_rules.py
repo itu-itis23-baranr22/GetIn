@@ -193,3 +193,14 @@ def test_us11_cancel_counts_the_users_to_notify(client, people, clock):
     assert body["notifiedUsers"] == 3
     # FR-37: onaylı katılımcısı olan ilanı 24 saatten az kala iptal etmek geç iptaldir.
     assert body["lateCancellation"] is True
+
+
+def test_us43_pending_limit_does_not_block_open_listings(client, people):
+    """FR-55.1: 10 bekleyen isteği olan kullanıcı, doğrudan onaylanacağı açık ilana katılabilir."""
+    items = listings_by_many_organizers(client, people, 10)
+    ali = people.add("Ali")
+    for item in items:
+        joined(client, ali, item["id"])
+    open_listing = new_listing(client, people.add("Açık"), joinMode="open")
+
+    assert joined(client, ali, open_listing["id"])["status"] == "approved"

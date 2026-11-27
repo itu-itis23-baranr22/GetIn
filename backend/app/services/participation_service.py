@@ -260,8 +260,9 @@ def _start_of_istanbul_day(now: datetime) -> datetime:
     return now.astimezone(ISTANBUL).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def _check_limits(db: Session, user: User, now: datetime) -> None:
-    """FR-55, US-43-S1, S3, S4: bekleme listesindeki istekler bekleyen sayılmaz."""
+def _check_pending_limit(db: Session, user: User) -> None:
+    """FR-55.1, US-43-S1, S3: yalnızca bekleyen (pending) istekler sayılır ve sınır yalnızca
+    yeni istek de bekleyen olacaksa uygulanır (açık ilanda onay veya bekleme listesi değil)."""
     pending = db.scalar(
         select(func.count())
         .select_from(JoinRequest)
@@ -274,6 +275,10 @@ def _check_limits(db: Session, user: User, now: datetime) -> None:
             "Too many pending requests",
             f"You already have {MAX_PENDING_REQUESTS} pending requests. Wait for answers first.",
         )
+
+
+def _check_daily_limit(db: Session, user: User, now: datetime) -> None:
+    """FR-55.2, US-43-S4: günde en fazla 30 istek (İstanbul günü)."""
     today = db.scalar(
         select(func.count())
         .select_from(JoinRequest)
@@ -362,7 +367,9 @@ def create_request(
         )
     _check_restriction(listing, user)
     # Engelleme (FR-38, BLOCKED) puanlama ve engelleme ile (#49) eklenecek.
-    _check_limits(db, user, now)
+    _check_daily_limit(db, user, now)
+    if free_places(listing, now) > 0 and listing.join_mode is not JoinMode.OPEN:
+        _check_pending_limit(db, user)  # yeni istek bekleyen olacak
 
     if existing is None:
         request = JoinRequest(id=uuid.uuid4(), applicant=user, created_at=now)
@@ -373,7 +380,6 @@ def create_request(
         request.decided_at = None
         request.reason = None
         request.promoted_from_waitlist = False
-        request.last_minute_cancellation = False
     request.message = message
     request.requested_at = _next_queue_time(listing, request, now)
 
@@ -507,6 +513,11 @@ def withdraw(db: Session, request_id: uuid.UUID, user: User) -> WithdrawResult:
     if request.status not in ACTIVE_STATUSES:
         db.commit()
         raise _invalid_state(f"This request cannot be withdrawn (status: {request.status}).")
+    if listing.status in (ListingStatus.CANCELLED, ListingStatus.COMPLETED) or (
+        listing.moderation_status is ModerationStatus.REMOVED
+    ):
+        # İptal edilmiş ilandan "ayrılmak" katılımcıya ceza yazmamalı (FR-26).
+        raise _not_joinable("This activity has been cancelled or is no longer available.")
     if has_started(listing, now):
         raise _invalid_state("You can only leave before the activity starts.")
     was_approved = request.status is S.APPROVED
@@ -514,7 +525,8 @@ def withdraw(db: Session, request_id: uuid.UUID, user: User) -> WithdrawResult:
     _set_status(request, S.WITHDRAWN, now)
     if was_approved:
         notices.participant_left(db, listing, request)  # US-21-S1: organizatöre
-    request.last_minute_cancellation = last_minute
+    # Önceki son dakika iptali kaydı silinmez (yeniden katılıp ayrılınca kaybolmasın, FR-37).
+    request.last_minute_cancellation = request.last_minute_cancellation or last_minute
     refresh(listing, now)  # US-21-S1: yer bekleme listesindeki ilk kişiye teklif edilir
     db.commit()
     db.refresh(request)

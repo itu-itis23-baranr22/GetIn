@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models.university import University, UniversityDomain
@@ -94,6 +94,12 @@ def delete_open_reset_tokens(db: Session, user_id: uuid.UUID) -> None:
         delete(PasswordResetToken).where(
             PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None)
         )
+    )
+
+
+def latest_reset_token_time(db: Session, user_id: uuid.UUID) -> datetime | None:
+    return db.scalar(
+        select(func.max(PasswordResetToken.created_at)).where(PasswordResetToken.user_id == user_id)
     )
 
 
