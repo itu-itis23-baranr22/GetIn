@@ -1,8 +1,7 @@
 """İlan iş kuralları: oluşturma, görüntüleme, düzenleme ve iptal (WBS-6.1, #28).
 
-Katılım (#34) ve bildirim (#42) henüz yok. Onları bekleyen yerler `taken_places()`,
-`_approved_participant_count()` ve "bildirim" yorumlarıyla işaretli; o modüller gelince
-burası değişmeden genişletilir.
+Kapasite ve katılımcılarla ilgili kurallar participation_service'tedir (#34). Bildirim
+(#42) gidecek yerler "bildirim" yorumlarıyla işaretli.
 """
 
 import uuid
@@ -15,6 +14,7 @@ from app.core import clock
 from app.core.errors import ApiError, field_error
 from app.models.listing import (
     Audience,
+    JoinMode,
     Listing,
     ListingStatus,
     ModerationStatus,
@@ -29,6 +29,7 @@ from app.schemas.listing import (
     ListingUpdateRequest,
     LocationInput,
 )
+from app.services import participation_service
 from app.services.geo import resolve_public_area
 
 # FR-55 (Should): kullanıcı başına günde en fazla 5 yeni ilan (İstanbul günü).
@@ -60,15 +61,12 @@ def _not_editable(detail: str) -> ApiError:
 
 
 def taken_places(listing: Listing) -> int:
-    """Organizatör + onaylı katılımcılar + aktif bekleme listesi teklifleri (FR-24).
-
-    Katılım (#34) gelene kadar yalnızca organizatör.
-    """
-    return 1
+    """Organizatör + onaylı katılımcılar + aktif bekleme listesi teklifleri (FR-24)."""
+    return participation_service.taken_places(listing, clock.now())
 
 
 def _approved_participant_count(listing: Listing) -> int:
-    return taken_places(listing) - 1
+    return participation_service.approved_count(listing)
 
 
 def effective_status(listing: Listing, now: datetime) -> ListingStatus:
@@ -87,15 +85,18 @@ def is_organizer(listing: Listing, user: User | None) -> bool:
 
 
 def can_see_exact_location(listing: Listing, viewer: User | None) -> bool:
-    """FR-13: tam nokta yalnızca organizatör ve onaylı katılımcılara (#34) gösterilir."""
-    return is_organizer(listing, viewer)
+    """FR-13: tam nokta yalnızca organizatöre ve onaylı katılımcılara gösterilir; ayrılan veya
+    çıkarılan kullanıcı artık göremez (US-12-S2, S5)."""
+    return is_organizer(listing, viewer) or participation_service.is_approved_participant(
+        listing, viewer
+    )
 
 
 def _is_visible_to(listing: Listing, viewer: User | None) -> bool:
-    """FR-45: incelemedeki veya kaldırılmış ilanı yalnızca organizatör görür (katılımcılar #34)."""
+    """FR-45: incelemedeki veya kaldırılmış ilanı yalnızca organizatör ve onaylılar görür."""
     if listing.moderation_status is ModerationStatus.VISIBLE:
         return listing.status is not ListingStatus.DRAFT or is_organizer(listing, viewer)
-    return is_organizer(listing, viewer)
+    return can_see_exact_location(listing, viewer)
 
 
 def get_visible_listing(db: Session, listing_id: uuid.UUID, viewer: User | None) -> Listing:
@@ -281,6 +282,7 @@ def update_listing(
     if now >= listing.start_time:
         raise _not_editable("A listing can only be changed before it starts.")
 
+    participation_service.refresh(listing, now)
     sent = data.model_fields_set
     if "start_time" in sent:
         _check_start_time(data.start_time, now)
@@ -309,6 +311,7 @@ def update_listing(
     old_schedule = (listing.start_time, listing.duration_minutes)
     old_place = (listing.location_lat, listing.location_lng, listing.location_address)
     old_text = (listing.title, listing.description, listing.requirements)
+    old_join_mode = listing.join_mode
 
     for field in (
         "title",
@@ -327,7 +330,11 @@ def update_listing(
         _apply_location(listing, data.location)
     if "cost" in sent:
         _apply_cost(listing, data.cost)
-    # joinMode "open" olunca bekleyen istekler sırayla onaylanır (FR-23) — katılım ile (#34).
+    opened = (
+        "join_mode" in sent
+        and data.join_mode is JoinMode.OPEN
+        and old_join_mode is not JoinMode.OPEN
+    )
 
     if (listing.title, listing.description, listing.requirements) != old_text:
         _moderate(moderation, listing, is_edit=True)
@@ -337,6 +344,12 @@ def update_listing(
         listing.location_lng,
         listing.location_address,
     ) != old_place
+    if changed:
+        # FR-26: daha önce onaylananlar son dakika cezası almadan ayrılabilir. Bildirim (#42).
+        listing.schedule_changed_at = now
+    # FR-23, US-36-S5: `open` moda geçince bekleyenler sırayla onaylanır; kapasite arttıysa
+    # boş yerler bekleme listesine teklif edilir.
+    participation_service.apply_listing_change(listing, now, opened=opened)
     listing.updated_at = now
     db.commit()
     db.refresh(listing)
@@ -369,11 +382,21 @@ def cancel_listing(
         _approved_participant_count(listing) > 0
         and listing.start_time - now < LATE_CANCELLATION_WINDOW
     )
+    notified = cancel_without_check(db, listing, now, reason)
+    db.commit()
+    db.refresh(listing)
+    return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
+
+
+def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: str | None) -> int:
+    """İlanı iptal eder; organizatör ve zaman kontrolü çağırana aittir (cancel_listing, hesap
+    silme). Bildirimlerin (#42) tek yolu burasıdır. Commit çağırana aittir.
+
+    Onaylı, bekleme listesindeki ve teklif almış kullanıcı sayısını döner (FR-12).
+    """
     listing.status = ListingStatus.CANCELLED
     listing.cancelled_at = now
     listing.cancel_reason = reason or None
     listing.updated_at = now
-    db.commit()
-    db.refresh(listing)
-    # Onaylı ve bekleme listesindeki kullanıcılara bildirim (#42); şimdilik kimse yok.
-    return CancelResult(listing=listing, late_cancellation=late, notified_users=0)
+    # Onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim (#42).
+    return participation_service.notified_on_cancel(listing)

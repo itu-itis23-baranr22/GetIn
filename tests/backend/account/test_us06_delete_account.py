@@ -194,4 +194,5 @@ def test_migrations_have_a_single_head():
     config.set_main_option(
         "script_location", str(Path(__file__).parents[3] / "backend" / "alembic")
     )
-    assert ScriptDirectory.from_config(config).get_heads() == ["0003_account_deletion"]
+    # Zincirin tek bir ucu olmalı; isim merge sırasına göre değişebilir.
+    assert len(ScriptDirectory.from_config(config).get_heads()) == 1

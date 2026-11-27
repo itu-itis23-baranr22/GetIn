@@ -19,6 +19,7 @@ from app.core.security import TokenClaims, decode_access_token
 from app.models.user import User, UserRole
 from app.moderation import ModerationService, build_moderation_service
 from app.repositories import auth_records, users
+from app.services.email import EmailSender, build_email_sender
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -56,6 +57,9 @@ def get_current_session(
     # Silinmiş hesabın tüm cihazlardaki token'ları geçersizdir (FR-06.1).
     if user is None or user.is_deleted:
         raise _unauthenticated()
+    # FR-05: şifre sıfırlanınca önceki oturumlar kapanır.
+    if user.sessions_valid_from is not None and claims.issued_at < user.sessions_valid_from:
+        raise _unauthenticated()
     return CurrentSession(user=user, claims=claims)
 
 
@@ -91,3 +95,9 @@ def require_role(*roles: UserRole) -> Callable[..., User]:
         return user
 
     return dependency
+
+
+@lru_cache
+def get_email_sender() -> EmailSender:
+    """E-posta gönderici; testler sahtesiyle değiştirir (#29)."""
+    return build_email_sender()
