@@ -2,7 +2,8 @@
 
 Backend **Render**'da (Docker), veritabanı **Neon**'da (PostgreSQL), web **Vercel**'de çalışır.
 Üçü de `main` dalından otomatik güncellenir ve GitHub Actions dakikası harcamaz. Mimari ve
-tasarım kararları: [design/deployment-view.md](design/deployment-view.md).
+tasarım kararları: Design Specification, Bölüm 7 "Deployment View" (`docs/DesignSpec.md`,
+`docs/design-spec` dalı ve `design-spec-v1.0` release'i, #75).
 
 ```
 Tarayıcı ──HTTPS──> Vercel (web)        Telefon (Expo)
@@ -61,6 +62,18 @@ Sıra önemli: Render'a veritabanı adresi, Vercel'e API adresi, Render'a da Ver
 
 EAS build'de `EXPO_PUBLIC_API_URL` = Render adresi. Android build: `eas build -p android`.
 
+### 6. E-posta sağlayıcısı (yapılacak — demodan önce şart)
+
+Okul e-postası doğrulama (FR-07) ve şifre sıfırlama (FR-05) e-posta ile çalışır ve ikisi de
+Must. Şu an `app/services/email.py` yalnızca `ConsoleEmailSender` içeriyor: geliştirmede linki
+loga yazar, production'da **e-posta göndermez** ve linkteki token'ı loglarda gizler. Bu yüzden
+sağlayıcı bağlanana kadar bu iki özellik canlıda çalışmaz.
+
+1. Ücretsiz katmanı olan bir sağlayıcı seç (ör. Resend veya Brevo) ve gönderen adresi/alan adını doğrula.
+2. `EmailSender` arayüzünü uygulayan bir sınıf ekle; `build_email_sender()` production'da onu dönsün.
+3. Sağlayıcının API anahtarını Render → `getin-api` → **Environment**'a ekle (repoya yazılmaz).
+4. Canlıda okul doğrulaması ve şifre sıfırlama e-postasının geldiğini dene.
+
 ## Günlük kullanım
 
 - **Deploy:** `develop` → `main` PR'ı merge edilince Render ve Vercel kendiliğinden deploy eder.
@@ -71,8 +84,9 @@ EAS build'de `EXPO_PUBLIC_API_URL` = Render adresi. Android build: `eas build -p
 - **Geri alma:** Render → Deploys → önceki başarılı deploy → **Rollback**. Vercel → Deployments →
   önceki sürüm → **Promote to Production**. Migration geri alınacaksa önce yerelde
   `alembic downgrade -1` denenir.
-- **Loglar:** Render → `getin-api` → Logs. E-posta sağlayıcısı bağlanana kadar doğrulama
-  linkleri loglara yazılır; bu yalnızca test içindir.
+- **Loglar:** Render → `getin-api` → Logs. E-posta sağlayıcısı bağlanana kadar production'da
+  e-posta gönderilmez; loga "no email provider configured" uyarısı düşer ve linkteki token
+  gizlenir (bkz. adım 6).
 
 ## Ücretsiz katman sınırları
 
