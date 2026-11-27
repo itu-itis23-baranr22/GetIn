@@ -45,6 +45,10 @@ uvicorn app.main:app --reload
 
 Docker ile çalışırken `alembic upgrade head` backend açılırken otomatik çalışır.
 
+Production (Render, Neon, Vercel) kurulumu ve deploy akışı: [docs/deployment.md](../docs/deployment.md).
+`Dockerfile`'ın varsayılan komutu production içindir (`$PORT`, reload yok); `docker-compose.yml`
+geliştirmede bunu `--reload` ile değiştirir.
+
 ## Veritabanı migration'ları (Alembic)
 
 `backend/` içinden:
