@@ -10,7 +10,7 @@ from pydantic import AwareDatetime, Field, field_validator, model_validator
 from app.models.listing import Audience, CostType, Difficulty, JoinMode, ListingStatus
 from app.models.listing import ModerationStatus as ModerationStatusEnum
 from app.schemas.common import CamelModel, IstanbulDateTime
-from app.schemas.user import Trust
+from app.schemas.user import Trust, VerifiedStudentBadge
 
 TITLE_MIN, TITLE_MAX = 3, 100
 DESCRIPTION_MAX = 2000
@@ -184,8 +184,7 @@ class UserSummary(CamelModel):
     id: uuid.UUID
     display_name: str
     photo_url: str | None = None
-    # Öğrenci doğrulaması (#29) gelene kadar null.
-    verified_student: dict | None = None
+    verified_student: VerifiedStudentBadge | None = None
     trust: Trust = Trust()
 
 

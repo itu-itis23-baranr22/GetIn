@@ -1,13 +1,20 @@
-"""Kayıt, giriş ve çıkış uç noktaları (US-01, US-02)."""
+"""Kayıt, giriş, çıkış ve şifre sıfırlama uç noktaları (US-01, US-02, US-32)."""
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentSession, get_current_session
+from app.api.deps import CurrentSession, get_current_session, get_email_sender
 from app.core.database import get_db
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.auth import (
+    LoginRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    RegisterRequest,
+    TokenResponse,
+)
 from app.schemas.user import CurrentUser
-from app.services import auth_service
+from app.services import auth_service, password_reset
+from app.services.email import EmailSender, send_safely
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -36,4 +43,25 @@ def logout(
 ) -> Response:
     """Bu token'ı sunucuda geçersiz kılar; diğer cihazlardaki oturumlar açık kalır (NFR-03)."""
     auth_service.logout(db, session.claims)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
+def request_password_reset(
+    data: PasswordResetRequest,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    sender: EmailSender = Depends(get_email_sender),
+) -> Response:
+    """Adres kayıtlıysa 1 saat geçerli link gönderir; yanıt adresi ele vermez (FR-05)."""
+    message = password_reset.request_reset(db, data.email)
+    if message is not None:
+        background.add_task(send_safely, sender, message)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+def confirm_password_reset(data: PasswordResetConfirm, db: Session = Depends(get_db)) -> Response:
+    """Kullanılmış veya süresi geçmiş link 400 RESET_TOKEN_INVALID; mevcut oturumlar kapanır."""
+    password_reset.confirm_reset(db, data.token, data.new_password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

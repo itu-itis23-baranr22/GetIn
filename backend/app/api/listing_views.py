@@ -2,6 +2,7 @@
 
 from app.core import clock
 from app.models.listing import Listing, ListingStatus
+from app.models.participation import JoinRequestStatus
 from app.models.user import User
 from app.schemas.listing import (
     CategoryRef,
@@ -14,7 +15,8 @@ from app.schemas.listing import (
     UserSummary,
     ViewerRelation,
 )
-from app.services import listing_service
+from app.schemas.user import VerifiedStudentBadge
+from app.services import listing_service, participation_service
 
 
 def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
@@ -50,18 +52,41 @@ def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
         join_mode=listing.join_mode,
         audience=listing.audience,
         status=status,
-        organizer=UserSummary(id=listing.organizer.id, display_name=listing.organizer.display_name),
+        organizer=UserSummary(
+            id=listing.organizer.id,
+            display_name=listing.organizer.display_name,
+            verified_student=VerifiedStudentBadge.of(listing.organizer),
+        ),
         description=listing.description,
         exact_location=exact,
         requirements=listing.requirements,
         restricted_university=(
             UniversityRef(id=university.id, name=university.name) if university else None
         ),
-        viewer=ViewerRelation(
-            role="organizer" if listing_service.is_organizer(listing, viewer) else "none"
-        ),
+        viewer=viewer_relation(listing, viewer),
         moderation_status=listing.moderation_status,
         created_at=listing.created_at,
         updated_at=listing.updated_at,
         cancelled_at=listing.cancelled_at,
     )
+
+
+def viewer_relation(listing: Listing, viewer: User | None) -> ViewerRelation:
+    """Bakan kullanıcının ilanla ilişkisi: organizatör, onaylı katılımcı, başvuran veya yok."""
+    if listing_service.is_organizer(listing, viewer):
+        return ViewerRelation(role="organizer")
+    request = participation_service.request_of(listing, viewer)
+    if request is None:
+        return ViewerRelation(role="none")
+    status = participation_service.effective_status(request, clock.now())
+    if status is JoinRequestStatus.APPROVED:
+        role = "participant"
+    elif status in (
+        JoinRequestStatus.PENDING,
+        JoinRequestStatus.WAITLISTED,
+        JoinRequestStatus.OFFERED,
+    ):
+        role = "applicant"
+    else:
+        role = "none"
+    return ViewerRelation(role=role, join_request_id=request.id, join_request_status=status)

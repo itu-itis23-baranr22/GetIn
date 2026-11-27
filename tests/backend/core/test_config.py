@@ -63,8 +63,21 @@ def test_production_refuses_the_default_jwt_secret():
 
 
 def test_production_accepts_a_real_jwt_secret():
-    settings = Settings(_env_file=None, environment="production", jwt_secret="x" * 32)
+    settings = Settings(
+        _env_file=None, environment="production", jwt_secret="x" * 32, email_hash_key="y" * 32
+    )
     assert settings.jwt_secret == "x" * 32
+
+
+def test_production_refuses_the_default_email_hash_key():
+    # FR-56: hashes of banned and university addresses need a real secret in production.
+    with pytest.raises(ValidationError, match="EMAIL_HASH_KEY"):
+        Settings(_env_file=None, environment="production", jwt_secret="x" * 32)
+
+
+def test_development_allows_the_default_email_hash_key():
+    settings = Settings(_env_file=None, environment="development")
+    assert settings.email_hash_key == "change-me-email-hash-key"
 
 
 def test_development_allows_the_default_jwt_secret():

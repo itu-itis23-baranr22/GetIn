@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
@@ -31,6 +32,9 @@ from app.models.category import Category
 from app.models.types import UtcDateTime
 from app.models.university import University
 from app.models.user import User
+
+if TYPE_CHECKING:
+    from app.models.participation import JoinRequest
 
 
 class ListingStatus(StrEnum):
@@ -159,6 +163,8 @@ class Listing(Base):
     moderation_status: Mapped[ModerationStatus] = mapped_column(
         _enum(ModerationStatus), default=ModerationStatus.VISIBLE
     )
+    # FR-26: bu andan önce onaylanan katılımcılar son dakika cezası almadan ayrılabilir.
+    schedule_changed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     cancel_reason: Mapped[str | None] = mapped_column(String(300))
     cancelled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     created_at: Mapped[datetime] = mapped_column(
@@ -171,3 +177,7 @@ class Listing(Base):
     organizer: Mapped[User] = relationship(lazy="joined")
     category: Mapped[Category] = relationship(lazy="joined")
     restricted_university: Mapped[University | None] = relationship(lazy="joined")
+    # Kapasite ve bakan kullanıcının ilişkisi için (#34). Sayı kapasiteyle sınırlıdır.
+    join_requests: Mapped[list["JoinRequest"]] = relationship(
+        back_populates="listing", lazy="selectin", order_by="JoinRequest.requested_at"
+    )
