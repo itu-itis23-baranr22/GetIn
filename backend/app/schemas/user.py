@@ -1,6 +1,7 @@
-"""Kullanıcı yanıt şemaları (API sözleşmesi: CurrentUser)."""
+"""Kullanıcı yanıt şemaları (API sözleşmesi: CurrentUser, VerifiedStudentBadge)."""
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import EmailStr
@@ -18,11 +19,31 @@ class Trust(CamelModel):
     often_cancels: bool = False
 
 
+class VerifiedStudentBadge(CamelModel):
+    """Doğrulanmış öğrenci rozeti (FR-08); yalnızca doğrulanmış kullanıcılarda bulunur."""
+
+    university_id: uuid.UUID
+    university_name: str
+
+    @classmethod
+    def of(cls, user: User) -> "VerifiedStudentBadge | None":
+        university = user.verified_university
+        if university is None:
+            return None
+        return cls(university_id=university.id, university_name=university.name)
+
+
+class StudentVerificationPending(CamelModel):
+    """Gönderilmiş ama henüz açılmamış doğrulama linki (FR-07)."""
+
+    email: EmailStr
+    expires_at: IstanbulDateTime
+
+
 class CurrentUser(CamelModel):
     """Giriş yapmış kullanıcının kendi profili.
 
-    Profil alanları (fotoğraf, bio, ilgi alanları) WBS-4.2'de, öğrenci doğrulaması #24'ün
-    diğer kısmında gelecek; o zamana kadar boş döner.
+    Profil alanları (fotoğraf, bio, ilgi alanları) WBS-4.2'de gelecek; o zamana kadar boş döner.
     """
 
     id: uuid.UUID
@@ -32,18 +53,25 @@ class CurrentUser(CamelModel):
     bio: str | None = None
     bio_status: Literal["visible", "under_review", "removed"] = "visible"
     interests: list[dict] = []
-    verified_student: dict | None = None
-    pending_student_verification: dict | None = None
+    verified_student: VerifiedStudentBadge | None = None
+    pending_student_verification: StudentVerificationPending | None = None
     trust: Trust = Trust()
     is_moderator: bool
     member_since: IstanbulDateTime
 
     @classmethod
-    def from_user(cls, user: User) -> "CurrentUser":
+    def from_user(cls, user: User, pending: tuple[str, datetime] | None = None) -> "CurrentUser":
+        """`pending`: bekleyen doğrulama isteğinin (adres, son geçerlilik zamanı)."""
         return cls(
             id=user.id,
             email=user.email,
             display_name=user.display_name,
+            verified_student=VerifiedStudentBadge.of(user),
+            pending_student_verification=(
+                StudentVerificationPending(email=pending[0], expires_at=pending[1])
+                if pending
+                else None
+            ),
             is_moderator=user.role == UserRole.MODERATOR,
             member_since=user.created_at,
         )

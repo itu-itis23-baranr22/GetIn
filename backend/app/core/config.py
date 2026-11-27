@@ -11,6 +11,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]  # backend/
 REPO_ROOT = BACKEND_DIR.parent  # repo kökü
 
 DEFAULT_JWT_SECRET = "change-me"
+DEFAULT_EMAIL_HASH_KEY = "change-me-email-hash-key"
 
 
 class Settings(BaseSettings):
@@ -24,6 +25,12 @@ class Settings(BaseSettings):
     # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür).
     access_token_ttl_hours: int = 24
     bcrypt_rounds: int = 12
+
+    # E-postadaki doğrulama ve şifre sıfırlama linklerinin açılacağı istemci adresi (#29).
+    frontend_url: str = "http://localhost:5173"
+    # Okul e-postası ve yasaklı adreslerin HMAC anahtarı (FR-56). Değişirse eski kayıtlar
+    # eşleşmez; production'da bir kez belirlenip sabit kalmalı.
+    email_hash_key: str = DEFAULT_EMAIL_HASH_KEY
 
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
@@ -80,11 +87,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def require_real_jwt_secret_in_production(self) -> "Settings":
-        """NFR-04: production'da varsayılan JWT_SECRET ile uygulama açılmaz."""
-        if self.environment.strip().lower() == "production" and (
-            self.jwt_secret == DEFAULT_JWT_SECRET
-        ):
-            raise ValueError("JWT_SECRET must be set to a real secret when ENVIRONMENT=production")
+        """NFR-04: production'da varsayılan JWT_SECRET veya EMAIL_HASH_KEY ile uygulama açılmaz."""
+        if self.environment.strip().lower() == "production":
+            if self.jwt_secret == DEFAULT_JWT_SECRET:
+                raise ValueError(
+                    "JWT_SECRET must be set to a real secret when ENVIRONMENT=production"
+                )
+            if self.email_hash_key == DEFAULT_EMAIL_HASH_KEY:
+                raise ValueError(
+                    "EMAIL_HASH_KEY must be set to a real secret when ENVIRONMENT=production"
+                )
         return self
 
     @property

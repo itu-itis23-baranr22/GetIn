@@ -16,6 +16,18 @@ def normalize_email(value: str) -> str:
     return value.strip().lower()
 
 
+def check_password_rules(value: str) -> str:
+    """Kayıt ve şifre sıfırlamada aynı kurallar (NFR-01; bcrypt en fazla 72 byte)."""
+    if len(value) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Password must have at least {MIN_PASSWORD_LENGTH} characters.")
+    if len(value.encode()) > MAX_PASSWORD_BYTES:
+        raise ValueError(
+            f"Password must be at most {MAX_PASSWORD_BYTES} bytes long. Letters such as "
+            "ş, ğ or ü count as 2 bytes, so choose a shorter password."
+        )
+    return value
+
+
 class RegisterRequest(CamelModel):
     name: str = Field(min_length=1, max_length=60)
     email: EmailStr
@@ -42,14 +54,7 @@ class RegisterRequest(CamelModel):
     @field_validator("password")
     @classmethod
     def check_password(cls, value: str) -> str:
-        if len(value) < MIN_PASSWORD_LENGTH:
-            raise ValueError(f"Password must have at least {MIN_PASSWORD_LENGTH} characters.")
-        if len(value.encode()) > MAX_PASSWORD_BYTES:
-            raise ValueError(
-                f"Password must be at most {MAX_PASSWORD_BYTES} bytes long. Letters such as "
-                "ş, ğ or ü count as 2 bytes, so choose a shorter password."
-            )
-        return value
+        return check_password_rules(value)
 
     @field_validator("is_adult")
     @classmethod
@@ -82,3 +87,23 @@ class TokenResponse(CamelModel):
     token_type: Literal["bearer"] = "bearer"
     expires_at: IstanbulDateTime
     user: CurrentUser
+
+
+class PasswordResetRequest(CamelModel):
+    # EmailStr değil: geçersiz biçimli adres de 202 almalı, adres var mı belli olmamalı.
+    email: str = Field(min_length=1, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, value: str) -> str:
+        return normalize_email(value)
+
+
+class PasswordResetConfirm(CamelModel):
+    token: str = Field(min_length=1, max_length=200)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return check_password_rules(value)

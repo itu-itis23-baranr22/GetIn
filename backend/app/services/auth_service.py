@@ -19,6 +19,7 @@ from app.core.security import (
 from app.models.user import User, UserRole
 from app.repositories import auth_records, users
 from app.schemas.auth import LoginRequest, RegisterRequest
+from app.services import bans
 
 # FR-02: 15 dakika içinde 5 hatalı denemeden sonra 15 dakika kilit.
 MAX_FAILED_ATTEMPTS = 5
@@ -35,7 +36,9 @@ def _email_in_use() -> ApiError:
 
 
 def register(db: Session, data: RegisterRequest) -> tuple[User, AccessToken]:
-    # US-44 (FR-56, yasaklı adresler) buraya eklenecek.
+    # US-44 (FR-56): yasaklı hesabın adresi, hesap silinmiş olsa da kullanılamaz.
+    if bans.is_email_banned(db, data.email):
+        raise bans.email_banned_error()
     if users.get_by_email(db, data.email) is not None:
         raise _email_in_use()
 

@@ -85,12 +85,27 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 - `GET /health` → uygulama ayakta mı
 - `GET /health/db` → veritabanına erişilebiliyor mu (erişilemezse 503)
 
+## Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29, US-32, US-44)
+
+- `POST /api/v1/users/me/student-verification` okul adresine 24 saat geçerli link gönderir;
+  `POST /api/v1/student-verification/confirm` (giriş gerekmez) linkteki token'ı onaylar.
+- `POST /api/v1/auth/password-reset/request` her zaman 202 döner; link 1 saat geçerli ve tek
+  kullanımlık. `POST /api/v1/auth/password-reset/confirm` şifreyi değiştirir ve mevcut oturumları kapatır.
+- `GET /api/v1/universities` herkese açık; `/api/v1/moderation/university-domains` moderatörlere.
+- Linklerdeki token'ların yalnızca SHA-256 hash'i, okul adreslerinin ve yasaklı adreslerin
+  yalnızca HMAC'i saklanır (`security.email_fingerprint`).
+- E-postalar `app/services/email.py`'deki `EmailSender` üzerinden gider. Geliştirmede
+  `ConsoleEmailSender` linki loga yazar; gerçek sağlayıcı deploy aşamasında (#37) eklenecek.
+- Kullanıcı banlama #51'de gelecek; o, `services.bans.ban_addresses(db, user)` çağırır.
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg://getin:getin@localhost:5432/getin` | `postgres://` / `postgresql://` otomatik olarak psycopg sürücüsüne çevrilir (Neon, Render ve docker-compose adresleri olduğu gibi kullanılabilir) |
 | `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
+| `EMAIL_HASH_KEY` | `change-me-email-hash-key` | Okul e-postası ve yasaklı adres hash'lerinin (HMAC) anahtarı. Değişirse eski kayıtlar eşleşmez; production'da varsayılan değerle uygulama açılmaz |
+| `FRONTEND_URL` | `http://localhost:5173` | E-postadaki linklerin açılacağı istemci adresi (`/verify-student?token=…`, `/reset-password?token=…`) |
 | `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
 | `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
