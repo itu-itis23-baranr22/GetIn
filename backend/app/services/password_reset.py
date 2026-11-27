@@ -11,17 +11,27 @@ from app.core.security import hash_link_token, hash_password, new_link_token
 from app.models.verification import PasswordResetToken
 from app.repositories import users
 from app.repositories import verification as repo
-from app.services.email import EmailSender, password_reset_email, send_safely
+from app.services.email import EmailMessage, password_reset_email
 
 RESET_LINK_TTL = timedelta(hours=1)
+# Aynı hesaba art arda sıfırlama e-postası gönderilmesin.
+RESET_REQUEST_INTERVAL = timedelta(minutes=1)
 
 
-def request_reset(db: Session, normalized_email: str, sender: EmailSender) -> None:
-    """Adres kayıtlıysa link gönderir. Yanıt her durumda aynıdır; adres var mı belli olmaz."""
+def request_reset(db: Session, normalized_email: str) -> EmailMessage | None:
+    """Adres kayıtlıysa link oluşturur ve gönderilecek e-postayı döner.
+
+    Yanıt her durumda aynıdır ve e-posta yanıttan sonra gönderilir (BackgroundTasks); böylece
+    yanıt süresi de adresin kayıtlı olup olmadığını belli etmez. Aynı hesaba dakikada en fazla
+    bir link gider (RESET_REQUEST_INTERVAL).
+    """
     user = users.get_by_email(db, normalized_email)
     if user is None:
-        return
+        return None
     now = clock.now()
+    latest = repo.latest_reset_token_time(db, user.id)
+    if latest is not None and now - latest < RESET_REQUEST_INTERVAL:
+        return None
     repo.delete_open_reset_tokens(db, user.id)  # Yalnızca son link geçerlidir.
     token, token_hash = new_link_token()
     db.add(
@@ -34,7 +44,7 @@ def request_reset(db: Session, normalized_email: str, sender: EmailSender) -> No
         )
     )
     db.commit()
-    send_safely(sender, password_reset_email(user.email, token))
+    return password_reset_email(user.email, token)
 
 
 def confirm_reset(db: Session, token: str, new_password: str) -> None:

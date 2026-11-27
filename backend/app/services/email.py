@@ -7,6 +7,7 @@ Sağlayıcı (ör. Resend, Brevo) `EmailSender` arayüzünü uygulayan bir sın�
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -29,15 +30,24 @@ class EmailSender(Protocol):
 class ConsoleEmailSender:
     """Geliştirme ortamı: e-postayı göndermez, loga yazar (link geliştiriciye görünsün diye).
 
-    Production'da kullanılmamalıdır; loglarda tek kullanımlık linkler görünür.
+    Production'da (gerçek sağlayıcı bağlanmadan) linklerdeki token gizlenir: tek kullanımlık
+    şifre sıfırlama linkleri loglara düşmesin. O durumda e-postalar gitmez, uyarı loglanır.
     """
 
+    def __init__(self, production: bool = False) -> None:
+        self.production = production
+
     def send(self, message: EmailMessage) -> None:
-        log.info("email to %s: %s\n%s", message.to, message.subject, message.text)
+        text = message.text
+        if self.production:
+            text = re.sub(r"token=[A-Za-z0-9_-]+", "token=<hidden>", text)
+            log.warning("no email provider configured; email to %s was not sent", message.to)
+        log.info("email to %s: %s\n%s", message.to, message.subject, text)
 
 
 def build_email_sender() -> EmailSender:
-    return ConsoleEmailSender()
+    settings = get_settings()
+    return ConsoleEmailSender(production=settings.environment.strip().lower() == "production")
 
 
 def send_safely(sender: EmailSender, message: EmailMessage) -> None:

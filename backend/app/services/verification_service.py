@@ -19,7 +19,7 @@ from app.models.verification import StudentVerificationRequest
 from app.repositories import users
 from app.repositories import verification as repo
 from app.services import bans
-from app.services.email import EmailSender, send_safely, student_verification_email
+from app.services.email import EmailMessage, student_verification_email
 
 # US-07-S3: link 24 saat geçerli.
 VERIFICATION_LINK_TTL = timedelta(hours=24)
@@ -55,8 +55,8 @@ def _check_address_is_free(db: Session, user: User, email_hash: str) -> None:
 
 
 def request_verification(
-    db: Session, user: User, email: str, sender: EmailSender
-) -> StudentVerificationRequest:
+    db: Session, user: User, email: str
+) -> tuple[StudentVerificationRequest, EmailMessage]:
     """FR-07: okul adresine doğrulama linki gönderir (US-07-S1, S2; US-44-S2, S3)."""
     if user.verified_university_id is not None:
         raise ApiError(
@@ -86,8 +86,8 @@ def request_verification(
     )
     db.add(request)
     db.commit()
-    send_safely(sender, student_verification_email(email, domain.university.name, token))
-    return request
+    # E-posta yanıttan sonra gönderilir (BackgroundTasks); yavaş sağlayıcı isteği bekletmez.
+    return request, student_verification_email(email, domain.university.name, token)
 
 
 def confirm_verification(db: Session, token: str) -> User:

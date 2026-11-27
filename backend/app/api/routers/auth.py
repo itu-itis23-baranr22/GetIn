@@ -1,6 +1,6 @@
 """Kayıt, giriş, çıkış ve şifre sıfırlama uç noktaları (US-01, US-02, US-32)."""
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentSession, get_current_session, get_email_sender
@@ -14,7 +14,7 @@ from app.schemas.auth import (
 )
 from app.schemas.user import CurrentUser
 from app.services import auth_service, password_reset
-from app.services.email import EmailSender
+from app.services.email import EmailSender, send_safely
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -49,11 +49,14 @@ def logout(
 @router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
 def request_password_reset(
     data: PasswordResetRequest,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     sender: EmailSender = Depends(get_email_sender),
 ) -> Response:
     """Adres kayıtlıysa 1 saat geçerli link gönderir; yanıt adresi ele vermez (FR-05)."""
-    password_reset.request_reset(db, data.email, sender)
+    message = password_reset.request_reset(db, data.email)
+    if message is not None:
+        background.add_task(send_safely, sender, message)
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 

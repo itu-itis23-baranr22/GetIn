@@ -60,9 +60,10 @@ def test_us32_s2_used_link(client, account, mailbox):
     assert_problem(confirm_reset(client, token, "an0ther-pass"), 400, "RESET_TOKEN_INVALID")
 
 
-def test_only_the_latest_link_is_valid(client, account, mailbox):
+def test_only_the_latest_link_is_valid(client, account, mailbox, clock):
     request_reset(client, "deniz@example.com")
     first = mailbox.last_token()
+    clock.advance(minutes=1)
     request_reset(client, "deniz@example.com")
 
     assert_problem(confirm_reset(client, first), 400, "RESET_TOKEN_INVALID")
@@ -107,3 +108,32 @@ def test_new_password_follows_the_registration_rules(client, account, mailbox, p
     assert body["errors"][0]["field"] == "newPassword"
     # Geçersiz şifre linki harcamaz.
     assert confirm_reset(client, mailbox.last_token()).status_code == 204
+
+
+def test_at_most_one_reset_email_per_minute(client, account, mailbox, clock):
+    """Aynı hesaba art arda sınırsız sıfırlama e-postası gönderilmesin; yanıt hep aynı."""
+    assert request_reset(client, "deniz@example.com").status_code == 202
+    assert request_reset(client, "deniz@example.com").status_code == 202
+    assert len(mailbox.sent) == 1
+
+    clock.advance(seconds=59)
+    request_reset(client, "deniz@example.com")
+    assert len(mailbox.sent) == 1
+
+    clock.advance(seconds=1)
+    request_reset(client, "deniz@example.com")
+    assert len(mailbox.sent) == 2
+
+
+def test_console_sender_hides_tokens_in_production(caplog):
+    """Gerçek sağlayıcı bağlanmadan production'a çıkılırsa linkler loglara düşmesin."""
+    from app.services.email import ConsoleEmailSender, password_reset_email
+
+    message = password_reset_email("deniz@example.com", "secret-token-123")
+    with caplog.at_level("INFO"):
+        ConsoleEmailSender(production=True).send(message)
+        ConsoleEmailSender(production=False).send(message)
+
+    production, development = [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+    assert "secret-token-123" not in production and "token=<hidden>" in production
+    assert "secret-token-123" in development
