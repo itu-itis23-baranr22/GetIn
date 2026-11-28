@@ -1,17 +1,15 @@
-"""Kullanıcı uç noktaları: kendi profilim ve okul e-postası doğrulama (#24, #29).
+"""Kullanıcı uç noktaları: kendi profilim, okul e-postası doğrulama ve hesap silme
+(#24, #29, US-06). Profil düzenleme WBS-4.2'de (#25)."""
 
-Profil düzenleme WBS-4.2'de (#25) gelecek.
-"""
-
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_email_sender
+from app.api.deps import CurrentSession, get_current_session, get_current_user, get_email_sender
 from app.core.database import get_db
 from app.models.user import User
-from app.schemas.user import CurrentUser, StudentVerificationPending
+from app.schemas.user import CurrentUser, DeleteAccountRequest, StudentVerificationPending
 from app.schemas.verification import StudentVerificationRequest
-from app.services import verification_service
+from app.services import account_service, verification_service
 from app.services.email import EmailSender, send_safely
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -38,3 +36,15 @@ def request_student_verification(
     request, message = verification_service.request_verification(db, user, data.email)
     background.add_task(send_safely, sender, message)
     return StudentVerificationPending(email=data.email, expires_at=request.expires_at)
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(
+    data: DeleteAccountRequest,
+    session: CurrentSession = Depends(get_current_session),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Hesabı şifreyle onaylayarak siler (FR-06). Yanlış şifrede 422; sonrasında hiçbir token
+    geçerli değildir ve aynı adresle giriş yapılamaz."""
+    account_service.delete_account(db, session.user, data.password, session.claims)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
