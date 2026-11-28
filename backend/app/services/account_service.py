@@ -13,13 +13,15 @@ Silmede yapılanlar:
 - Okul doğrulama verileri silinir: rozet, okul adresinin hash'i, bekleyen doğrulama istekleri ve
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.
+- Profil verileri silinir: fotoğraf, bio ve ilgi alanları (FR-06.1, US-04); incelemedeki bio'nun
+  açık kuyruk kaydı kapanır. Silinmiş hesabın herkese açık profili 404 döner (bkz.
+  profile_service.get_public_profile).
 - Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
   cihazına push gitmez.
 - Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
   moderasyon kuyruğundan çıkar (#51).
 
 Henüz olmayan modüller geldiğinde eklenecek adımlar:
-- Profil (#25, US-04): bio, fotoğraf ve ilgi alanları silinir.
 - Puanlama (#49): aldığı puanlar silinir, verdiği puanlar isimsiz kalır (FR-06.5, FR-06.6).
 - Yasaklı adresler (FR-56.1) ayrı tabloda tutulduğu için silmeden etkilenmez.
 """
@@ -31,11 +33,11 @@ from sqlalchemy.orm import Session
 from app.core import clock
 from app.core.errors import field_error
 from app.core.security import TokenClaims, hash_password, verify_password
-from app.models.user import User, UserRole
+from app.models.user import BioStatus, User, UserRole
 from app.repositories import auth_records
 from app.repositories import listings as listings_repo
 from app.repositories import verification as verification_repo
-from app.services import club_service, listing_service, participation_service
+from app.services import club_service, listing_service, participation_service, profile_service
 from app.services import notification_service as notices
 
 DELETED_USER_NAME = "Deleted user"
@@ -68,6 +70,14 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     user.student_email_hash = None
     user.verified_at = None
     verification_repo.delete_all_for_user(db, user.id)
+
+    # FR-06.1: profil verileri (US-04). İlgi alanı satırları delete-orphan ile silinir; silinen
+    # bio için kuyrukta incelenecek bir şey kalmaz.
+    user.photo_url = None
+    user.bio = None
+    user.bio_status = BioStatus.VISIBLE
+    user.interests.clear()
+    profile_service.close_bio_cases(db, user.id, profile_service.ACCOUNT_DELETED_REASON, now)
 
     # FR-06.1: kişisel veriler.
     auth_records.delete_login_attempts(db, user.email)

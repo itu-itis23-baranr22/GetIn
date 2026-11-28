@@ -1,6 +1,7 @@
 """İlan, kategori ve üniversite sorguları."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -43,6 +44,17 @@ def get_category(db: Session, category_id: uuid.UUID) -> Category | None:
 
 def list_categories(db: Session) -> list[Category]:
     return list(db.scalars(select(Category).order_by(Category.name)))
+
+
+def get_categories(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Category]:
+    """`ids` içinden veritabanında bulunan kategoriler; bulunmayanlar sonuçta yoktur (FR-04)."""
+    wanted = set(ids)
+    if not wanted:
+        return {}
+    return {
+        category.id: category
+        for category in db.scalars(select(Category).where(Category.id.in_(wanted)))
+    }
 
 
 def get_university(db: Session, university_id: uuid.UUID) -> University | None:

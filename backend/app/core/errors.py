@@ -14,6 +14,8 @@ from pydantic.alias_generators import to_camel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
+VALIDATION_TITLE = "Invalid input"
+VALIDATION_DETAIL = "Some fields are invalid. Correct them and try again."
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,7 @@ class ApiError(Exception):
         title: str,
         detail: str | None = None,
         *,
+        errors: list[dict[str, str]] | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(detail or title)
@@ -43,7 +46,23 @@ class ApiError(Exception):
         self.code = code
         self.title = title
         self.detail = detail
+        self.errors = errors
         self.headers = headers
+
+
+def validation_failed(field: str, message: str) -> ApiError:
+    """Veritabanına bakmayı gerektiren bir doğrulama hatası (ör. bilinmeyen kategori).
+
+    Gövde FastAPI'nin 422 yanıtıyla aynıdır; `field` camelCase ve noktalı yoldur
+    (`interests.1.categoryId`).
+    """
+    return ApiError(
+        422,
+        "VALIDATION_FAILED",
+        VALIDATION_TITLE,
+        VALIDATION_DETAIL,
+        errors=[{"field": field, "code": "value_error", "message": message}],
+    )
 
 
 def field_error(field: str, code: str, message: str) -> RequestValidationError:
@@ -100,7 +119,13 @@ def _field_error(error: dict[str, Any]) -> dict[str, str]:
 
 async def _api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     return problem_response(
-        request, exc.status, exc.code, exc.title, exc.detail, headers=exc.headers
+        request,
+        exc.status,
+        exc.code,
+        exc.title,
+        exc.detail,
+        errors=exc.errors,
+        headers=exc.headers,
     )
 
 
@@ -109,8 +134,8 @@ async def _validation_error_handler(request: Request, exc: RequestValidationErro
         request,
         422,
         "VALIDATION_FAILED",
-        "Invalid input",
-        "Some fields are invalid. Correct them and try again.",
+        VALIDATION_TITLE,
+        VALIDATION_DETAIL,
         errors=[_field_error(error) for error in exc.errors()],
     )
 
