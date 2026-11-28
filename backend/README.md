@@ -73,6 +73,7 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0007_board_messages` | İlan mesaj panosu (#45) |
 | `0008_moderation` | Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı, askıya alma ve kulüpler (#51) |
 | `0009_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
+| `0010_notification_actor` | `notifications.actor_id`: bildirim metninde ad saklanmaz (#42) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori

@@ -3,8 +3,8 @@
 Eski bildirimlerin metninde ad yazılıydı. Metin ad olmadan yeniden kurulur; kişi katılım
 isteğinden bulunur. `new_message` bildiriminde yazar saklanmadığı için metin adsız kalır.
 
-Revision ID: 0009_notification_actor
-Revises: 0008_moderation
+Revision ID: 0010_notification_actor
+Revises: 0009_profiles
 Create Date: 2026-11-28
 """
 
@@ -14,8 +14,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0009_notification_actor"
-down_revision: str | None = "0008_moderation"
+revision: str = "0010_notification_actor"
+down_revision: str | None = "0009_profiles"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
