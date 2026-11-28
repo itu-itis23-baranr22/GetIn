@@ -5,8 +5,7 @@ US-23-S1'deki "10 saniye içinde" istemcinin yoklama aralığıdır (WBS-10.2); 
 `after` ile yoklamanın yeni mesajları kaçırmadan döndürmesi test edilir.
 """
 
-from sqlalchemy import text
-
+from ..auth.conftest import PASSWORD
 from .conftest import (
     API,
     act,
@@ -191,12 +190,11 @@ def test_unknown_cursor(client, people):
     assert_problem(response, 422, "VALIDATION_FAILED")
 
 
-def test_fr06_messages_of_a_deleted_user_stay_without_author(client, people, session_factory):
+def test_fr06_messages_of_a_deleted_user_stay_without_author(client, people):
     organizer, ali, item = board_with_member(client, people)
     posted(client, ali, item["id"], "Görüşürüz")
-    with session_factory() as db:  # Hesap silme (US-06) #25'te; burada doğrudan silinir.
-        db.execute(text("DELETE FROM users WHERE email = 'ali@example.com'"))
-        db.commit()
+    response = client.request("DELETE", f"{API}/users/me", json={"password": PASSWORD}, headers=ali)
+    assert response.status_code == 204, response.text
 
     message = read(client, organizer, item["id"])["items"][0]
 

@@ -1,7 +1,7 @@
 """İlan mesaj panosu (#45)
 
-Revision ID: 0006_board_messages
-Revises: 0005_notifications
+Revision ID: 0007_board_messages
+Revises: 0006_notifications
 Create Date: 2026-11-25
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0006_board_messages"
-down_revision: str | None = "0005_notifications"
+revision: str = "0007_board_messages"
+down_revision: str | None = "0006_notifications"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
