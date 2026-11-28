@@ -1,16 +1,36 @@
-"""Profil düzenleme ve herkese açık profil (US-04, US-05; FR-04, FR-44, FR-45, FR-53)."""
+"""Profil düzenleme ve herkese açık profil (US-04, US-05; FR-04, FR-44, FR-45, FR-53).
+
+Bio'nun moderasyon durumu (`bio_status`):
+- Yeni ya da değişen bio denetlenir; işaretlenirse `under_review` olur, diğer kullanıcılardan
+  gizlenir ve yazara bildirim gider (FR-44, FR-45).
+- İncelemedeki bio düzenlense de incelemede kalır (ilanlardaki gibi); yalnızca moderatör
+  kararıyla çıkar (bkz. services/moderation_admin.py). Kuyruk her zaman güncel metni gösterir.
+- Bio tamamen silinirse (null) incelenecek bir şey kalmaz: durum `visible` olur ve açık kuyruk
+  kaydı kapanır.
+- Moderatörün kaldırdığı bio silinir ve durum `removed` olur; yazar yeni bir bio yazabilir, o da
+  aynı denetimden geçer.
+"""
 
 import uuid
+from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.core.errors import ApiError, validation_failed
 from app.models.category import Category
+from app.models.moderation import ModerationCaseRecord
+from app.models.notification import NotificationType
 from app.models.user import BioStatus, User, UserInterest
 from app.moderation import ContentRef, ContentType, ModerationService
 from app.repositories import listings as listings_repo
 from app.repositories import users
 from app.schemas.user import InterestInput, UpdateProfileRequest
+from app.services import notification_service as notices
+
+BIO_DELETED_REASON = "The author deleted their bio."
+ACCOUNT_DELETED_REASON = "The author deleted their account."
 
 
 def update_profile(
@@ -19,7 +39,7 @@ def update_profile(
     """Yalnızca istekte gönderilen alanları değiştirir.
 
     Önce her şey denetlenir (bilinmeyen kategori, bio moderasyonu), sonra kaydedilir: 422 alan
-    bir istekten hiçbir alan kaydedilmez.
+    bir istekten hiçbir alan kaydedilmez. İşaretlenen bio aynı işlemde kuyruğa yazılır (#51).
     """
     # displayName ve interests için null'ı şema reddeder; None "gönderilmedi" demektir.
     # photoUrl ve bio null ile silinebildiği için onlarda model_fields_set'e bakılır.
@@ -38,8 +58,7 @@ def update_profile(
     if "photo_url" in sent:
         user.photo_url = str(data.photo_url) if data.photo_url is not None else None
     if new_bio_status is not None:
-        user.bio = data.bio
-        user.bio_status = new_bio_status
+        _set_bio(db, user, data.bio, new_bio_status)
     if data.interests is not None:
         _replace_interests(user, data.interests, known)
 
@@ -56,6 +75,22 @@ def get_public_profile(db: Session, user_id: uuid.UUID) -> User:
     return user
 
 
+def close_bio_cases(db: Session, user_id: uuid.UUID, reason: str, now: datetime) -> None:
+    """Bio silindiğinde (yazar ya da hesap silme) açık bio kayıtları kuyruktan çıkar. Bu bir
+    moderatör kararı değildir: `decision` ve `decided_by_id` boş kalır. Commit çağırana aittir."""
+    cases = db.scalars(
+        select(ModerationCaseRecord).where(
+            ModerationCaseRecord.content_type == ContentType.BIO.value,
+            ModerationCaseRecord.content_id == user_id,
+            ModerationCaseRecord.status == "open",
+        )
+    ).all()
+    for case in cases:
+        case.status = "resolved"
+        case.decision_reason = reason
+        case.decided_at = now
+
+
 def _known_categories(db: Session, interests: list[InterestInput]) -> dict[uuid.UUID, Category]:
     known = listings_repo.get_categories(db, (interest.category_id for interest in interests))
     for index, interest in enumerate(interests):
@@ -66,18 +101,34 @@ def _known_categories(db: Session, interests: list[InterestInput]) -> dict[uuid.
 
 def _check_bio(user: User, bio: str | None, moderation: ModerationService) -> BioStatus:
     """Yeni ya da değişen bio moderasyondan geçer (FR-44); işaretlenirse incelemeye alınır ve
-    moderatör karar verene kadar diğer kullanıcılardan gizlenir (FR-45, UC-02 E2).
-
-    Yazar, yanıttaki `bioStatus` ile bilgilendirilir.
-    TODO(#42): "içerik incelemede" bildirimi (FR-27.3) bildirim servisiyle gönderilecek.
-    """
+    moderatör karar verene kadar diğer kullanıcılardan gizlenir (FR-45, UC-02 E2). İncelemedeki
+    bio değişse de incelemede kalır."""
     if bio is None:
         return BioStatus.VISIBLE
     # Yapay zekâ servisine yalnızca bio metni gider (NFR-05.3); kimlik sadece kuyruk kaydında.
     result = moderation.check(
         ContentRef(ContentType.BIO, str(user.id), bio, is_edit=user.bio is not None)
     )
-    return BioStatus.UNDER_REVIEW if result.under_review else BioStatus.VISIBLE
+    if result.under_review or user.bio_status is BioStatus.UNDER_REVIEW:
+        return BioStatus.UNDER_REVIEW
+    return BioStatus.VISIBLE
+
+
+def _set_bio(db: Session, user: User, bio: str | None, status: BioStatus) -> None:
+    if status is BioStatus.UNDER_REVIEW and user.bio_status is not BioStatus.UNDER_REVIEW:
+        # FR-45.1, FR-27.3: incelemeye alındığı anda (visible ya da removed'dan); incelemedeyken
+        # yapılan düzenlemeler yeni bildirim doğurmaz.
+        notices.notify(
+            db,
+            user.id,
+            NotificationType.CONTENT_UNDER_REVIEW,
+            "Bio'n incelemede",
+            "Profilindeki bio bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.",
+        )
+    if bio is None and user.bio_status is BioStatus.UNDER_REVIEW:
+        close_bio_cases(db, user.id, BIO_DELETED_REASON, clock.now())
+    user.bio = bio
+    user.bio_status = status
 
 
 def _replace_interests(

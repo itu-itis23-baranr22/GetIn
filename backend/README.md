@@ -69,7 +69,10 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0003_student_verification` | Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29) |
 | `0004_participation` | Katılım istekleri ve bekleme listesi (#34) |
 | `0005_account_deletion` | `users.deleted_at` (US-06) |
-| `0006_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
+| `0006_notifications` | Bildirimler, push token'ları ve push tercihleri (#42) |
+| `0007_board_messages` | İlan mesaj panosu (#45) |
+| `0008_moderation` | Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı, askıya alma ve kulüpler (#51) |
+| `0009_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -123,10 +126,17 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   20). Aynı kategori iki kez, bilinmeyen kategori ve `beginner`/`intermediate`/`advanced` dışında
   bir seviye 422 döner; 422 alan istekten hiçbir alan kaydedilmez.
 - Değişen bio `app.moderation` ile denetlenir (FR-44). İşaretlenirse `bioStatus` `under_review`
-  olur; bio sahibine görünmeye devam eder, herkese açık profilde `null` döner (FR-45).
+  olur, moderasyon kuyruğuna girer ve yazara `content_under_review` bildirimi gider; bio sahibine
+  görünmeye devam eder, herkese açık profilde `null` döner (FR-45).
+- İncelemedeki bio düzenlense de incelemede kalır (ilanlardaki gibi), yalnızca moderatör
+  kararıyla çıkar. Bio tamamen silinirse (`null`) durum `visible` olur ve açık kaydı kapanır.
+- Moderatör kararı (`POST /moderation/cases/{id}/decision`, içerik id'si = kullanıcı id'si):
+  `restore` bio'yu yeniden gösterir, `remove` bio'yu siler ve `bioStatus`'u `removed` yapar;
+  yazara gerekçeli bildirim gider (FR-49). Yazar sonra yeni bir bio yazabilir, o da denetlenir.
 - `verifiedStudent` okul doğrulamasından (#29) gelir. Güven puanı ve engelleme (#49) henüz yok:
   `trust` "New member", `isBlockedByMe` `false` döner.
-- Hesap silinince (US-06) fotoğraf, bio ve ilgi alanları da silinir.
+- Hesap silinince (US-06) fotoğraf, bio ve ilgi alanları da silinir; incelemedeki bio'nun açık
+  kaydı kapanır.
 - Kategori listesi (`GET /api/v1/categories`): bkz. İlanlar.
 
 ## Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29, US-32, US-44)
@@ -155,6 +165,57 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `participation_service.refresh_due_listings()` periyodik görevden çağrılmak içindir (#42).
 - Başlangıca 24 saatten az kala ayrılmak `lastMinuteCancellation` olarak kaydedilir (FR-26).
 
+## Bildirimler ve arka plan görevi (#42)
+
+- Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
+  `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
+  Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
+  `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
+  `POST|DELETE /users/me/push-tokens`.
+- Push "outbox" düzeniyle gider: arka plan görevi bekleyen bildirimleri kayıtlı cihazlara
+  gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
+  Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
+- Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
+  hatırlatmaları (24 ve 2 saat kala) ve push'ları işler. `BACKGROUND_JOBS_ENABLED=false` ile
+  kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()` ile elle çalıştırır.
+- Testlerdeki SQLite veritabanı yabancı anahtarları denetler (`PRAGMA foreign_keys=ON`,
+  `tests/backend/conftest.py`), PostgreSQL gibi.
+
+## Mesaj panosu (#45)
+
+- `GET|POST /api/v1/listings/{id}/messages`, `DELETE /api/v1/listings/{id}/messages/{messageId}`.
+  Yalnızca organizatör ve onaylı katılımcılar (`BOARD_ACCESS_DENIED`).
+- Mesajlar eskiden yeniye döner; istemci `after` = son aldığı mesajın id'si ile en fazla 10
+  saniyede bir yoklar (FR-31). Yazarken ilan satırı kilitlenir ve her mesaj kesin artan bir
+  zaman alır, böylece yoklama hiçbir mesajı atlamaz.
+- Her mesaj moderasyondan geçer; işaretlenen mesajı yalnızca yazarı görür, diğerleri `body: null`.
+- Diğer üyelere `new_message` bildirimi gider; okunmamış biri varken yenisi eklenmez.
+- Yazar kendi mesajını, organizatör her mesajı silebilir (FR-32). Hesap silinince mesaj kalır,
+  `author: null` olur (FR-06).
+
+## Moderasyon paneli (#51)
+
+- `POST /api/v1/reports`: ilan, mesaj veya kullanıcı şikayeti (aynı hedefe ikinci şikayet 409).
+- `POST /api/v1/clubs`: doğrulanmış öğrenci, doğrulandığı üniversitede kulüp başvurusu yapar
+  (diğerleri `403 NOT_VERIFIED_STUDENT`); kulüp `pending` olarak kuyruğa girer.
+  `GET /clubs/{id}`: aktif kulüp herkese, bekleyen veya reddedilen kulüp yalnızca başvurana ve
+  moderatörlere görünür. Aynı üniversitede aynı adla tek açık kulüp olur (`name_key`).
+  Üyelik istekleri, üye yönetimi ve resmi etkinlikler #40'ta.
+- Moderatörlere: `GET /moderation/queue` (şikayetler, işaretlenen içerik ve kulüp başvuruları,
+  en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
+  `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
+  zorunlu, onayda başvuran ilk kulüp yöneticisi olur),
+  `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma; kullanıcı
+  hakkındaki açık şikayetler kapanır),
+  `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
+- Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
+  `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı
+  işlemde kuyruğa yazılır. Testler yalnızca Gemini'yi kapatır (`get_text_classifier` → `None`).
+- Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
+  da reddedilir; yaklaşan ilanları iptal edilir. Ban'de adresleri yasaklı listesine girer,
+  yeniden açınca çıkar.
+- Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |
@@ -163,6 +224,8 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 | `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
 | `EMAIL_HASH_KEY` | `change-me-email-hash-key` | Okul e-postası ve yasaklı adres hash'lerinin (HMAC) anahtarı. Değişirse eski kayıtlar eşleşmez; production'da varsayılan değerle uygulama açılmaz |
 | `FRONTEND_URL` | `http://localhost:5173` | E-postadaki linklerin açılacağı istemci adresi (`/verify-student?token=…`, `/reset-password?token=…`) |
+| `BACKGROUND_JOBS_ENABLED` | `true` | Arka plan görevi (zaman aşımları, hatırlatmalar, push) |
+| `BACKGROUND_JOBS_INTERVAL_SECONDS` | `30` | Arka plan görevinin çalışma aralığı |
 | `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
 | `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |

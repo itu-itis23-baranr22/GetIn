@@ -1,16 +1,13 @@
 """Profile tests (#25): the auth test app and database (#24), with the categories added and
-the moderation service replaced so that no test reaches the AI service."""
+the AI classifier replaced so that no test reaches the AI service."""
 
 import pytest
+from sqlalchemy import select
 
-from app.api.deps import get_moderation_service
+from app.api.deps import get_text_classifier
 from app.models.category import Category, category_id_for
-from app.moderation import (
-    InMemoryKeywordStore,
-    InMemoryModerationQueue,
-    ModerationCategory,
-    ModerationService,
-)
+from app.models.moderation import ModerationCaseRecord
+from app.moderation import ModerationCategory
 from app.recommendations.default_categories import DEFAULT_CATEGORIES
 
 from ..auth.conftest import (  # noqa: F401  (client and session_factory are pytest fixtures)
@@ -54,18 +51,26 @@ def categories(session_factory):  # noqa: F811
 
 
 class Moderation:
-    """The real moderation service with a fake AI classifier and an inspectable queue."""
+    """The real per-request moderation service (database queue, #51) with a fake AI
+    classifier. The keyword list is empty, so only FLAGGED_BIO is flagged."""
 
-    def __init__(self) -> None:
+    def __init__(self, sessions) -> None:
         self.classifier = FakeClassifier({FLAGGED_BIO: ModerationCategory.SPAM})
-        self.queue = InMemoryModerationQueue()
-        self.service = ModerationService(self.classifier, InMemoryKeywordStore([]), self.queue)
+        self._session_factory = sessions
+
+    def cases(self, status: str = "open") -> list[ModerationCaseRecord]:
+        with self._session_factory() as db:
+            return list(
+                db.scalars(
+                    select(ModerationCaseRecord).where(ModerationCaseRecord.status == status)
+                )
+            )
 
 
 @pytest.fixture(autouse=True)
-def moderation(client):  # noqa: F811
-    fake = Moderation()
-    client.app.dependency_overrides[get_moderation_service] = lambda: fake.service
+def moderation(client, session_factory):  # noqa: F811
+    fake = Moderation(session_factory)
+    client.app.dependency_overrides[get_text_classifier] = lambda: fake.classifier
     return fake
 
 

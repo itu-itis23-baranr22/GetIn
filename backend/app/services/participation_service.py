@@ -7,7 +7,8 @@ kapasiteyi hiçbir zaman aşmaz. Her değiştiren işlem önce ilan satırını 
 Zamana bağlı değişiklikler (süresi dolan teklif, başlangıçta bekleyen isteklerin düşmesi)
 `refresh()` ile işlenir: her katılım işlemi bunu çağırır. Kimse ilana dokunmasa da ilerlemesi
 için `refresh_due_listings()` periyodik olarak çağrılmalıdır (bildirimlerle, #42).
-Bildirim gidecek yerler "bildirim (#42)" yorumuyla işaretli.
+Her durum değişikliği ilgili kullanıcıya bildirim yazar (notification_service, FR-27); bildirim
+ilanın veritabanı oturumuna eklenir ve değişiklikle aynı işlemde kaydedilir.
 """
 
 import uuid
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core import clock
 from app.core.errors import ApiError
@@ -23,6 +24,7 @@ from app.models.listing import Audience, JoinMode, Listing, ListingStatus, Moder
 from app.models.participation import ACTIVE_STATUSES, JoinRequest, JoinRequestStatus
 from app.models.user import User
 from app.schemas.common import ISTANBUL
+from app.services import notification_service as notices
 
 S = JoinRequestStatus
 
@@ -91,13 +93,6 @@ def waitlist_position(request: JoinRequest) -> int | None:
     return waiting.index(request) + 1
 
 
-def notified_on_cancel(listing: Listing) -> int:
-    """FR-12: iptalde onaylı, bekleme listesindeki ve teklif almış kullanıcılar bildirim alır."""
-    return sum(
-        1 for r in listing.join_requests if r.status in (S.APPROVED, S.WAITLISTED, S.OFFERED)
-    )
-
-
 def offer_deadline(listing: Listing, now: datetime) -> datetime:
     window = (
         SHORT_OFFER_WINDOW if listing.start_time - now < SHORT_OFFER_THRESHOLD else OFFER_WINDOW
@@ -114,6 +109,11 @@ def _set_status(request: JoinRequest, status: JoinRequestStatus, now: datetime) 
     if status is not S.OFFERED:
         request.offered_at = None
         request.offer_expires_at = None
+
+
+def _db(listing: Listing) -> Session:
+    """Bildirimlerin ekleneceği oturum: ilanın yüklendiği oturum."""
+    return object_session(listing)
 
 
 def _waitlist(listing: Listing) -> list[JoinRequest]:
@@ -134,7 +134,8 @@ def _move_pending_to_waitlist_if_full(listing: Listing, now: datetime) -> None:
         return
     for request in sorted(listing.join_requests, key=lambda r: r.requested_at):
         if request.status is S.PENDING:
-            _set_status(request, S.WAITLISTED, now)  # bildirim (#42)
+            _set_status(request, S.WAITLISTED, now)
+            notices.request_waitlisted(_db(listing), listing, request)
 
 
 def refresh(listing: Listing, now: datetime) -> None:
@@ -143,12 +144,18 @@ def refresh(listing: Listing, now: datetime) -> None:
         # US-18-S7, FR-25: başlangıçta bekleyen istekler ve teklifler düşer; yeni teklif yok.
         for request in listing.join_requests:
             if request.status in (S.PENDING, S.WAITLISTED, S.OFFERED):
-                _set_status(request, S.EXPIRED, now)  # bildirim (#42)
+                was_offered = request.status is S.OFFERED
+                _set_status(request, S.EXPIRED, now)
+                if was_offered:
+                    notices.offer_expired(_db(listing), listing, request)
+                else:
+                    notices.request_expired(_db(listing), listing, request)  # US-18-S7
         return
     for request in listing.join_requests:
         if request.status is S.OFFERED and not offer_is_active(request, now):
             # US-20-S3: cevap verilmeyen teklif cezasız düşer.
-            _set_status(request, S.EXPIRED, now)  # bildirim (#42)
+            _set_status(request, S.EXPIRED, now)
+            notices.offer_expired(_db(listing), listing, request)  # US-22-S5
     if listing.status in (ListingStatus.OPEN, ListingStatus.FULL):
         waiting = _waitlist(listing)
         while waiting and free_places(listing, now) > 0:
@@ -156,7 +163,8 @@ def refresh(listing: Listing, now: datetime) -> None:
             request = waiting.pop(0)
             _set_status(request, S.OFFERED, now)
             request.offered_at = now
-            request.offer_expires_at = offer_deadline(listing, now)  # bildirim (#42)
+            request.offer_expires_at = offer_deadline(listing, now)
+            notices.offer_made(_db(listing), listing, request)
     _sync_listing_status(listing, now)
 
 
@@ -166,7 +174,8 @@ def apply_listing_change(listing: Listing, now: datetime, *, opened: bool) -> No
     if opened:
         for request in sorted(listing.join_requests, key=lambda r: r.requested_at):
             if request.status is S.PENDING and free_places(listing, now) > 0:
-                _approve(request, now, promoted=False)  # bildirim (#42)
+                _approve(request, now, promoted=False)
+                notices.request_approved(_db(listing), listing, request)
         _move_pending_to_waitlist_if_full(listing, now)
     refresh(listing, now)
 
@@ -174,7 +183,7 @@ def apply_listing_change(listing: Listing, now: datetime, *, opened: bool) -> No
 def refresh_due_listings(db: Session, now: datetime) -> int:
     """Süresi dolmuş teklifi olan veya başlamış ama bekleyen isteği olan ilanları işler.
 
-    Periyodik görev için (bildirimlerle, #42). İşlenen ilan sayısını döner.
+    Arka plan görevi çağırır (services/jobs.py). İşlenen ilan sayısını döner.
     """
     due = db.scalars(
         select(JoinRequest.listing_id)
@@ -363,7 +372,7 @@ def create_request(
         _check_pending_limit(db, user)  # yeni istek bekleyen olacak
 
     if existing is None:
-        request = JoinRequest(id=uuid.uuid4(), applicant_id=user.id, created_at=now)
+        request = JoinRequest(id=uuid.uuid4(), applicant=user, created_at=now)
         listing.join_requests.append(request)
     else:  # Geri çekilmiş veya süresi dolmuş istek yeniden gönderiliyor: sıranın sonuna geçer.
         request = existing
@@ -377,11 +386,13 @@ def create_request(
     if free_places(listing, now) == 0:
         _set_status(request, S.WAITLISTED, now)  # US-20-S1, US-36-S3, US-20-S7
     elif listing.join_mode is JoinMode.OPEN:
-        _approve(request, now, promoted=False)  # US-36-S2; bildirim (#42)
+        _approve(request, now, promoted=False)  # US-36-S2
         _move_pending_to_waitlist_if_full(listing, now)
     else:
-        _set_status(request, S.PENDING, now)  # US-18-S1, US-36-S4; bildirim (#42)
+        _set_status(request, S.PENDING, now)  # US-18-S1, US-36-S4
     _sync_listing_status(listing, now)
+    if request.status in (S.PENDING, S.APPROVED):
+        notices.request_received(db, listing, request)  # organizatöre
     db.commit()
     db.refresh(request)
     return request
@@ -416,6 +427,7 @@ def approve(db: Session, request_id: uuid.UUID, user: User) -> JoinRequest:
     if free_places(listing, now) == 0:
         # Sözleşme: son yer bu arada dolduysa istek bekleme listesine alınır.
         _set_status(request, S.WAITLISTED, now)
+        notices.request_waitlisted(db, listing, request)
         _sync_listing_status(listing, now)
         db.commit()
         raise ApiError(
@@ -424,7 +436,8 @@ def approve(db: Session, request_id: uuid.UUID, user: User) -> JoinRequest:
             "Listing full",
             "There are no free places. The request has been moved to the waitlist.",
         )
-    _approve(request, now, promoted=False)  # bildirim (#42)
+    _approve(request, now, promoted=False)
+    notices.request_approved(db, listing, request)  # US-19-S1
     _move_pending_to_waitlist_if_full(listing, now)
     _sync_listing_status(listing, now)
     db.commit()
@@ -442,7 +455,8 @@ def reject(db: Session, request_id: uuid.UUID, user: User, reason: str | None) -
         raise _invalid_state(
             f"Only pending or waitlisted requests can be rejected (status: {request.status})."
         )
-    _set_status(request, S.REJECTED, now)  # bildirim (#42)
+    _set_status(request, S.REJECTED, now)
+    notices.request_rejected(db, listing, request)  # US-19-S2
     request.decided_at = now
     request.reason = reason
     db.commit()
@@ -460,7 +474,8 @@ def remove(db: Session, request_id: uuid.UUID, user: User, reason: str | None) -
         raise _invalid_state("Only approved participants can be removed.")
     if has_started(listing, now):
         raise _invalid_state("Participants can only be removed before the activity starts.")
-    _set_status(request, S.REMOVED, now)  # bildirim (#42); tam konumu artık göremez (FR-13)
+    _set_status(request, S.REMOVED, now)  # tam konumu artık göremez (FR-13)
+    notices.participant_removed(db, listing, request)
     request.decided_at = now
     request.reason = reason
     refresh(listing, now)
@@ -505,8 +520,11 @@ def withdraw(db: Session, request_id: uuid.UUID, user: User) -> WithdrawResult:
         raise _not_joinable("This activity has been cancelled or is no longer available.")
     if has_started(listing, now):
         raise _invalid_state("You can only leave before the activity starts.")
-    last_minute = request.status is S.APPROVED and _is_last_minute(request, listing, now)
-    _set_status(request, S.WITHDRAWN, now)  # organizatöre bildirim (#42)
+    was_approved = request.status is S.APPROVED
+    last_minute = was_approved and _is_last_minute(request, listing, now)
+    _set_status(request, S.WITHDRAWN, now)
+    if was_approved:
+        notices.participant_left(db, listing, request)  # US-21-S1: organizatöre
     # Önceki son dakika iptali kaydı silinmez (yeniden katılıp ayrılınca kaybolmasın, FR-37).
     request.last_minute_cancellation = request.last_minute_cancellation or last_minute
     refresh(listing, now)  # US-21-S1: yer bekleme listesindeki ilk kişiye teklif edilir
@@ -525,7 +543,7 @@ def accept_offer(db: Session, request_id: uuid.UUID, user: User) -> JoinRequest:
         raise ApiError(409, "OFFER_EXPIRED", "Offer expired", "The deadline of this offer passed.")
     if request.status is not S.OFFERED:
         raise _invalid_state(f"There is no open offer for this request (status: {request.status}).")
-    _approve(request, now, promoted=True)  # bildirim (#42)
+    _approve(request, now, promoted=True)
     _sync_listing_status(listing, now)
     db.commit()
     db.refresh(request)
@@ -593,6 +611,11 @@ def participants(
         raise _forbidden("Only the organizer and approved participants can see this list.")
     approved = [r for r in listing.join_requests if r.status is S.APPROVED]
     return listing, sorted(approved, key=lambda r: r.approved_at)
+
+
+def lock_listing(db: Session, listing_id: uuid.UUID) -> Listing | None:
+    """Diğer modüller için: ilan satırını kilitleyerek yükler (ör. mesaj sırası, #45)."""
+    return _lock_listing(db, listing_id)
 
 
 def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int:

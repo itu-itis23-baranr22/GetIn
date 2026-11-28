@@ -2,8 +2,8 @@
 
 Kategoriler (tablo ve sabit liste) 0002_listings'te eklenir.
 
-Revision ID: 0006_profiles
-Revises: 0005_account_deletion
+Revision ID: 0009_profiles
+Revises: 0008_moderation
 Create Date: 2026-11-25
 """
 
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0006_profiles"
-down_revision: str | None = "0005_account_deletion"
+revision: str = "0009_profiles"
+down_revision: str | None = "0008_moderation"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

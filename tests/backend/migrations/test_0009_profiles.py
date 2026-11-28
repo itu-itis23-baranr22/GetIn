@@ -1,4 +1,4 @@
-"""Migration 0006 (profiles and interests, #25) and the whole migration chain on SQLite.
+"""Migration 0009 (profiles and interests, #25) and the whole migration chain on SQLite.
 
 The API tests create the tables from the models; these tests run the migrations themselves,
 with SQLite's foreign key checks switched on (they are off by default). PostgreSQL's SQL can be
@@ -70,12 +70,16 @@ def add_user(connection) -> str:
     return user_id
 
 
-def test_0006_follows_the_account_deletion_migration(database):
+def test_0009_is_the_head_of_a_single_chain(database):
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0006_profiles"]
-    assert script.get_revision("0006_profiles").down_revision == "0005_account_deletion"
+    assert script.get_heads() == ["0009_profiles"]
+    assert script.get_revision("0009_profiles").down_revision == "0008_moderation"
+    # One linear chain 0001 – 0009, no branches.
+    assert [revision.revision[:4] for revision in script.walk_revisions()] == [
+        f"{number:04}" for number in range(9, 0, -1)
+    ]
 
 
 def test_whole_chain_runs_up_and_down_with_foreign_keys(database):
@@ -84,7 +88,7 @@ def test_whole_chain_runs_up_and_down_with_foreign_keys(database):
         assert connection.execute(sa.text("PRAGMA foreign_keys")).scalar_one() == 1
 
     command.upgrade(config, "head")
-    assert {"categories", "user_interests"} <= tables(engine)
+    assert {"categories", "notifications", "moderation_cases", "user_interests"} <= tables(engine)
     assert PROFILE_COLUMNS <= user_columns(engine)
     assert foreign_key_problems(engine) == []
 
@@ -130,18 +134,19 @@ def test_profile_columns_and_rules(database):
             connection.execute(sa.text(statement))
 
 
-def test_downgrade_removes_only_0006(database):
+def test_downgrade_removes_only_0009(database):
     config, engine = database
     command.upgrade(config, "head")
     with engine.begin() as connection:
         user_id = add_user(connection)
 
-    command.downgrade(config, "0005_account_deletion")
+    command.downgrade(config, "0008_moderation")
 
     assert "user_interests" not in tables(engine)
     assert PROFILE_COLUMNS.isdisjoint(user_columns(engine))
     # Earlier migrations and the user row are untouched.
-    assert "deleted_at" in user_columns(engine)
+    assert {"notifications", "board_messages", "moderation_cases"} <= tables(engine)
+    assert {"deleted_at", "suspended_until", "banned_at"} <= user_columns(engine)
     with engine.connect() as connection:
         assert connection.execute(sa.text("SELECT COUNT(*) FROM categories")).scalar_one() == 10
         users = connection.execute(sa.text("SELECT id FROM users")).scalars().all()

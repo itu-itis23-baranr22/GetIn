@@ -29,6 +29,7 @@ from app.schemas.listing import (
     ListingUpdateRequest,
     LocationInput,
 )
+from app.services import notification_service as notices
 from app.services import participation_service
 from app.services.geo import resolve_public_area
 
@@ -96,6 +97,8 @@ def _is_visible_to(listing: Listing, viewer: User | None) -> bool:
     """FR-45: incelemedeki veya kaldırılmış ilanı yalnızca organizatör ve onaylılar görür."""
     if listing.moderation_status is ModerationStatus.VISIBLE:
         return listing.status is not ListingStatus.DRAFT or is_organizer(listing, viewer)
+    if listing.moderation_status is ModerationStatus.REMOVED:
+        return is_organizer(listing, viewer)  # US-31-S1: moderatörün kaldırdığı ilan
     return can_see_exact_location(listing, viewer)
 
 
@@ -196,7 +199,9 @@ def _apply_cost(listing: Listing, cost: CostInput) -> None:
     listing.cost_amount = cost.amount_per_person
 
 
-def _moderate(moderation: ModerationService, listing: Listing, *, is_edit: bool) -> None:
+def _moderate(
+    db: Session, moderation: ModerationService, listing: Listing, *, is_edit: bool
+) -> None:
     """FR-44, FR-45: işaretlenen ilan incelemeye alınır ve keşiften çıkar; silinmez."""
     text = "\n".join(
         part for part in (listing.title, listing.description, listing.requirements) if part
@@ -211,6 +216,8 @@ def _moderate(moderation: ModerationService, listing: Listing, *, is_edit: bool)
         )
     )
     if result.visibility is not Visibility.PUBLIC:
+        if listing.moderation_status is ModerationStatus.VISIBLE:
+            notices.content_under_review(db, listing)  # FR-45
         listing.moderation_status = ModerationStatus.UNDER_REVIEW
 
 
@@ -250,9 +257,9 @@ def create_listing(
     )
     _apply_location(listing, data.location)
     _apply_cost(listing, data.cost)
-    _moderate(moderation, listing, is_edit=False)
-
     db.add(listing)
+    _moderate(db, moderation, listing, is_edit=False)
+
     db.commit()
     db.refresh(listing)
     return listing
@@ -337,7 +344,7 @@ def update_listing(
     )
 
     if (listing.title, listing.description, listing.requirements) != old_text:
-        _moderate(moderation, listing, is_edit=True)
+        _moderate(db, moderation, listing, is_edit=True)
 
     changed = (listing.start_time, listing.duration_minutes) != old_schedule or (
         listing.location_lat,
@@ -345,8 +352,9 @@ def update_listing(
         listing.location_address,
     ) != old_place
     if changed:
-        # FR-26: daha önce onaylananlar son dakika cezası almadan ayrılabilir. Bildirim (#42).
+        # FR-11: onaylı katılımcılara bildirim; FR-26: onlar son dakika cezası almadan ayrılabilir.
         listing.schedule_changed_at = now
+        notices.listing_changed(db, listing)
     # FR-23, US-36-S5: `open` moda geçince bekleyenler sırayla onaylanır; kapasite arttıysa
     # boş yerler bekleme listesine teklif edilir.
     participation_service.apply_listing_change(listing, now, opened=opened)
@@ -398,5 +406,10 @@ def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: s
     listing.cancelled_at = now
     listing.cancel_reason = reason or None
     listing.updated_at = now
-    # Onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim (#42).
-    return participation_service.notified_on_cancel(listing)
+    # FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim.
+    return notices.listing_cancelled(db, listing)
+
+
+def can_view(listing: Listing, viewer: User | None) -> bool:
+    """İlan bu kullanıcıya gösterilebilir mi (moderasyon ve taslak kuralları, FR-45)."""
+    return _is_visible_to(listing, viewer)

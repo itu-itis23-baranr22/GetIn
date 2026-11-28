@@ -2,10 +2,12 @@
 
 import uuid
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.models.category import category_id_for
+from app.models.moderation import ModerationCaseRecord
 from app.models.user import BioStatus, User
+from app.services.profile_service import ACCOUNT_DELETED_REASON
 
 from ..auth.conftest import API, PASSWORD, assert_problem
 from ..listings.conftest import sign_up
@@ -63,6 +65,23 @@ def test_fr06_profile_data_is_deleted(client, clock, session_factory):
     # Kategoriler ve başka kullanıcıların ilgi alanları silinmez.
     assert categories == 10
     assert interest_count(session_factory, other_id) == 2
+
+
+def test_fr06_open_bio_case_is_closed(client, clock, session_factory):
+    """Silinen bio için kuyrukta incelenecek bir şey kalmaz; bu bir moderatör kararı değildir."""
+    headers = sign_up(client, "deniz@example.com")
+    response = client.patch(ME, json={"bio": "Salak olan yazmasın."}, headers=headers)
+    assert response.json()["bioStatus"] == "under_review"
+
+    assert delete_account(client, headers).status_code == 204
+
+    with session_factory() as db:
+        [case] = db.scalars(
+            select(ModerationCaseRecord).where(ModerationCaseRecord.content_type == "bio")
+        ).all()
+    assert case.status == "resolved"
+    assert (case.decision, case.decided_by_id) == (None, None)
+    assert case.decision_reason == ACCOUNT_DELETED_REASON
 
 
 def test_fr06_deleted_account_has_no_public_profile(client, clock):

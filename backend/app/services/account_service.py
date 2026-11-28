@@ -13,8 +13,13 @@ Silmede yapılanlar:
 - Okul doğrulama verileri silinir: rozet, okul adresinin hash'i, bekleyen doğrulama istekleri ve
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.
-- Profil verileri silinir: fotoğraf, bio ve ilgi alanları (FR-06.1, US-04). Silinmiş hesabın
-  herkese açık profili 404 döner (bkz. profile_service.get_public_profile).
+- Profil verileri silinir: fotoğraf, bio ve ilgi alanları (FR-06.1, US-04); incelemedeki bio'nun
+  açık kuyruk kaydı kapanır. Silinmiş hesabın herkese açık profili 404 döner (bkz.
+  profile_service.get_public_profile).
+- Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
+  cihazına push gitmez.
+- Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
+  moderasyon kuyruğundan çıkar (#51).
 
 Henüz olmayan modüller geldiğinde eklenecek adımlar:
 - Puanlama (#49): aldığı puanlar silinir, verdiği puanlar isimsiz kalır (FR-06.5, FR-06.6).
@@ -32,7 +37,8 @@ from app.models.user import BioStatus, User, UserRole
 from app.repositories import auth_records
 from app.repositories import listings as listings_repo
 from app.repositories import verification as verification_repo
-from app.services import listing_service, participation_service
+from app.services import club_service, listing_service, participation_service, profile_service
+from app.services import notification_service as notices
 
 DELETED_USER_NAME = "Deleted user"
 ORGANIZER_DELETED_REASON = "The organizer deleted their account."
@@ -65,11 +71,13 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     user.verified_at = None
     verification_repo.delete_all_for_user(db, user.id)
 
-    # FR-06.1: profil verileri (US-04). İlgi alanı satırları delete-orphan ile silinir.
+    # FR-06.1: profil verileri (US-04). İlgi alanı satırları delete-orphan ile silinir; silinen
+    # bio için kuyrukta incelenecek bir şey kalmaz.
     user.photo_url = None
     user.bio = None
     user.bio_status = BioStatus.VISIBLE
     user.interests.clear()
+    profile_service.close_bio_cases(db, user.id, profile_service.ACCOUNT_DELETED_REASON, now)
 
     # FR-06.1: kişisel veriler.
     auth_records.delete_login_attempts(db, user.email)
@@ -79,6 +87,12 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     user.password_hash = hash_password(secrets.token_urlsafe(32))
     user.role = UserRole.PARTICIPANT
     user.deleted_at = now
+
+    # FR-06.1: bildirimler ve cihaz token'ları (#42).
+    notices.delete_all_for_user(db, user.id)
+
+    # FR-06.1: kulüp üyelikleri ve bekleyen kulüp başvuruları (#51).
+    club_service.remove_user(db, user.id, now)
 
     auth_records.revoke_token(db, claims.jti, claims.user_id, claims.expires_at)
     db.commit()
