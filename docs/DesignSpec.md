@@ -370,11 +370,796 @@ Revisions 0001–0007 were checked on PostgreSQL 16 (`upgrade head`, `downgrade 
 
 ### 5.1 Class diagrams
 
-<!-- Main backend classes per module (models, services) and their relations. -->
+The backend is a layered monolith (Section 2.3): routers in `backend/app/api/routers/` parse requests and call the business rules in `backend/app/services/`, which read and write through SQLAlchemy models (`backend/app/models/`) and a few repository modules. Services are plain modules whose functions take a database `Session`; the diagrams show them as `<<module>>` boxes. Content moderation and recommendations are packages with real classes behind small interfaces (`TextClassifier`, `KeywordStore`, `ModerationQueue`, `Embedder`), so the AI service can be replaced in tests or fail without breaking the calling module (NFR-11).
+
+Like Section 3, the diagrams show the target state after the open backend work is integrated: accounts and verification (#24, #29), listings and participation (#28, #34), profiles (#25), notifications and the message board (#42, #45) and moderation (#51). Attributes are limited to those that explain a relation or a rule; the full column lists are in Section 3.3. The club module (WBS-7) is not implemented yet and is not drawn.
+
+#### 5.1.1 Accounts, sign-in and school verification (#24, #29)
+
+A `User` is one account (FR-01). Verified-student status is a relation to a `University` and not a role (Requirements Specification 2.1). Token and address values are stored only as hashes (Section 3.1).
+
+```mermaid
+classDiagram
+    direction LR
+    class User {
+        +UUID id
+        +str email
+        +str display_name
+        +UserRole role
+        +datetime verified_at
+        +datetime sessions_valid_from
+        +datetime suspended_until
+        +datetime banned_at
+    }
+    class UserRole {
+        <<enumeration>>
+        PARTICIPANT
+        MODERATOR
+    }
+    class University {
+        +UUID id
+        +str name
+    }
+    class UniversityDomain {
+        +UUID id
+        +str domain
+    }
+    class StudentVerificationRequest {
+        +str email_hash
+        +str token_hash
+        +datetime expires_at
+        +datetime used_at
+    }
+    class PasswordResetToken {
+        +str token_hash
+        +datetime expires_at
+        +datetime used_at
+    }
+    class RevokedToken {
+        +UUID jti
+        +datetime expires_at
+    }
+    class LoginAttempt {
+        +str email
+        +bool succeeded
+        +datetime attempted_at
+    }
+    class BannedEmail {
+        +str email_hash
+    }
+    class AuthService {
+        <<module>>
+        +register(db, data)
+        +login(db, data)
+        +logout(db, claims)
+    }
+    class VerificationService {
+        <<module>>
+        +request_verification(db, user, email)
+        +confirm_verification(db, token)
+        +add_domain(db, domain, university_id, university_name)
+        +remove_domain(db, domain_id)
+    }
+    class PasswordResetService {
+        <<module>>
+        +request_reset(db, normalized_email)
+        +confirm_reset(db, token, new_password)
+    }
+    class Bans {
+        <<module>>
+        +is_email_banned(db, normalized_email)
+        +ban_addresses(db, user)
+    }
+    class EmailSender {
+        <<interface>>
+        +send(message)
+    }
+    class ConsoleEmailSender
+    User --> UserRole
+    User "0..*" --> "0..1" University : verified_university
+    University "1" *-- "1..*" UniversityDomain : domains
+    StudentVerificationRequest "0..*" --> "1" User
+    StudentVerificationRequest "0..*" --> "1" University
+    PasswordResetToken "0..*" --> "1" User
+    RevokedToken "0..*" --> "1" User
+    AuthService ..> User : creates and loads
+    AuthService ..> RevokedToken : sign-out
+    AuthService ..> LoginAttempt : lock-out count
+    AuthService ..> Bans : checks the address
+    VerificationService ..> StudentVerificationRequest
+    VerificationService ..> UniversityDomain : finds the university
+    PasswordResetService ..> PasswordResetToken
+    Bans ..> BannedEmail
+    EmailSender <|.. ConsoleEmailSender
+    VerificationService ..> EmailSender : builds the message
+    PasswordResetService ..> EmailSender : builds the message
+```
+
+`AuthService`, `VerificationService` and `PasswordResetService` only build an `EmailMessage`. The router hands it to `send_safely(sender, message)` as a background task, so a failing mail provider never fails the request (NFR-11).
+
+#### 5.1.2 Profile and interests (#25)
+
+The profile fields live on `User`. Interests are an association class between `User` and `Category` that carries the experience level (FR-04). A bio is checked by the moderation service before it becomes visible (FR-44).
+
+```mermaid
+classDiagram
+    direction LR
+    class User {
+        +str photo_url
+        +str bio
+        +BioStatus bio_status
+    }
+    class UserInterest {
+        +ExperienceLevel experience_level
+    }
+    class Category {
+        +UUID id
+        +str key
+        +str name
+        +str description
+    }
+    class ExperienceLevel {
+        <<enumeration>>
+        BEGINNER
+        INTERMEDIATE
+        ADVANCED
+    }
+    class BioStatus {
+        <<enumeration>>
+        VISIBLE
+        UNDER_REVIEW
+        REMOVED
+    }
+    class ProfileService {
+        <<module>>
+        +update_profile(db, user, data, moderation)
+        +get_public_profile(db, user_id)
+    }
+    User "1" *-- "0..*" UserInterest : interests
+    UserInterest "0..*" --> "1" Category
+    UserInterest --> ExperienceLevel
+    User --> BioStatus
+    ProfileService ..> User : updates
+    ProfileService ..> UserInterest : replaces the list
+    ProfileService ..> ModerationService : checks the bio
+```
+
+#### 5.1.3 Listings and participation (#28, #34)
+
+A `Listing` belongs to one organizer and one category and owns its `JoinRequest`s. A `JoinRequest` is the single record for a request, an approved participation, a waitlist entry and an open offer; its `status` moves between the states below. The number of occupied places is computed, not stored: organizer + approved requests + offers that have not expired (FR-24).
+
+```mermaid
+classDiagram
+    direction LR
+    class Listing {
+        +UUID id
+        +str title
+        +datetime start_time
+        +int capacity
+        +JoinMode join_mode
+        +Audience audience
+        +ListingStatus status
+        +ModerationStatus moderation_status
+    }
+    class JoinRequest {
+        +JoinRequestStatus status
+        +datetime requested_at
+        +datetime offer_expires_at
+        +bool promoted_from_waitlist
+        +bool last_minute_cancellation
+    }
+    class JoinRequestStatus {
+        <<enumeration>>
+        PENDING
+        APPROVED
+        WAITLISTED
+        OFFERED
+        REJECTED
+        EXPIRED
+        WITHDRAWN
+        REMOVED
+    }
+    class ListingStatus {
+        <<enumeration>>
+        DRAFT
+        UNDER_REVIEW
+        OPEN
+        FULL
+        STARTED
+        COMPLETED
+        CANCELLED
+    }
+    class JoinMode {
+        <<enumeration>>
+        OPEN
+        APPROVAL_REQUIRED
+    }
+    class Audience {
+        <<enumeration>>
+        EVERYONE
+        VERIFIED_STUDENTS
+        ONE_UNIVERSITY
+        CLUB_MEMBERS
+    }
+    class User
+    class Category
+    class University
+    class ListingService {
+        <<module>>
+        +create_listing(db, organizer, data, moderation)
+        +update_listing(db, listing_id, user, data, moderation)
+        +cancel_listing(db, listing_id, user, reason)
+        +get_visible_listing(db, listing_id, viewer)
+        +effective_status(listing, now)
+    }
+    class ParticipationService {
+        <<module>>
+        +create_request(db, listing_id, user, message)
+        +approve(db, request_id, user)
+        +reject(db, request_id, user, reason)
+        +remove(db, request_id, user, reason)
+        +withdraw(db, request_id, user)
+        +accept_offer(db, request_id, user)
+        +decline_offer(db, request_id, user)
+        +refresh(listing, now)
+        +refresh_due_listings(db, now)
+    }
+    class NotificationService {
+        <<module>>
+    }
+    Listing "0..*" --> "1" User : organizer
+    Listing "0..*" --> "1" Category
+    Listing "0..*" --> "0..1" University : restricted_university
+    Listing "1" *-- "0..*" JoinRequest : join_requests
+    JoinRequest "0..*" --> "1" User : applicant
+    Listing --> ListingStatus
+    Listing --> JoinMode
+    Listing --> Audience
+    JoinRequest --> JoinRequestStatus
+    ListingService ..> Listing
+    ListingService ..> ModerationService : checks title and description
+    ListingService ..> NotificationService : change, cancel, review
+    ParticipationService ..> JoinRequest
+    ParticipationService ..> Listing : locks and syncs status
+    ParticipationService ..> NotificationService : one notice per transition
+```
+
+`ParticipationService.refresh(listing, now)` is the single place where time-dependent state is settled: it expires offers that were not answered, offers free places to the waitlist in queue order and recomputes the listing status (`OPEN` or `FULL`). Every operation calls it first, and the background job calls `refresh_due_listings` for listings with an overdue offer.
+
+#### 5.1.4 Notifications and message board (#42, #45)
+
+```mermaid
+classDiagram
+    direction LR
+    class Notification {
+        +UUID id
+        +str type
+        +str title
+        +str body
+        +datetime read_at
+        +str push_status
+        +int push_attempts
+        +str dedup_key
+    }
+    class PushToken {
+        +str token
+        +str platform
+    }
+    class DisabledPushType {
+        +str type
+    }
+    class BoardMessage {
+        +UUID id
+        +str body
+        +str moderation_status
+        +datetime deleted_at
+    }
+    class User
+    class Listing
+    class JoinRequest
+    class NotificationService {
+        <<module>>
+        +notify(db, user_id, type, title, body)
+        +send_reminders(db, now)
+        +deliver_pending_pushes(db, sender, now, limit)
+        +list_for_user(db, user_id, unread_only, page, page_size)
+        +mark_read(db, user_id, notification_id)
+        +set_preferences(db, user_id, prefs)
+        +register_token(db, user_id, token, platform)
+    }
+    class BoardService {
+        <<module>>
+        +list_messages(db, listing_id, user, after, limit)
+        +changed_messages(db, listing_id, user, since, limit)
+        +post_message(db, listing_id, user, body, moderation)
+        +delete_message(db, listing_id, message_id, user)
+    }
+    class PushSender {
+        <<interface>>
+        +send(message)
+    }
+    class LoggingPushSender
+    class Jobs {
+        <<module>>
+        +run_once(push_sender)
+        +background_jobs(app)
+    }
+    Notification "0..*" --> "1" User : recipient
+    Notification "0..*" --> "0..1" Listing
+    Notification "0..*" --> "0..1" JoinRequest
+    PushToken "0..*" --> "1" User
+    DisabledPushType "0..*" --> "1" User
+    BoardMessage "0..*" --> "1" Listing
+    BoardMessage "0..*" --> "0..1" User : author
+    NotificationService ..> Notification
+    NotificationService ..> PushToken
+    NotificationService ..> DisabledPushType : skips switched-off types
+    NotificationService ..> PushSender : delivers pushes
+    PushSender <|.. LoggingPushSender
+    BoardService ..> BoardMessage
+    BoardService ..> NotificationService : new_message, message_under_review
+    BoardService ..> ModerationService : checks every message
+    Jobs ..> NotificationService : reminders and pending pushes
+    Jobs ..> ParticipationService : refresh_due_listings
+```
+
+`notify` writes the in-app notification in the caller's transaction, so it commits or rolls back together with the change that caused it. The push is sent later by `Jobs`, never in the request. A `dedup_key` stops the same event from creating two notifications. Push preferences are stored as the list of types a user switched off, so a new notification type is on by default (FR-27 – FR-29).
+
+#### 5.1.5 Content moderation (#51, WBS-14)
+
+Other modules never classify text themselves. They build a `ContentRef` and call `ModerationService.check`, then apply the returned `Visibility` to their own record. The AI classifier is optional: without an API key or when it is unavailable the keyword list is used (FR-46).
+
+```mermaid
+classDiagram
+    direction LR
+    class ModerationService {
+        +check(ref) ModerationResult
+    }
+    class ContentRef {
+        +ContentType content_type
+        +str content_id
+        +str text
+        +bool is_edit
+        +bool has_approved_participants
+    }
+    class ModerationResult {
+        +ModerationCategory category
+        +CheckSource source
+        +Visibility visibility
+        +str case_id
+    }
+    class TextClassifier {
+        <<interface>>
+        +classify(text) ModerationCategory
+    }
+    class GeminiClassifier
+    class KeywordStore {
+        <<interface>>
+        +all() list
+    }
+    class DbKeywordStore
+    class InMemoryKeywordStore
+    class ModerationQueue {
+        <<interface>>
+        +flag(content_type, content_id, category, source)
+        +get(case_id)
+        +open_cases()
+    }
+    class DbModerationQueue
+    class InMemoryModerationQueue
+    class ModerationCaseRecord {
+        +UUID id
+        +str kind
+        +str content_type
+        +UUID content_id
+        +str status
+        +str decision
+    }
+    class Report {
+        +str target_type
+        +UUID target_id
+        +str reason
+    }
+    class ModerationKeyword {
+        +str keyword
+        +str normalized
+        +str category
+    }
+    class ModeratorAction {
+        +str action
+        +str target_type
+        +UUID target_id
+        +str reason
+    }
+    class ModerationAdmin {
+        <<module>>
+        +create_report(db, reporter, target_type, target_id, reason, comment)
+        +queue(db, kinds, status, page, page_size)
+        +decide(db, moderator, case_id, action, reason)
+        +suspend(db, moderator, user_id, permanent, until, reason)
+        +reinstate(db, moderator, user_id)
+        +add_keyword(db, moderator, keyword, category)
+        +audit_log(db, page, page_size)
+    }
+    class User
+    ModerationService ..> ContentRef : reads
+    ModerationService ..> ModerationResult : returns
+    ModerationService o-- TextClassifier : optional
+    ModerationService o-- KeywordStore : fallback
+    ModerationService o-- ModerationQueue
+    TextClassifier <|.. GeminiClassifier
+    KeywordStore <|.. DbKeywordStore
+    KeywordStore <|.. InMemoryKeywordStore
+    ModerationQueue <|.. DbModerationQueue
+    ModerationQueue <|.. InMemoryModerationQueue
+    DbModerationQueue ..> ModerationCaseRecord
+    DbKeywordStore ..> ModerationKeyword
+    Report "0..*" --> "1" ModerationCaseRecord : case
+    Report "0..*" --> "0..1" User : reporter
+    ModerationCaseRecord "0..*" --> "0..1" User : decided_by
+    ModeratorAction "0..*" --> "0..1" User : moderator
+    ModerationAdmin ..> ModerationCaseRecord : decides
+    ModerationAdmin ..> Report : creates
+    ModerationAdmin ..> ModeratorAction : audit entry per action
+```
+
+The `InMemory` implementations are used by unit tests; the application wires the `Db` implementations per request (`get_moderation_service`), so a flagged case is written in the same transaction as the content it belongs to. Only the text of the content is sent to the AI service, wrapped as a JSON string, and the reply must be exactly one known category (NFR-17); no identifiers or personal data leave the system (NFR-05).
+
+#### 5.1.6 Recommendations (WBS-12)
+
+The recommendation engine is a self-contained package; it works on plain value objects, not on the SQLAlchemy models, and is not connected to an endpoint yet. Listing and category vectors come from an `Embedder`; if the embedding service is down the engine falls back to category matching (NFR-11).
+
+```mermaid
+classDiagram
+    direction LR
+    class RecommendationService {
+        +user_vector(user) Vector
+        +recommend(user, candidates, now) RecommendationResult
+    }
+    class Embedder {
+        <<interface>>
+        +embed(text) Vector
+    }
+    class GeminiEmbedder
+    class UserContext {
+        +interest_category_ids
+        +history
+    }
+    class ListingCandidate {
+        +category_id
+        +start_time
+        +embedding
+    }
+    class Eligibility {
+        <<module>>
+        +is_recommendable(listing, user, now)
+    }
+    class RecommendationResult {
+        +status ResultStatus
+        +recommendations
+    }
+    Embedder <|.. GeminiEmbedder
+    RecommendationService ..> UserContext : reads
+    RecommendationService ..> ListingCandidate : ranks by cosine similarity
+    RecommendationService ..> Eligibility : filters
+    RecommendationService ..> RecommendationResult : returns
+    RecommendationService ..> Embedder : category vectors at start-up
+```
 
 ### 5.2 Sequence diagrams
 
-<!-- Key flows through the real components, for example: sign-up and school e-mail verification, creating a listing from a natural-language description, join request with approval and waitlist, content moderation of a listing or bio. -->
+The diagrams follow the code in `backend/app/`. Each request passes the same path: a router validates the body and resolves the signed-in user (`get_current_user`), calls one service function, and the service commits once at the end. Errors are `ApiError`s that the shared handler turns into `application/problem+json` with a machine-readable `code` (Section 4.1). The flows marked *planned* are not implemented yet.
+
+#### 5.2.1 Sign-up (FR-01, FR-58, NFR-19; US-01)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant R as Auth router
+    participant S as AuthService
+    participant B as Bans
+    participant DB as Database
+
+    C->>R: POST /auth/register (name, email, password, isAdult, privacyNoticeAccepted)
+    Note over R: RegisterRequest checks the password rules, the 18+ confirmation and the privacy notice
+    alt validation fails
+        R-->>C: 422 problem+json with the field errors
+    end
+    R->>S: register(db, data)
+    S->>B: is_email_banned(email)
+    B->>DB: look up the email hash
+    alt address of a banned account
+        S-->>C: 409 EMAIL_BANNED
+    end
+    S->>DB: get user by email
+    alt address already registered
+        S-->>C: 409 EMAIL_ALREADY_REGISTERED
+    end
+    S->>S: hash_password (bcrypt)
+    S->>DB: insert user with role participant, commit
+    S->>S: create_access_token(user id)
+    S-->>R: user and access token
+    R-->>C: 201 accessToken, expiresAt, user
+```
+
+Two simultaneous sign-ups with the same address hit the unique constraint `uq_users_email`; the loser gets the same `EMAIL_ALREADY_REGISTERED` answer after a rollback.
+
+#### 5.2.2 Sign-in (FR-02, FR-50; US-02)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant R as Auth router
+    participant S as AuthService
+    participant DB as Database
+
+    C->>R: POST /auth/login (email, password)
+    R->>S: login(db, data)
+    S->>DB: failed attempts for this email in the last 15 minutes
+    alt 5 or more failed attempts
+        S-->>C: 429 TOO_MANY_LOGIN_ATTEMPTS with Retry-After
+    end
+    S->>DB: get user by email
+    S->>S: verify_password (an unknown email still spends the same time)
+    S->>DB: record the attempt, commit
+    alt wrong email or password
+        S-->>C: 401 INVALID_CREDENTIALS
+    end
+    alt account suspended or banned
+        S-->>C: 403 ACCOUNT_SUSPENDED
+    end
+    S->>S: create_access_token(user id)
+    R-->>C: 200 accessToken, expiresAt, user
+```
+
+The same message is returned for an unknown email and a wrong password, and the check takes the same time in both cases, so the response does not reveal which addresses are registered. Attempts made while the account is locked are not recorded; otherwise the lock would never end.
+
+#### 5.2.3 School e-mail verification (FR-07, FR-08, FR-56; US-07)
+
+The user asks for a link, receives it at the school address and opens it. The link points to the web client (`FRONTEND_URL`), which sends the token to the API.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant R as Users router
+    participant V as VerificationService
+    participant DB as Database
+    participant E as EmailSender
+    actor M as School mailbox
+
+    C->>R: POST /users/me/student-verification (email), Bearer token
+    R->>V: request_verification(db, user, email)
+    alt account already verified
+        V-->>C: 409 ALREADY_EXISTS
+    end
+    V->>DB: find university domain for the address
+    alt domain not recognised
+        V-->>C: 422 UNRECOGNISED_DOMAIN
+    end
+    V->>DB: address banned or verified on another account?
+    V->>DB: delete the user's earlier open requests
+    V->>V: new_link_token (token and its SHA-256 hash)
+    V->>DB: insert request, expires in 24 hours, commit
+    V-->>R: request and e-mail message
+    R-->>C: 202 email and expiresAt
+    R--)E: send_safely(message) as background task
+    E--)M: e-mail with the link to /verify-student?token=...
+    M->>C: user opens the link in the web client
+    C->>R: POST /student-verification/confirm (token)
+    R->>V: confirm_verification(db, token)
+    V->>DB: find request by hash_link_token(token)
+    alt unknown, used or expired
+        V-->>C: 400 invalid link
+    end
+    V->>DB: address still free? (banned or used elsewhere meanwhile)
+    V->>DB: set verified university, address hash and verified_at, mark request used, clear stored address, commit
+    R-->>C: 200 verified-student badge
+```
+
+Only the hash of the token is stored, so a copy of the database does not contain usable links. After confirmation the address itself is removed and only its HMAC remains; it enforces one account per university address (FR-56).
+
+#### 5.2.4 Creating a listing (FR-10, FR-44, FR-45; US-09)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor O as Organizer
+    participant R as Listings router
+    participant L as ListingService
+    participant M as ModerationService
+    participant N as NotificationService
+    participant DB as Database
+
+    O->>R: POST /listings (listing fields), Bearer token
+    Note over R: ListingCreateRequest validates every field
+    R->>L: create_listing(db, organizer, data, moderation)
+    L->>L: start time lies in the future
+    L->>DB: daily limit of 5 listings not reached
+    L->>DB: category exists, audience and university rules hold
+    L->>DB: add listing with status open and moderation_status visible
+    L->>M: check(ContentRef of title, description and requirements)
+    Note over M: classification and flagging as in 5.2.8
+    M-->>L: ModerationResult with visibility
+    alt flagged, visibility is not public
+        L->>N: content_under_review(listing)
+        L->>L: moderation_status = under_review
+    end
+    L->>DB: commit
+    R-->>O: 201 listing
+```
+
+A flagged listing is not deleted and not rejected: the organizer still sees it and is told it is under review, other users do not see it until a moderator decides (FR-45).
+
+#### 5.2.5 Creating a listing from a natural-language description (FR-41) — planned
+
+Not implemented yet (WBS-13). The AI part is specified in Section 6.3; this diagram only shows where it sits next to the existing listing flow. The AI service fills a draft, it never publishes: the organizer reviews the form and the normal flow of 5.2.4 runs, including moderation.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor O as Organizer
+    participant W as Client
+    participant X as Extraction service
+    participant G as AI service
+    participant R as Listings API
+
+    O->>W: describes the activity in free text
+    W->>X: extraction request with the text
+    X->>G: prompt with the text as data
+    alt AI service unavailable
+        X-->>W: no draft, the user fills the form by hand
+    end
+    G-->>X: structured fields
+    X->>X: keep only known fields and valid values
+    X-->>W: draft of the listing fields
+    W->>O: pre-filled form, missing fields marked
+    O->>W: corrects and confirms
+    W->>R: POST /listings as in 5.2.4
+```
+
+#### 5.2.6 Join request and approval (FR-22 – FR-24; US-18, US-19)
+
+An applicant sends a request; what happens depends on the join mode and the free places. This diagram shows an `approval_required` listing with a free place; the waitlist case is in 5.2.7.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor A as Applicant
+    actor O as Organizer
+    participant R as Participation router
+    participant P as ParticipationService
+    participant N as NotificationService
+    participant DB as Database
+
+    A->>R: POST /listings/{id}/join-requests (message), Bearer token
+    R->>P: create_request(db, listing_id, user, message)
+    P->>DB: load the visible listing
+    P->>P: refresh(listing, now)
+    alt own listing, not joinable, already requested or rejected before
+        P-->>A: 409 error with code
+    end
+    P->>P: audience restriction, daily limit 30, pending limit 10
+    alt free places and join mode approval_required
+        P->>DB: request status pending
+        P->>N: request_received (to the organizer)
+    end
+    P->>DB: commit
+    R-->>A: 201 request
+
+    O->>R: POST /join-requests/{id}/approve
+    R->>P: approve(db, request_id, organizer)
+    P->>P: only the organizer, only pending requests
+    P->>P: refresh(listing, now)
+    alt the last place was taken in the meantime
+        P->>DB: request status waitlisted, commit
+        P->>N: request_waitlisted
+        P-->>O: 409 LISTING_FULL
+    end
+    P->>DB: request status approved
+    P->>N: request_approved (to the applicant)
+    P->>P: if now full, other pending requests move to the waitlist
+    P->>DB: sync listing status (open or full), commit
+    R-->>O: 200 request
+```
+
+For an `open` listing with a free place the request is approved immediately (`APPROVED`, organizer notified); with no free place it is always `WAITLISTED`, whatever the join mode.
+
+#### 5.2.7 Waitlist offer (FR-24, FR-25, FR-26; US-20, US-21)
+
+A free place is never given silently. It is reserved for the first person on the waitlist as an *offer* with a deadline, and the offer counts as a taken place until it is accepted, declined or expired.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P1 as Participant
+    actor W as Waitlisted applicant
+    participant R as Participation router
+    participant P as ParticipationService
+    participant N as NotificationService
+    participant J as Background job
+    participant DB as Database
+
+    P1->>R: POST /join-requests/{id}/withdraw
+    R->>P: withdraw(db, request_id, user)
+    P->>DB: request status withdrawn
+    P->>N: participant_left (to the organizer)
+    P->>P: refresh(listing, now)
+    P->>DB: first waitlisted request becomes offered, offer_expires_at set
+    P->>N: offer_made (to the waitlisted applicant)
+    P->>DB: commit
+    R-->>P1: 200, lastMinuteCancellation flag
+
+    alt the applicant answers in time
+        W->>R: POST /join-requests/{id}/offer/accept
+        R->>P: accept_offer(db, request_id, user)
+        P->>P: refresh(listing, now)
+        P->>DB: status approved, promoted_from_waitlist = true
+        P->>DB: sync listing status, commit
+        R-->>W: 200 request
+    else the applicant declines
+        W->>R: POST /join-requests/{id}/offer/decline
+        R->>P: decline_offer(db, request_id, user)
+        P->>P: refresh(listing, now) offers the place to the next in line
+    else the deadline passes
+        J->>P: refresh_due_listings(db, now)
+        P->>DB: offer becomes expired, no penalty
+        P->>N: offer_expired
+        P->>DB: next waitlisted request becomes offered
+        P->>N: offer_made
+    end
+```
+
+Because the place is reserved when the offer is made, an accepted offer always succeeds within the deadline (US-20-S2); if the deadline has already passed, `accept_offer` answers `409 OFFER_EXPIRED`. When the activity starts, pending, waitlisted and offered requests expire and no new offers are made.
+
+#### 5.2.8 Content moderation (FR-44 – FR-46, FR-48, NFR-17; UC-17)
+
+Part 1 is the automatic check that every listing, board message and bio goes through. Part 2 is the moderator's decision on the flagged item.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Calling module
+    participant M as ModerationService
+    participant G as TextClassifier
+    participant K as KeywordStore
+    participant Q as ModerationQueue
+    actor Mod as Moderator
+    participant A as ModerationAdmin
+    participant DB as Database
+
+    C->>M: check(ContentRef)
+    alt empty text
+        M-->>C: safe, source empty_text
+    end
+    opt a classifier is configured
+        M->>G: classify(text)
+        G-->>M: one of safe, spam, harassment_or_hate, sexual, dangerous
+    end
+    Note over M,K: when there is no classifier or it is unavailable, the keyword list decides
+    M->>K: all()
+    K-->>M: keywords maintained by moderators
+    M->>M: looks_like_manipulation(text) is only logged, the result never changes
+    alt category is not safe
+        M->>Q: flag(content_type, content_id, category, source)
+        Q->>DB: insert moderation case with status open
+    end
+    M->>M: visibility_for(ref, flagged)
+    M-->>C: ModerationResult with visibility and case id
+    C->>C: apply the visibility to its own record and tell the author
+
+    Mod->>A: GET /moderation/queue
+    A->>DB: open cases
+    Mod->>A: POST /moderation/cases/{id}/decision (remove or restore, reason)
+    A->>DB: apply to the listing or message
+    A->>DB: close the case, remove also closes every open case of the same content
+    A->>DB: moderator action with who, when, what and why
+    A-->>Mod: decided case
+```
+
+`visibility_for` returns `public` for safe content and `author_only` for flagged content. An edited listing that already has approved participants returns `participants_only`: it leaves discovery, but the people who joined can still open it (FR-45, US-28-S7). The audit entry written for every decision gives the moderator log (NFR-20).
 
 ---
 
