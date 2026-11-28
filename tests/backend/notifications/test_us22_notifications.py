@@ -174,6 +174,37 @@ def test_us22_s3_activity_reminders(client, people, clock, session_factory):
     assert types(client, people.h("Veli")) == []
 
 
+def test_fr29_late_joiner_gets_the_24h_reminder_with_the_real_remaining_time(
+    client, people, clock, session_factory
+):
+    item = new_listing(
+        client, people.add("Ece"), joinMode="open", startTime=starts_in(clock, hours=5)
+    )
+    joined(client, people.add("Ali"), item["id"])
+
+    assert remind(session_factory) == 1
+
+    body = notifications(client, people.h("Ali"))["items"][0]["body"]
+    assert "yaklaşık 5 saat sonra" in body
+    clock.advance(hours=3, minutes=30)  # 2 saat hatırlatması yine gider
+    assert remind(session_factory) == 1
+    assert remind(session_factory) == 0
+
+
+def test_fr29_no_24h_reminder_in_the_last_two_hours(client, people, clock, session_factory):
+    item = new_listing(
+        client, people.add("Ece"), joinMode="open", startTime=starts_in(clock, hours=2)
+    )
+    joined(client, people.add("Ali"), item["id"])
+    clock.advance(minutes=75)
+
+    assert remind(session_factory) == 1
+    assert remind(session_factory) == 0
+
+    reminders = notifications(client, people.h("Ali"))["items"]
+    assert len(reminders) == 1 and "yaklaşık 45 dakika sonra" in reminders[0]["body"]
+
+
 def test_mark_read_and_read_all(client, people):
     organizer = people.add("Ece")
     for n in range(3):
