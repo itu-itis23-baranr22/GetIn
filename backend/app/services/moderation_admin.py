@@ -413,8 +413,9 @@ def decide_club_request(
         )
     now = clock.now()
     requester_id = club.requested_by_id
+    requester = users.get_by_id(db, requester_id) if requester_id else None
     if decision == "approve":
-        if requester_id is None:
+        if requester is None or requester.is_deleted:
             # FR-15.5: kulübün en az bir yöneticisi olmalı; başvuranın hesabı silinmiş.
             raise ApiError(
                 409,
@@ -438,7 +439,7 @@ def decide_club_request(
         )
     else:
         club.status = ClubStatus.REJECTED.value
-        if requester_id is not None:
+        if requester is not None and not requester.is_deleted:
             notices.notify(
                 db,
                 requester_id,

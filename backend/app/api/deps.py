@@ -67,12 +67,12 @@ def get_current_session(
     # Silinmiş hesabın tüm cihazlardaki token'ları geçersizdir (FR-06.1).
     if user is None or user.is_deleted:
         raise _unauthenticated()
-    # FR-05: şifre sıfırlanınca önceki oturumlar kapanır.
     # Askıya alınmış hesap, açık oturumla gelse de nedenini ve bitişini öğrenir (FR-50).
     if user.banned_at is not None or (
         user.suspended_until is not None and user.suspended_until > clock.now()
     ):
         raise _suspended(user)
+    # FR-05: şifre sıfırlanınca önceki oturumlar kapanır.
     if user.sessions_valid_from is not None and claims.issued_at < user.sessions_valid_from:
         raise _unauthenticated()
     return CurrentSession(user=user, claims=claims)

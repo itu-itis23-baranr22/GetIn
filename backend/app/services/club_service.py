@@ -8,8 +8,9 @@ Moderatör kararı moderation_admin.decide_club_request'te; üyelik ve resmi etk
 """
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -95,6 +96,34 @@ def request_club(
         raise _name_taken() from exc
     db.refresh(club)
     return club
+
+
+REQUESTER_DELETED_REASON = "The requester deleted their account."
+
+
+def remove_user(db: Session, user_id: uuid.UUID, now: datetime) -> None:
+    """Hesap silme (FR-06.1): kullanıcının kulüp üyelikleri silinir; onay bekleyen kulüp
+    başvuruları reddedilmiş sayılır ve kuyruktan çıkar. Commit çağırana aittir."""
+    db.execute(delete(ClubMember).where(ClubMember.user_id == user_id))
+    pending = db.scalars(
+        select(Club).where(Club.requested_by_id == user_id, Club.status == ClubStatus.PENDING.value)
+    ).all()
+    for club in pending:
+        club.status = ClubStatus.REJECTED.value
+        club.decided_at = now
+        club.updated_at = now
+        cases = db.scalars(
+            select(ModerationCaseRecord).where(
+                ModerationCaseRecord.kind == "club_request",
+                ModerationCaseRecord.content_id == club.id,
+                ModerationCaseRecord.status == "open",
+            )
+        ).all()
+        for case in cases:
+            case.status = "resolved"
+            case.decision = "reject"
+            case.decision_reason = REQUESTER_DELETED_REASON
+            case.decided_at = now
 
 
 def can_view(club: Club, viewer: User | None) -> bool:

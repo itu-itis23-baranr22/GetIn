@@ -8,7 +8,7 @@ import pytest
 
 from app.models.university import University
 
-from .conftest import API, assert_problem, audit_actions, decide, queue
+from .conftest import API, PASSWORD, assert_problem, audit_actions, decide, queue
 
 CLUBS = f"{API}/clubs"
 
@@ -199,3 +199,31 @@ def test_club_request_decision_rules(client, people, universities, ayse, moderat
         "INVALID_REQUEST_STATE",
     )
     assert audit_actions(client, moderator) == ["club_approve"]
+
+
+# ───────── hesap silme (FR-06.1) ─────────
+
+
+def delete_account(client, headers):
+    response = client.request(
+        "DELETE", f"{API}/users/me", json={"password": PASSWORD}, headers=headers
+    )
+    assert response.status_code == 204, response.text
+
+
+def test_deleting_the_account_withdraws_pending_requests_and_memberships(
+    client, people, universities, ayse, moderator
+):
+    active = requested(client, ayse, universities[0])
+    decide_club(client, moderator, active["id"], "approve")
+    pending = requested(client, ayse, universities[0], name="İTÜ Satranç Kulübü")
+
+    delete_account(client, ayse)
+
+    # Bekleyen başvuru kuyruktan çıkar ve onaylanamaz.
+    assert queue(client, moderator) == []
+    assert_problem(
+        decide_club(client, moderator, pending["id"], "approve"), 409, "INVALID_REQUEST_STATE"
+    )
+    # Aktif kulüp kalır; silinen kullanıcı üye listesinden çıkar.
+    assert client.get(f"{CLUBS}/{active['id']}").json()["memberCount"] == 0

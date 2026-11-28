@@ -15,6 +15,8 @@ Silmede yapılanlar:
   "already used" hatası verirdi.
 - Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
   cihazına push gitmez.
+- Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
+  moderasyon kuyruğundan çıkar (#51).
 
 Henüz olmayan modüller geldiğinde eklenecek adımlar:
 - Profil (#25, US-04): bio, fotoğraf ve ilgi alanları silinir.
@@ -33,7 +35,7 @@ from app.models.user import User, UserRole
 from app.repositories import auth_records
 from app.repositories import listings as listings_repo
 from app.repositories import verification as verification_repo
-from app.services import listing_service, participation_service
+from app.services import club_service, listing_service, participation_service
 from app.services import notification_service as notices
 
 DELETED_USER_NAME = "Deleted user"
@@ -78,6 +80,9 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
 
     # FR-06.1: bildirimler ve cihaz token'ları (#42).
     notices.delete_all_for_user(db, user.id)
+
+    # FR-06.1: kulüp üyelikleri ve bekleyen kulüp başvuruları (#51).
+    club_service.remove_user(db, user.id, now)
 
     auth_records.revoke_token(db, claims.jti, claims.user_id, claims.expires_at)
     db.commit()
