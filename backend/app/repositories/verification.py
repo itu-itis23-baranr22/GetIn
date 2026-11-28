@@ -117,3 +117,12 @@ def is_banned(db: Session, email_hash: str) -> bool:
 def add_banned(db: Session, email_hash: str, now: datetime) -> None:
     if db.get(BannedEmail, email_hash) is None:
         db.add(BannedEmail(email_hash=email_hash, banned_at=now))
+
+
+def delete_all_for_user(db: Session, user_id: uuid.UUID) -> None:
+    """Hesap silme (FR-06.1): kullanıcının doğrulama istekleri (düz metin okul adresi dahil)
+    ve şifre sıfırlama token'ları."""
+    db.execute(
+        delete(StudentVerificationRequest).where(StudentVerificationRequest.user_id == user_id)
+    )
+    db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user_id))

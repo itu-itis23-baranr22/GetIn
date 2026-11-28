@@ -22,7 +22,12 @@ router = APIRouter(prefix="/listings/{listing_id}/messages", tags=["message-boar
 def _out(message: BoardMessage, viewer: User) -> MessageOut:
     return MessageOut(
         id=message.id,
-        author=user_summary(message.author) if message.author else None,
+        # Yazar hesabını sildiyse (FR-06, US-06-S3) mesaj kalır, yazar gösterilmez.
+        author=(
+            user_summary(message.author)
+            if message.author and not message.author.is_deleted
+            else None
+        ),
         body=None if message.deleted_at else service.body_for(message, viewer),
         moderation_status=message.moderation_status,
         deleted=message.deleted_at is not None,

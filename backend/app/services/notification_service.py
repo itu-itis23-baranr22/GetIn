@@ -379,6 +379,14 @@ def mark_all_read(db: Session, user_id: uuid.UUID) -> None:
     db.commit()
 
 
+def delete_all_for_user(db: Session, user_id: uuid.UUID) -> None:
+    """Hesap silmede (FR-06.1): bildirimler, push tercihleri ve cihaz token'ları silinir;
+    silinmiş hesabın cihazına push gitmez. Commit çağırana aittir."""
+    db.execute(delete(Notification).where(Notification.user_id == user_id))
+    db.execute(delete(DisabledPushType).where(DisabledPushType.user_id == user_id))
+    db.execute(delete(PushToken).where(PushToken.user_id == user_id))
+
+
 def disabled_types(db: Session, user_id: uuid.UUID) -> set[str]:
     return set(db.scalars(select(DisabledPushType.type).where(DisabledPushType.user_id == user_id)))
 
