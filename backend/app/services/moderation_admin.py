@@ -6,7 +6,8 @@
 * Kulüp başvurusu (FR-51, US-33): onayla veya gerekçeyle reddet; başvurana bildirim
   gider, onayda başvuran ilk yönetici olur (FR-14.2).
 * Askıya alma ve ban (FR-50, FR-56): giriş yapamaz, oturumları kapanır, yaklaşan ilanları
-  iptal edilir; ban'de adresleri yasaklı listesine girer.
+  iptal edilir; ban'de adresleri yasaklı listesine girer. Başkalarının etkinliklerinde,
+  başlangıçta hâlâ askıda olacaksa yeri bekleme listesine açılır (participation_service).
 * Her moderatör kararı `moderator_actions`'a yazılır (NFR-20).
 
 No-show itirazları (#49) ve bio kararı (#25/#67) kendi işleriyle eklenecek.
@@ -34,7 +35,7 @@ from app.models.verification import BannedEmail
 from app.moderation.text import normalize
 from app.repositories import users
 from app.schemas.common import ISTANBUL
-from app.services import bans, board_service, listing_service
+from app.services import bans, board_service, listing_service, participation_service
 from app.services import notification_service as notices
 
 T = NotificationType
@@ -70,9 +71,7 @@ def record_action(
 
 
 def is_suspended(user: User, now: datetime) -> bool:
-    return user.banned_at is not None or (
-        user.suspended_until is not None and user.suspended_until > now
-    )
+    return user.is_suspended_at(now)
 
 
 def suspended_error(user: User) -> ApiError:
@@ -570,6 +569,7 @@ def suspend(
     # Mevcut oturumlar kapanır (aynı mekanizma şifre sıfırlamada da kullanılıyor).
     user.sessions_valid_from = now.replace(microsecond=0)
     cancelled = _cancel_upcoming_listings(db, user, now)
+    participation_service.refresh_listings_of(db, user.id, now)
     decision = "ban" if permanent else "suspend"
     _resolve_user_reports(db, moderator, user, decision, reason, now)
     record_action(db, moderator, decision, "user", user.id, reason)
