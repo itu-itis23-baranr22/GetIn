@@ -6,7 +6,7 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
       <nav
-        aria-label="Ana gezinme"
+        aria-label="Main navigation"
         className="mx-auto flex max-w-6xl items-center gap-2 px-6 py-3"
       >
         <Link to="/" className="font-display text-2xl font-bold tracking-tight">
@@ -15,10 +15,10 @@ export default function Navbar() {
         <span className="flex-1" />
         <ThemeToggle />
         <Button asChild variant="outline" size="sm">
-          <Link to="/giris">Giriş</Link>
+          <Link to="/login">Sign in</Link>
         </Button>
         <Button asChild size="sm">
-          <Link to="/kayit">Kayıt ol</Link>
+          <Link to="/register">Sign up</Link>
         </Button>
       </nav>
     </header>

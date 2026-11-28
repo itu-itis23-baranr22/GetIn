@@ -20,31 +20,31 @@ describe('routes', () => {
   it('ana sayfayı navbar ve footer ile birlikte gösterir', () => {
     renderAt('/')
 
-    expect(screen.getByRole('navigation', { name: 'Ana gezinme' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('birlikte')
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('together')
     expect(screen.getByRole('contentinfo')).toBeInTheDocument()
   })
 
   it('navbar’dan giriş sayfasına gidilir', async () => {
     renderAt('/')
 
-    await userEvent.click(screen.getByRole('link', { name: 'Giriş' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Giriş yap' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('bilinmeyen adreste 404 sayfasını gösterir', () => {
     renderAt('/yok-boyle-bir-sayfa')
 
-    expect(screen.getByRole('heading', { name: 'Sayfa bulunamadı' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
   it('tema düğmesi koyudan açığa geçirir', async () => {
     renderAt('/')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Açık temaya geç' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
 
     expect(document.documentElement).toHaveClass('light')
-    expect(screen.getByRole('button', { name: 'Koyu temaya geç' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch to dark theme' })).toBeInTheDocument()
   })
 })

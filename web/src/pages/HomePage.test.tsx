@@ -20,10 +20,10 @@ describe('HomePage', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
     renderPage()
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Yalnız yapma, birlikte yap.')
-    expect(screen.getByRole('link', { name: 'Hemen katıl' })).toHaveAttribute('href', '/kayit')
-    expect(screen.getByRole('link', { name: 'Giriş yap' })).toHaveAttribute('href', '/giris')
-    expect(screen.getByRole('status')).toHaveTextContent('kontrol ediliyor')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Don't do it alone, do it together.")
+    expect(screen.getByRole('link', { name: 'Join GetIn' })).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('link', { name: 'I already have an account' })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('status')).toHaveTextContent('Checking backend')
   })
 
   it('backend ayaktaysa başarılı durumunu gösterir', async () => {
@@ -33,13 +33,13 @@ describe('HomePage', () => {
     )
     renderPage()
 
-    expect(await screen.findByText('Backend bağlantısı başarılı')).toBeInTheDocument()
+    expect(await screen.findByText('Backend connection successful')).toBeInTheDocument()
   })
 
   it('backend’e ulaşılamazsa hata durumunu gösterir', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     renderPage()
 
-    expect(await screen.findByText('Backend’e ulaşılamadı')).toBeInTheDocument()
+    expect(await screen.findByText('Could not reach the backend')).toBeInTheDocument()
   })
 })

@@ -13,8 +13,8 @@ export const routes: RouteObject[] = [
     element: <MainLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'giris', element: <ComingSoonPage title="Giriş yap" /> },
-      { path: 'kayit', element: <ComingSoonPage title="Kayıt ol" /> },
+      { path: 'login', element: <ComingSoonPage title="Sign in" /> },
+      { path: 'register', element: <ComingSoonPage title="Sign up" /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

@@ -61,7 +61,7 @@ src/
 - Başlıklarda Fraunces (serif), gövdede Inter kullanılır (`@fontsource-variable`).
 - Yeni shadcn/ui bileşeni eklemek için `components.json` hazırdır: `npx shadcn@latest add <bileşen>`
   (bileşenler `src/components/ui/` altına gelir).
-- Giriş ve kayıt rotaları (`/giris`, `/kayit`) şimdilik yer tutucudur; gerçek sayfalar kendi issue'larında gelecek.
+- Arayüz metinleri İngilizcedir. Giriş ve kayıt rotaları (`/login`, `/register`) şimdilik yer tutucudur; gerçek sayfalar kendi issue'larında gelecek.
 
 - İçe aktarmalarda `@/` takma adı `src/`'yi gösterir: `import { apiFetch } from '@/lib/api'`.
 - Testler test ettikleri dosyanın yanında durur: `api.ts` → `api.test.ts`.

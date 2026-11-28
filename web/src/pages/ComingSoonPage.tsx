@@ -6,9 +6,9 @@ export default function ComingSoonPage({ title }: { title: string }) {
   return (
     <section className="grid justify-items-start gap-4 py-24">
       <h1 className="font-display text-4xl font-bold tracking-tight">{title}</h1>
-      <p className="text-muted-foreground">Bu sayfa yakında burada olacak.</p>
+      <p className="text-muted-foreground">This page is coming soon.</p>
       <Button asChild variant="outline">
-        <Link to="/">Ana sayfaya dön</Link>
+        <Link to="/">Back to home</Link>
       </Button>
     </section>
   )
