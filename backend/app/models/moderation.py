@@ -10,7 +10,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
 from app.models.types import UtcDateTime
 
-CONTENT_TYPES = ("listing", "message", "bio", "user")
+CONTENT_TYPES = ("listing", "message", "bio", "user", "club")
+CASE_KINDS = ("flagged_content", "report", "club_request")
+CASE_DECISIONS = ("restore", "remove", "approve", "reject")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -23,20 +25,19 @@ class ModerationCaseRecord(Base):
     `flagged_content`: otomatik denetimin işaretlediği içerik; `reason` moderasyon sınıfıdır.
     `report`: kullanıcı şikayetleri; aynı hedef için açık tek kayıt vardır, şikayetler
     `reports` tablosunda ona bağlanır ve `reason` ilk şikayetin nedenidir.
-    Kulüp istekleri (#40) ve no-show itirazları (#49) kendi tablolarından kuyruğa eklenecek.
+    `club_request`: onay bekleyen kulüp (FR-51); `content_id` kulübün id'sidir ve karar
+    `approve` / `reject` olur. No-show itirazları (#49) kendi işiyle eklenecek.
     """
 
     __tablename__ = "moderation_cases"
     __table_args__ = (
-        CheckConstraint(
-            _in("kind", ("flagged_content", "report")), name="ck_moderation_cases_kind"
-        ),
+        CheckConstraint(_in("kind", CASE_KINDS), name="ck_moderation_cases_kind"),
         CheckConstraint(
             _in("content_type", CONTENT_TYPES), name="ck_moderation_cases_content_type"
         ),
         CheckConstraint(_in("status", ("open", "resolved")), name="ck_moderation_cases_status"),
         CheckConstraint(
-            "decision IS NULL OR decision IN ('restore', 'remove')",
+            f"decision IS NULL OR {_in('decision', CASE_DECISIONS)}",
             name="ck_moderation_cases_decision",
         ),
         Index("ix_moderation_cases_status_created_at", "status", "created_at"),
@@ -48,7 +49,7 @@ class ModerationCaseRecord(Base):
     content_type: Mapped[str] = mapped_column(String(20))
     content_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     reason: Mapped[str] = mapped_column(String(40))
-    # ai_classification, keyword_list veya report
+    # ai_classification, keyword_list, report veya club_request
     source: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(10), default="open")
     decision: Mapped[str | None] = mapped_column(String(10))

@@ -50,6 +50,7 @@ def notify(
     *,
     listing_id: uuid.UUID | None = None,
     join_request_id: uuid.UUID | None = None,
+    club_id: uuid.UUID | None = None,
     dedup_key: str | None = None,
 ) -> Notification:
     # Bildirimin bağlandığı ilan ve istek aynı işlemde yeni eklenmiş olabilir; ilişki tanımı
@@ -64,6 +65,7 @@ def notify(
         body=body,
         listing_id=listing_id,
         join_request_id=join_request_id,
+        club_id=club_id,
         dedup_key=dedup_key,
         push_status=PushStatus.PENDING.value,
         push_attempts=0,

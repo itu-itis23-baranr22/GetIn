@@ -3,11 +3,13 @@
 * Şikayet (FR-47): aynı hedef için açık tek "report" kaydı vardır; şikayetler ona bağlanır.
 * Kuyruk (FR-48): işaretlenen içerik ve şikayetler, tarihe göre tek listede.
 * Karar (FR-49): içeriği geri getir veya kaldır; yazara gerekçeyle bildirim gider.
+* Kulüp başvurusu (FR-51, US-33): onayla veya gerekçeyle reddet; başvurana bildirim
+  gider, onayda başvuran ilk yönetici olur (FR-14.2).
 * Askıya alma ve ban (FR-50, FR-56): giriş yapamaz, oturumları kapanır, yaklaşan ilanları
   iptal edilir; ban'de adresleri yasaklı listesine girer.
 * Her moderatör kararı `moderator_actions`'a yazılır (NFR-20).
 
-Kulüp istekleri (#40), no-show itirazları (#49) ve bio kararı (#25/#67) kendi işleriyle eklenecek.
+No-show itirazları (#49) ve bio kararı (#25/#67) kendi işleriyle eklenecek.
 """
 
 import uuid
@@ -21,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.core import clock
 from app.core.errors import ApiError, field_error
 from app.core.security import email_fingerprint
+from app.models.club import Club, ClubMember, ClubRole, ClubStatus
 from app.models.listing import Listing, ListingStatus, ModerationStatus
 from app.models.message import BoardMessage
 from app.models.moderation import ModerationCaseRecord, ModerationKeyword, ModeratorAction, Report
@@ -197,6 +200,12 @@ def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]
         if message is None:
             return "", None
         return message.body[:300], message.author
+    if case.content_type == "club":
+        club = db.get(Club, case.content_id)
+        if club is None:
+            return "", None
+        requester = users.get_by_id(db, club.requested_by_id) if club.requested_by_id else None
+        return f"{club.name}\n{club.description}"[:300], requester
     user = users.get_by_id(db, case.content_id)
     if case.content_type == "bio":
         return (getattr(user, "bio", None) or "")[:300], user
@@ -206,6 +215,8 @@ def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]
 def _actions(case: ModerationCaseRecord) -> list[str]:
     if case.status != "open":
         return []
+    if case.kind == "club_request":
+        return ["approve", "reject"]
     if case.content_type == "user":
         return ["restore", "suspend", "ban"]  # restore: kural ihlali yok, kayıt kapanır
     return ["restore", "remove", "suspend", "ban"]
@@ -315,6 +326,13 @@ def decide(
     case = db.get(ModerationCaseRecord, case_id)
     if case is None:
         raise _not_found("moderation case")
+    if case.kind == "club_request":
+        raise ApiError(
+            409,
+            "INVALID_REQUEST_STATE",
+            "Action not available",
+            "Approve or reject club requests with the club request decision.",
+        )
     if case.status != "open":
         raise ApiError(
             409, "INVALID_REQUEST_STATE", "Already decided", "This item has already been resolved."
@@ -369,6 +387,85 @@ def decide(
     db.commit()
     db.refresh(case)
     return case
+
+
+# ───────── kulüp başvurusu (FR-51, FR-14.2, US-33, US-13-S2) ─────────
+
+
+def decide_club_request(
+    db: Session, moderator: User, club_id: uuid.UUID, decision: str, reason: str | None
+) -> Club:
+    """`approve` kulübü aktif yapar ve başvuranı ilk yönetici olarak ekler; `reject` kulübü
+    oluşturmaz (kayıt `rejected` kalır, başvuran aynı adla yeniden başvurabilir)."""
+    club = db.scalar(select(Club).where(Club.id == club_id).with_for_update(of=Club))
+    if club is None:
+        raise _not_found("club request")
+    if club.status != ClubStatus.PENDING.value:
+        raise ApiError(
+            409,
+            "INVALID_REQUEST_STATE",
+            "Already decided",
+            "This club request has already been decided.",
+        )
+    if decision == "reject" and not reason:
+        raise field_error(
+            "reason", "reason_required", "Give a reason when rejecting a club request."
+        )
+    now = clock.now()
+    requester_id = club.requested_by_id
+    if decision == "approve":
+        if requester_id is None:
+            # FR-15.5: kulübün en az bir yöneticisi olmalı; başvuranın hesabı silinmiş.
+            raise ApiError(
+                409,
+                "INVALID_REQUEST_STATE",
+                "Not possible",
+                "The requester's account no longer exists; reject this request instead.",
+            )
+        club.status = ClubStatus.ACTIVE.value
+        db.add(
+            ClubMember(
+                club_id=club.id, user_id=requester_id, role=ClubRole.ADMIN.value, created_at=now
+            )
+        )
+        notices.notify(
+            db,
+            requester_id,
+            T.CLUB_REQUEST_DECIDED,
+            "Kulüp başvurun onaylandı",
+            f'"{club.name}" onaylandı; artık kulübün yöneticisisin.',
+            club_id=club.id,
+        )
+    else:
+        club.status = ClubStatus.REJECTED.value
+        if requester_id is not None:
+            notices.notify(
+                db,
+                requester_id,
+                T.CLUB_REQUEST_DECIDED,
+                "Kulüp başvurun reddedildi",
+                f'"{club.name}" başvurusu reddedildi: {reason}',
+                club_id=club.id,
+            )
+    club.decided_at = now
+    club.updated_at = now
+    cases = db.scalars(
+        select(ModerationCaseRecord).where(
+            ModerationCaseRecord.kind == "club_request",
+            ModerationCaseRecord.content_id == club.id,
+            ModerationCaseRecord.status == "open",
+        )
+    ).all()
+    for case in cases:
+        case.status = "resolved"
+        case.decision = decision
+        case.decision_reason = reason
+        case.decided_by_id = moderator.id
+        case.decided_at = now
+    record_action(db, moderator, f"club_{decision}", "club", club.id, reason)
+    db.commit()
+    db.refresh(club)
+    return club
 
 
 # ───────── askıya alma ve ban (FR-50, FR-56, US-31-S2..S4, US-44) ─────────

@@ -1,6 +1,7 @@
 """Şikayet ve moderasyon paneli uç noktaları (WBS-15.1, #51; FR-46 – FR-50, NFR-20).
 
 `/reports` her kullanıcıya, `/moderation/*` yalnızca moderatörlere açıktır (FR-03).
+Kulüp başvurusu kararı da burada (FR-51, US-33).
 """
 
 import uuid
@@ -8,15 +9,18 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.api.club_views import club_out
 from app.api.deps import get_current_user, require_role
 from app.api.participation_views import user_summary
 from app.core.database import get_db
 from app.models.user import User, UserRole
 from app.repositories import users
+from app.schemas.club import ClubOut
 from app.schemas.moderation import (
     AuditEntry,
     AuditPage,
     CaseDecision,
+    ClubRequestDecision,
     KeywordCreate,
     KeywordOut,
     KeywordPage,
@@ -75,7 +79,8 @@ def get_queue(
     _moderator: User = Depends(moderator_only),
     db: Session = Depends(get_db),
 ) -> QueuePage:
-    """FR-48, US-30-S1: şikayetler ve işaretlenen içerik, tarihe göre (en eski önce)."""
+    """FR-48, US-30-S1: şikayetler, işaretlenen içerik ve kulüp başvuruları, tarihe göre
+    (en eski önce)."""
     entries, total = service.queue(db, kinds, status_filter, page, page_size)
     return QueuePage(
         page=page, page_size=page_size, total_items=total, items=[_item(e) for e in entries]
@@ -92,6 +97,19 @@ def decide(
     """FR-49: geri getir veya kaldır; yazara gerekçeyle bildirim gider."""
     case = service.decide(db, moderator, case_id, data.action, data.reason)
     return _item(service.entry(db, case))
+
+
+@router.post("/club-requests/{club_id}/decision", response_model=ClubOut)
+def decide_club_request(
+    club_id: uuid.UUID,
+    data: ClubRequestDecision,
+    moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
+) -> ClubOut:
+    """FR-51, US-33: onayda kulüp aktif olur ve başvuran ilk yönetici olur (FR-14.2);
+    reddederken gerekçe zorunlu. İki durumda da başvurana bildirim gider (FR-27.3)."""
+    club = service.decide_club_request(db, moderator, club_id, data.decision, data.reason)
+    return club_out(db, club, moderator)
 
 
 @router.put("/users/{user_id}/suspension", response_model=SuspensionOut)

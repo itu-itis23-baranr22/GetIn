@@ -7,6 +7,7 @@ from app.api.routers import (
     auth,
     board,
     categories,
+    clubs,
     health,
     listings,
     moderation,
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(participation.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(board.router, prefix=API_PREFIX)
+    app.include_router(clubs.router, prefix=API_PREFIX)
     app.include_router(moderation.reports_router, prefix=API_PREFIX)
     app.include_router(moderation.router, prefix=API_PREFIX)
     app.include_router(student_verification.router, prefix=API_PREFIX)

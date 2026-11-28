@@ -4,6 +4,7 @@ buraya da import edin."""
 from app.models.auth import LoginAttempt, RevokedToken
 from app.models.base import Base
 from app.models.category import Category
+from app.models.club import Club, ClubMember
 from app.models.listing import Listing
 from app.models.message import BoardMessage
 from app.models.moderation import (
@@ -27,6 +28,8 @@ __all__ = [
     "Base",
     "BoardMessage",
     "Category",
+    "Club",
+    "ClubMember",
     "DisabledPushType",
     "JoinRequest",
     "JoinRequestStatus",

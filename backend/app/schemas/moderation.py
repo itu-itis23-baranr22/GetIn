@@ -48,7 +48,7 @@ class QueueItem(CamelModel):
     available_actions: list[
         Literal["restore", "remove", "approve", "reject", "accept", "suspend", "ban"]
     ]
-    decision: Literal["restore", "remove"] | None = None
+    decision: Literal["restore", "remove", "approve", "reject"] | None = None
     decision_reason: str | None = None
     created_at: IstanbulDateTime
 
@@ -65,6 +65,19 @@ class CaseDecision(CamelModel):
     reason: str = Field(min_length=1, max_length=500)
 
     _strip_reason = field_validator("reason", mode="before")(_strip)
+
+
+class ClubRequestDecision(CamelModel):
+    """API sözleşmesi: ApproveRejectDecision. Reddederken gerekçe zorunludur (US-33-S2)."""
+
+    decision: Literal["approve", "reject"]
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def blank_is_none(cls, value: object) -> object:
+        value = _strip(value)
+        return value or None
 
 
 class SuspensionRequest(CamelModel):

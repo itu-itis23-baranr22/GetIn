@@ -142,8 +142,15 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 ## Moderasyon paneli (#51)
 
 - `POST /api/v1/reports`: ilan, mesaj veya kullanıcı şikayeti (aynı hedefe ikinci şikayet 409).
-- Moderatörlere: `GET /moderation/queue` (şikayetler ve işaretlenen içerik, en eski önce),
-  `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
+- `POST /api/v1/clubs`: doğrulanmış öğrenci, doğrulandığı üniversitede kulüp başvurusu yapar
+  (diğerleri `403 NOT_VERIFIED_STUDENT`); kulüp `pending` olarak kuyruğa girer.
+  `GET /clubs/{id}`: aktif kulüp herkese, bekleyen veya reddedilen kulüp yalnızca başvurana ve
+  moderatörlere görünür. Aynı üniversitede aynı adla tek açık kulüp olur (`name_key`).
+  Üyelik istekleri, üye yönetimi ve resmi etkinlikler #40'ta.
+- Moderatörlere: `GET /moderation/queue` (şikayetler, işaretlenen içerik ve kulüp başvuruları,
+  en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
+  `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
+  zorunlu, onayda başvuran ilk kulüp yöneticisi olur),
   `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma),
   `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
 - Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
