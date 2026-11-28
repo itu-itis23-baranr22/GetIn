@@ -8,7 +8,8 @@ from app.core.errors import ApiError, validation_failed
 from app.models.category import Category
 from app.models.user import BioStatus, User, UserInterest
 from app.moderation import ContentRef, ContentType, ModerationService
-from app.repositories import categories, users
+from app.repositories import listings as listings_repo
+from app.repositories import users
 from app.schemas.user import InterestInput, UpdateProfileRequest
 
 
@@ -47,14 +48,16 @@ def update_profile(
 
 
 def get_public_profile(db: Session, user_id: uuid.UUID) -> User:
+    """Silinmiş hesap (US-06) var olmayan hesap gibi 404 döner: satır yalnızca eski ilan ve
+    mesajlarda "Deleted user" adı kalsın diye tutulur, profili yoktur."""
     user = users.get_by_id(db, user_id)
-    if user is None:
+    if user is None or user.is_deleted:
         raise ApiError(404, "NOT_FOUND", "Not found", "This user does not exist.")
     return user
 
 
 def _known_categories(db: Session, interests: list[InterestInput]) -> dict[uuid.UUID, Category]:
-    known = categories.get_by_ids(db, (interest.category_id for interest in interests))
+    known = listings_repo.get_categories(db, (interest.category_id for interest in interests))
     for index, interest in enumerate(interests):
         if interest.category_id not in known:
             raise validation_failed(f"interests.{index}.categoryId", "Unknown category.")

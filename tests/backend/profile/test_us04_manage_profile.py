@@ -58,8 +58,8 @@ def test_us04_s1_interests_are_sorted_by_category_name(client, categories):
     headers = signed_in(client)
     body = {
         "interests": [
-            {"categoryId": categories[slug], "experienceLevel": "beginner"}
-            for slug in ("trips", "board_games", "hiking")
+            {"categoryId": categories[key], "experienceLevel": "beginner"}
+            for key in ("trips", "board_games", "hiking")
         ]
     }
 

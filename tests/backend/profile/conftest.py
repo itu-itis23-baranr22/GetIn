@@ -4,7 +4,7 @@ the moderation service replaced so that no test reaches the AI service."""
 import pytest
 
 from app.api.deps import get_moderation_service
-from app.models.category import Category, category_id
+from app.models.category import Category, category_id_for
 from app.moderation import (
     InMemoryKeywordStore,
     InMemoryModerationQueue,
@@ -28,22 +28,23 @@ FLAGGED_BIO = "Bedava bahis kuponları için DM at"
 
 
 def category_ids() -> dict[str, str]:
-    """Category id by slug, as the API returns it."""
+    """Category id by key, as the API returns it."""
     return {
-        category.category_id: str(category_id(category.category_id))
+        category.category_id: str(category_id_for(category.category_id))
         for category in DEFAULT_CATEGORIES
     }
 
 
 @pytest.fixture(autouse=True)
 def categories(session_factory):  # noqa: F811
-    """The tests create the tables without Alembic, so the seed of migration 0002 is added here."""
+    """The tests create the tables without Alembic, so the categories of migration 0002_listings
+    are added here."""
     with session_factory() as db:
         for category in DEFAULT_CATEGORIES:
             db.add(
                 Category(
-                    id=category_id(category.category_id),
-                    slug=category.category_id,
+                    id=category_id_for(category.category_id),
+                    key=category.category_id,
                     name=category.name,
                     description=category.description,
                 )

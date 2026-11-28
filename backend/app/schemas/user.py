@@ -1,7 +1,8 @@
 """Kullanıcı ve profil şemaları (API sözleşmesi: CurrentUser, PublicProfile, Interest,
-UpdateProfileRequest)."""
+UpdateProfileRequest, VerifiedStudentBadge, hesap silme isteği)."""
 
 import uuid
+from datetime import datetime
 
 from pydantic import EmailStr, Field, HttpUrl, field_validator, model_validator
 
@@ -20,6 +21,27 @@ class Trust(CamelModel):
     rating_count: int = 0
     is_new_member: bool = True
     often_cancels: bool = False
+
+
+class VerifiedStudentBadge(CamelModel):
+    """Doğrulanmış öğrenci rozeti (FR-08); yalnızca doğrulanmış kullanıcılarda bulunur."""
+
+    university_id: uuid.UUID
+    university_name: str
+
+    @classmethod
+    def of(cls, user: User) -> "VerifiedStudentBadge | None":
+        university = user.verified_university
+        if university is None:
+            return None
+        return cls(university_id=university.id, university_name=university.name)
+
+
+class StudentVerificationPending(CamelModel):
+    """Gönderilmiş ama henüz açılmamış doğrulama linki (FR-07)."""
+
+    email: EmailStr
+    expires_at: IstanbulDateTime
 
 
 class Interest(CamelModel):
@@ -44,7 +66,6 @@ def _interests(user: User) -> list[Interest]:
 class CurrentUser(CamelModel):
     """Giriş yapmış kullanıcının kendi profili. Bio, durumu ne olursa olsun sahibine gösterilir.
 
-    TODO(#29): verifiedStudent ve pendingStudentVerification öğrenci doğrulamasıyla dolacak.
     TODO(#49): trust puanlamayla dolacak.
     """
 
@@ -55,14 +76,15 @@ class CurrentUser(CamelModel):
     bio: str | None = None
     bio_status: BioStatus = BioStatus.VISIBLE
     interests: list[Interest] = []
-    verified_student: dict | None = None
-    pending_student_verification: dict | None = None
+    verified_student: VerifiedStudentBadge | None = None
+    pending_student_verification: StudentVerificationPending | None = None
     trust: Trust = Trust()
     is_moderator: bool
     member_since: IstanbulDateTime
 
     @classmethod
-    def from_user(cls, user: User) -> "CurrentUser":
+    def from_user(cls, user: User, pending: tuple[str, datetime] | None = None) -> "CurrentUser":
+        """`pending`: bekleyen doğrulama isteğinin (adres, son geçerlilik zamanı)."""
         return cls(
             id=user.id,
             email=user.email,
@@ -71,6 +93,12 @@ class CurrentUser(CamelModel):
             bio=user.bio,
             bio_status=user.bio_status,
             interests=_interests(user),
+            verified_student=VerifiedStudentBadge.of(user),
+            pending_student_verification=(
+                StudentVerificationPending(email=pending[0], expires_at=pending[1])
+                if pending
+                else None
+            ),
             is_moderator=user.role == UserRole.MODERATOR,
             member_since=user.created_at,
         )
@@ -85,8 +113,7 @@ class PublicProfile(CamelModel):
     # İncelemedeki ya da moderatörün kaldırdığı bio diğer kullanıcılara gösterilmez (FR-45).
     bio: str | None
     interests: list[Interest]
-    # TODO(#29): öğrenci doğrulaması gelince doğrulanmış öğrenci rozeti.
-    verified_student: dict | None = None
+    verified_student: VerifiedStudentBadge | None = None
     # TODO(#49): puanlama gelince güven puanı ve "Often cancels" rozeti.
     trust: Trust = Trust()
     member_since: IstanbulDateTime
@@ -101,6 +128,7 @@ class PublicProfile(CamelModel):
             photo_url=user.photo_url,
             bio=user.bio if user.bio_status == BioStatus.VISIBLE else None,
             interests=_interests(user),
+            verified_student=VerifiedStudentBadge.of(user),
             member_since=user.created_at,
         )
 
@@ -154,3 +182,9 @@ class UpdateProfileRequest(CamelModel):
                 "Send at least one of displayName, photoUrl, bio or interests to change."
             )
         return self
+
+
+class DeleteAccountRequest(CamelModel):
+    """Hesap silme onayı: kullanıcının şu anki şifresi (FR-06.1, NFR-09.2)."""
+
+    password: str = Field(min_length=1)

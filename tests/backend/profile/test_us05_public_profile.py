@@ -2,7 +2,10 @@
 
 import uuid
 
-from sqlalchemy import text
+from sqlalchemy import select, text
+
+from app.models.university import University
+from app.models.user import User
 
 from .conftest import API, assert_problem, patch_me, signed_in
 
@@ -63,7 +66,7 @@ def test_us05_s1_public_profile_content(client, categories):
             "experienceLevel": "advanced",
         },
     ]
-    # Verified-student badge (#29) and trust score with "Often cancels" (#49) come later.
+    # Ece has not verified a university address. Trust score and "Often cancels" (#49) come later.
     assert profile["verifiedStudent"] is None
     assert profile["trust"] == {
         "score": None,
@@ -73,6 +76,24 @@ def test_us05_s1_public_profile_content(client, categories):
     }
     assert profile["isBlockedByMe"] is False
     assert profile["memberSince"].endswith("+03:00")
+
+
+def test_us05_s1_verified_student_badge(client, categories, session_factory):
+    ece_id, _ = other_user(client, categories)
+    university_id = uuid.uuid4()
+    with session_factory() as db:
+        db.add(University(id=university_id, name="İstanbul Teknik Üniversitesi"))
+        ece = db.scalar(select(User).where(User.email == "ece@example.com"))
+        ece.verified_university_id = university_id
+        db.commit()
+
+    profile = client.get(f"{API}/users/{ece_id}", headers=signed_in(client)).json()
+
+    # FR-08: only the university is shown, never the university address.
+    assert profile["verifiedStudent"] == {
+        "universityId": str(university_id),
+        "universityName": "İstanbul Teknik Üniversitesi",
+    }
 
 
 def test_us05_s2_private_data_is_hidden(client, categories):

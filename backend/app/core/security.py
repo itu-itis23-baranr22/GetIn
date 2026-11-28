@@ -1,5 +1,8 @@
 """Şifre hash'leme (bcrypt, NFR-01) ve erişim token'ları (JWT, NFR-03)."""
 
+import hashlib
+import hmac
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -50,6 +53,8 @@ class TokenClaims:
     user_id: uuid.UUID
     jti: uuid.UUID
     expires_at: datetime
+    # Şifre sıfırlanınca bu andan önce verilen token'lar geçersiz olur (FR-05).
+    issued_at: datetime
 
 
 def create_access_token(user_id: uuid.UUID) -> AccessToken:
@@ -87,9 +92,37 @@ def decode_access_token(token: str) -> TokenClaims | None:
             user_id=uuid.UUID(payload["sub"]),
             jti=uuid.UUID(payload["jti"]),
             expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+            issued_at=datetime.fromtimestamp(payload["iat"], UTC),
         )
     except (jwt.InvalidTokenError, ValueError, TypeError):
         return None
     if claims.expires_at <= clock.now():
         return None
     return claims
+
+
+# ───────── e-posta linkleri ve adres hash'leri (#29) ─────────
+
+
+def new_link_token() -> tuple[str, str]:
+    """E-posta linkine konacak rastgele token ve veritabanında saklanacak SHA-256 hash'i.
+
+    Token'ın kendisi hiçbir yerde saklanmaz; veritabanı sızsa da linkler kullanılamaz.
+    """
+    token = secrets.token_urlsafe(32)
+    return token, hash_link_token(token)
+
+
+def hash_link_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def email_fingerprint(normalized_email: str) -> str:
+    """Adresin anahtarlı hash'i (HMAC-SHA256, FR-56).
+
+    Yasaklı adresler ve doğrulanmış okul adresleri bu değerle saklanır: aynı adres tekrar
+    kullanıldığında tanınır ama adresin kendisi saklanmaz. Anahtar (EMAIL_HASH_KEY) olmadan
+    bilinen adreslerden tahmin edilemez.
+    """
+    key = get_settings().email_hash_key.encode()
+    return hmac.new(key, normalized_email.encode(), hashlib.sha256).hexdigest()

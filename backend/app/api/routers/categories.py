@@ -1,16 +1,20 @@
-"""Kategori listesi: ilgi alanları, ilan formu ve filtreler bu listeyi kullanır (FR-04)."""
+"""Sabit kategori listesi (FR-04, FR-10, FR-19): ilgi alanları, ilan formu ve filtreler."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.repositories import categories
-from app.schemas.category import Category, CategoryList
+from app.repositories import listings as repo
+from app.schemas.listing import CategoryList, CategoryOut
 
 router = APIRouter(prefix="/categories", tags=["reference"])
 
 
 @router.get("", response_model=CategoryList)
 def list_categories(db: Session = Depends(get_db)) -> CategoryList:
-    """Giriş gerektirmez; kategoriler ada göre sıralıdır."""
-    return CategoryList(items=[Category.from_category(c) for c in categories.list_all(db)])
+    return CategoryList(
+        items=[
+            CategoryOut(id=c.id, name=c.name, description=c.description)
+            for c in repo.list_categories(db)
+        ]
+    )

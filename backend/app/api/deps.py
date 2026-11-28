@@ -20,6 +20,7 @@ from app.core.security import TokenClaims, decode_access_token
 from app.models.user import User, UserRole
 from app.moderation import ModerationService, build_moderation_service
 from app.repositories import auth_records, users
+from app.services.email import EmailSender, build_email_sender
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -54,13 +55,33 @@ def get_current_session(
     if claims is None or auth_records.is_token_revoked(db, claims.jti):
         raise _unauthenticated()
     user = users.get_by_id(db, claims.user_id)
-    if user is None:
+    # Silinmiş hesabın tüm cihazlardaki token'ları geçersizdir (FR-06.1).
+    if user is None or user.is_deleted:
+        raise _unauthenticated()
+    # FR-05: şifre sıfırlanınca önceki oturumlar kapanır.
+    if user.sessions_valid_from is not None and claims.issued_at < user.sessions_valid_from:
         raise _unauthenticated()
     return CurrentSession(user=user, claims=claims)
 
 
 def get_current_user(session: CurrentSession = Depends(get_current_session)) -> User:
     return session.user
+
+
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Giriş zorunlu olmayan uç noktalar için: token yoksa None, geçersiz token'a yine 401."""
+    if credentials is None:
+        return None
+    return get_current_session(credentials, db).user
+
+
+@lru_cache
+def get_moderation_service() -> ModerationService:
+    """Uygulama boyunca tek moderasyon servisi (ayarlar: GEMINI_API_KEY, ...)."""
+    return build_moderation_service()
 
 
 def require_role(*roles: UserRole) -> Callable[..., User]:
@@ -78,8 +99,6 @@ def require_role(*roles: UserRole) -> Callable[..., User]:
 
 
 @lru_cache
-def get_moderation_service() -> ModerationService:
-    """İçerik moderasyonu (#36). Süreç boyunca tek servis: bellek içi kuyruk istekler arasında
-    korunur. Kuyruğun veritabanına taşınması moderasyon API'sinde (#51); testler bu bağımlılığı
-    `dependency_overrides` ile değiştirir."""
-    return build_moderation_service()
+def get_email_sender() -> EmailSender:
+    """E-posta gönderici; testler sahtesiyle değiştirir (#29)."""
+    return build_email_sender()

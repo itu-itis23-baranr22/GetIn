@@ -1,30 +1,26 @@
-"""Etkinlik kategorileri (FR-04): ilgi alanları ve ilanlar bu listeden seçilir.
-
-Liste migration 0002'de app/recommendations/default_categories.py'den yüklenir.
-"""
+"""Aktivite kategorileri (FR-04, FR-10). Liste sabittir ve migration ile eklenir."""
 
 import uuid
 
-from sqlalchemy import String, UniqueConstraint, Uuid
+from sqlalchemy import String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
-# Kategori kimliği slug'dan uuid5 ile türetilir; böylece her veritabanında (yerel, test, bulut)
-# ve istemcilerde aynıdır. Bu değer değişirse kayıtlı tüm kimlikler değişir: değiştirmeyin.
-CATEGORY_ID_NAMESPACE = uuid.UUID("615ff77a-20af-4fe0-b8e6-d6231c1fa382")
+# Kategori kimlikleri anahtardan türetilir; böylece her veritabanında aynıdır ve istemci
+# fixture'ları ile mock sunucu sabit id kullanabilir. Migration 0002 aynı formülü kullanır.
+CATEGORY_NAMESPACE = uuid.UUID("6f1c2a8e-5d4b-4c3a-9e2f-1a0b9c8d7e6f")
 
 
-def category_id(slug: str) -> uuid.UUID:
-    return uuid.uuid5(CATEGORY_ID_NAMESPACE, slug)
+def category_id_for(key: str) -> uuid.UUID:
+    return uuid.uuid5(CATEGORY_NAMESPACE, key)
 
 
 class Category(Base):
     __tablename__ = "categories"
-    __table_args__ = (UniqueConstraint("slug", name="uq_categories_slug"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    # default_categories.py'deki kimlik ("hiking"); API'de görünmez.
-    slug: Mapped[str] = mapped_column(String(50))
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    # Kodda kullanılan sabit anahtar (ör. "hiking"); öneri motoru da bunu kullanır (#35).
+    key: Mapped[str] = mapped_column(String(40), unique=True)
     name: Mapped[str] = mapped_column(String(60))
-    description: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(String(200))
