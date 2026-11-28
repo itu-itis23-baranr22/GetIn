@@ -1,6 +1,8 @@
-import HomePage from '@/pages/HomePage'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { routes } from '@/routes/routes'
 
-// Router ve ana layout #3 (WBS-4.3) ile eklenecek.
+const router = createBrowserRouter(routes)
+
 export default function App() {
-  return <HomePage />
+  return <RouterProvider router={router} />
 }
