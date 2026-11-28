@@ -2,14 +2,15 @@
 
 * Şikayet (FR-47): aynı hedef için açık tek "report" kaydı vardır; şikayetler ona bağlanır.
 * Kuyruk (FR-48): işaretlenen içerik ve şikayetler, tarihe göre tek listede.
-* Karar (FR-49): içeriği geri getir veya kaldır; yazara gerekçeyle bildirim gider.
+* Karar (FR-49): içeriği geri getir veya kaldır; yazara gerekçeyle bildirim gider. Bio'da
+  (içerik id'si = kullanıcı id'si) kaldırılan bio silinir ve durumu `removed` olur.
 * Kulüp başvurusu (FR-51, US-33): onayla veya gerekçeyle reddet; başvurana bildirim
   gider, onayda başvuran ilk yönetici olur (FR-14.2).
 * Askıya alma ve ban (FR-50, FR-56): giriş yapamaz, oturumları kapanır, yaklaşan ilanları
   iptal edilir; ban'de adresleri yasaklı listesine girer.
 * Her moderatör kararı `moderator_actions`'a yazılır (NFR-20).
 
-No-show itirazları (#49) ve bio kararı (#25/#67) kendi işleriyle eklenecek.
+No-show itirazları (#49) kendi işiyle eklenecek.
 """
 
 import uuid
@@ -29,7 +30,7 @@ from app.models.message import BoardMessage
 from app.models.moderation import ModerationCaseRecord, ModerationKeyword, ModeratorAction, Report
 from app.models.notification import NotificationType
 from app.models.participation import JoinRequestStatus
-from app.models.user import User, UserRole
+from app.models.user import BioStatus, User, UserRole
 from app.models.verification import BannedEmail
 from app.moderation.text import normalize
 from app.repositories import users
@@ -207,9 +208,12 @@ def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]
         requester = users.get_by_id(db, club.requested_by_id) if club.requested_by_id else None
         return f"{club.name}\n{club.description}"[:300], requester
     user = users.get_by_id(db, case.content_id)
+    if user is None:
+        return "", None
     if case.content_type == "bio":
-        return (getattr(user, "bio", None) or "")[:300], user
-    return (user.display_name if user else ""), user
+        # Güncel bio; yazar ya da moderatör sildiyse boş.
+        return (user.bio or "")[:300], user
+    return user.display_name, user
 
 
 def _actions(case: ModerationCaseRecord) -> list[str]:
@@ -318,6 +322,32 @@ def _apply_to_message(db: Session, message: BoardMessage, action: str, reason: s
         )
 
 
+def _apply_to_bio(db: Session, user: User, action: str, reason: str) -> None:
+    """Bio kararı (#25). Kaldırılan bio silinir; yazar yeni bir bio yazabilir ve o da
+    denetimden geçer (bkz. services/profile_service.py)."""
+    if user.is_deleted:
+        return  # Hesap silmede bio ve açık kaydı zaten kalkar; silinmiş hesaba bildirim gitmez.
+    if action == "remove":
+        user.bio = None
+        user.bio_status = BioStatus.REMOVED
+        notices.notify(
+            db,
+            user.id,
+            T.CONTENT_REMOVED,
+            "Bio'n kaldırıldı",
+            f"Profilindeki bio bir moderatör tarafından kaldırıldı: {reason}",
+        )
+    else:
+        user.bio_status = BioStatus.VISIBLE
+        notices.notify(
+            db,
+            user.id,
+            T.CONTENT_RESTORED,
+            "Bio'n yeniden görünüyor",
+            "Profilindeki bio incelendi ve diğer kullanıcılara gösteriliyor.",
+        )
+
+
 def decide(
     db: Session, moderator: User, case_id: uuid.UUID, action: str, reason: str
 ) -> ModerationCaseRecord:
@@ -346,9 +376,12 @@ def decide(
             message = db.get(BoardMessage, case.content_id)
             if message is not None:
                 _apply_to_message(db, message, action, reason)
+        elif case.content_type == "bio":
+            user = users.get_by_id(db, case.content_id)
+            if user is not None:
+                _apply_to_bio(db, user, action, reason)
         else:
-            # Kullanıcıyla ilgili şikayetler askıya alma veya ban ile sonuçlanır;
-            # bio kararı profil işiyle (#25/#67) eklenecek.
+            # Kullanıcıyla ilgili şikayetler askıya alma veya ban ile sonuçlanır.
             raise ApiError(
                 409,
                 "INVALID_REQUEST_STATE",
@@ -366,6 +399,10 @@ def decide(
             message = db.get(BoardMessage, case.content_id)
             if message is not None:
                 _apply_to_message(db, message, action, reason)
+        elif case.content_type == "bio":
+            user = users.get_by_id(db, case.content_id)
+            if user is not None:
+                _apply_to_bio(db, user, action, reason)
 
     now = clock.now()
     targets = [case]

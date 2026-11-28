@@ -62,6 +62,25 @@ alembic downgrade -1                       # son migration'ı geri alır
 
 Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa Alembic onu görmez.
 
+| Migration | İçerik |
+|---|---|
+| `0001_auth_tables` | `users`, `revoked_tokens`, `login_attempts` (#24) |
+| `0002_listings` | `categories` (10 kategoriyle dolu), `universities`, `listings` (#28) |
+| `0003_student_verification` | Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29) |
+| `0004_participation` | Katılım istekleri ve bekleme listesi (#34) |
+| `0005_account_deletion` | `users.deleted_at` (US-06) |
+| `0006_notifications` | Bildirimler, push token'ları ve push tercihleri (#42) |
+| `0007_board_messages` | İlan mesaj panosu (#45) |
+| `0008_moderation` | Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı, askıya alma ve kulüpler (#51) |
+| `0009_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
+
+Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
+(`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
+listesini değiştirmek için yeni bir migration yazın; `0002_listings` listenin kendi kopyasını tutar
+ve `app/recommendations/default_categories.py` ile eşitliğini
+`tests/backend/listings/test_categories_and_geo.py` denetler. `tests/backend/migrations` zincirin
+tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalıştırır.
+
 ## Kimlik doğrulama ve hatalar
 
 - `/api/v1/auth/register`, `/api/v1/auth/login` → 24 saat geçerli JWT; `Authorization: Bearer <token>`.
@@ -74,7 +93,8 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
   `dependencies=[Depends(require_role(UserRole.MODERATOR))]` kullanın.
 - Hatalar `application/problem+json` olarak döner. İş kuralı hatası için
   `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir. Belirli bir alana ait
-  iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`.
+  iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`;
+  `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
 - Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
 
 ## İlanlar (#28)
@@ -92,6 +112,32 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 - Swagger dokümantasyonu: http://localhost:8000/docs
 - `GET /health` → uygulama ayakta mı
 - `GET /health/db` → veritabanına erişilebiliyor mu (erişilemezse 503)
+
+## Profil (#25)
+
+| Uç nokta | Giriş | Açıklama |
+|---|---|---|
+| `GET /api/v1/users/me` | gerekir | Kendi profilim: e-posta, bio ve `bioStatus` dahil |
+| `PATCH /api/v1/users/me` | gerekir | Yalnızca gönderilen alanlar değişir (US-04) |
+| `GET /api/v1/users/{userId}` | gerekir | Herkese açık profil: e-posta yok; yoksa ya da hesap silinmişse 404 (US-05, FR-53) |
+
+- `PATCH` alanları: `displayName` (1–60 karakter), `photoUrl` (http/https adresi ya da `null`),
+  `bio` (en fazla 500 karakter ya da `null`), `interests` (listenin tamamını değiştirir, en fazla
+  20). Aynı kategori iki kez, bilinmeyen kategori ve `beginner`/`intermediate`/`advanced` dışında
+  bir seviye 422 döner; 422 alan istekten hiçbir alan kaydedilmez.
+- Değişen bio `app.moderation` ile denetlenir (FR-44). İşaretlenirse `bioStatus` `under_review`
+  olur, moderasyon kuyruğuna girer ve yazara `content_under_review` bildirimi gider; bio sahibine
+  görünmeye devam eder, herkese açık profilde `null` döner (FR-45).
+- İncelemedeki bio düzenlense de incelemede kalır (ilanlardaki gibi), yalnızca moderatör
+  kararıyla çıkar. Bio tamamen silinirse (`null`) durum `visible` olur ve açık kaydı kapanır.
+- Moderatör kararı (`POST /moderation/cases/{id}/decision`, içerik id'si = kullanıcı id'si):
+  `restore` bio'yu yeniden gösterir, `remove` bio'yu siler ve `bioStatus`'u `removed` yapar;
+  yazara gerekçeli bildirim gider (FR-49). Yazar sonra yeni bir bio yazabilir, o da denetlenir.
+- `verifiedStudent` okul doğrulamasından (#29) gelir. Güven puanı ve engelleme (#49) henüz yok:
+  `trust` "New member", `isBlockedByMe` `false` döner.
+- Hesap silinince (US-06) fotoğraf, bio ve ilgi alanları da silinir; incelemedeki bio'nun açık
+  kaydı kapanır.
+- Kategori listesi (`GET /api/v1/categories`): bkz. İlanlar.
 
 ## Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29, US-32, US-44)
 
