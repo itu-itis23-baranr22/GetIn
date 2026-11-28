@@ -2,7 +2,7 @@
 
 Bu PR'da test edilenler: US-06-S1 ve US-06-S2'nin iptal kısmı. Diğer adımlar henüz olmayan
 modüllere bağlı ve o modüllerle birlikte test edilecek:
-- US-06-S2 bildirim: bildirim servisi (#42).
+- US-06-S2 bildirim: tests/backend/notifications/test_us06_account_deletion.py (#42).
 - US-06-S3 mesajlar "deleted user" adıyla: ilan panosu (T-10). Kullanıcı satırı kaldığı için
   mesajların yazarı korunur.
 - US-06-S4 katılımlar: katılım (#34).

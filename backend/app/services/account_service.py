@@ -13,6 +13,8 @@ Silmede yapılanlar:
 - Okul doğrulama verileri silinir: rozet, okul adresinin hash'i, bekleyen doğrulama istekleri ve
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.
+- Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
+  cihazına push gitmez.
 
 Henüz olmayan modüller geldiğinde eklenecek adımlar:
 - Profil (#25, US-04): bio, fotoğraf ve ilgi alanları silinir.
@@ -32,6 +34,7 @@ from app.repositories import auth_records
 from app.repositories import listings as listings_repo
 from app.repositories import verification as verification_repo
 from app.services import listing_service, participation_service
+from app.services import notification_service as notices
 
 DELETED_USER_NAME = "Deleted user"
 ORGANIZER_DELETED_REASON = "The organizer deleted their account."
@@ -72,6 +75,9 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     user.password_hash = hash_password(secrets.token_urlsafe(32))
     user.role = UserRole.PARTICIPANT
     user.deleted_at = now
+
+    # FR-06.1: bildirimler ve cihaz token'ları (#42).
+    notices.delete_all_for_user(db, user.id)
 
     auth_records.revoke_token(db, claims.jti, claims.user_id, claims.expires_at)
     db.commit()
