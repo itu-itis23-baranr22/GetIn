@@ -6,7 +6,7 @@ export class ApiError extends Error {
   readonly body: unknown
 
   constructor(status: number, body: unknown) {
-    super(`API isteği başarısız oldu (HTTP ${status})`)
+    super(`API request failed (HTTP ${status})`)
     this.name = 'ApiError'
     this.status = status
     this.body = body
