@@ -48,7 +48,7 @@ class QueueItem(CamelModel):
     available_actions: list[
         Literal["restore", "remove", "approve", "reject", "accept", "suspend", "ban"]
     ]
-    decision: Literal["restore", "remove", "approve", "reject"] | None = None
+    decision: Literal["restore", "remove", "approve", "reject", "suspend", "ban"] | None = None
     decision_reason: str | None = None
     created_at: IstanbulDateTime
 

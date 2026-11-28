@@ -26,7 +26,7 @@ def _in(column: str, values: tuple[str, ...]) -> str:
 
 CASE_KINDS = ("flagged_content", "report", "club_request")
 CONTENT_TYPES = ("listing", "message", "bio", "user", "club")
-CASE_DECISIONS = ("restore", "remove", "approve", "reject")
+CASE_DECISIONS = ("restore", "remove", "approve", "reject", "suspend", "ban")
 
 AUDIT_ACTIONS = (
     "restore",

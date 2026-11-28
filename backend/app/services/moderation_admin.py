@@ -472,6 +472,9 @@ def decide_club_request(
 # ───────── askıya alma ve ban (FR-50, FR-56, US-31-S2..S4, US-44) ─────────
 
 
+ORGANIZER_SUSPENDED_REASON = "The organizer's account was suspended."
+
+
 @dataclass(frozen=True)
 class SuspensionResult:
     user: User
@@ -489,12 +492,29 @@ def _cancel_upcoming_listings(db: Session, user: User, now: datetime) -> int:
         )
     ).all()
     for listing in listings:
-        listing.status = ListingStatus.CANCELLED
-        listing.cancelled_at = now
-        listing.cancel_reason = "Organizatörün hesabı askıya alındı."
-        listing.updated_at = now
-        notices.listing_cancelled(db, listing)
+        listing_service.cancel_without_check(db, listing, now, ORGANIZER_SUSPENDED_REASON)
     return len(listings)
+
+
+def _resolve_user_reports(
+    db: Session, moderator: User, user: User, decision: str, reason: str, now: datetime
+) -> None:
+    """Kullanıcı hakkındaki açık şikayetler askıya alma veya ban kararıyla kapanır. İlan ve
+    mesaj şikayetleri açık kalır; onlar içerik kararı bekler."""
+    cases = db.scalars(
+        select(ModerationCaseRecord).where(
+            ModerationCaseRecord.kind == "report",
+            ModerationCaseRecord.content_type == "user",
+            ModerationCaseRecord.content_id == user.id,
+            ModerationCaseRecord.status == "open",
+        )
+    ).all()
+    for case in cases:
+        case.status = "resolved"
+        case.decision = decision
+        case.decision_reason = reason
+        case.decided_by_id = moderator.id
+        case.decided_at = now
 
 
 def suspend(
@@ -550,7 +570,9 @@ def suspend(
     # Mevcut oturumlar kapanır (aynı mekanizma şifre sıfırlamada da kullanılıyor).
     user.sessions_valid_from = now.replace(microsecond=0)
     cancelled = _cancel_upcoming_listings(db, user, now)
-    record_action(db, moderator, "ban" if permanent else "suspend", "user", user.id, reason)
+    decision = "ban" if permanent else "suspend"
+    _resolve_user_reports(db, moderator, user, decision, reason, now)
+    record_action(db, moderator, decision, "user", user.id, reason)
     db.commit()
     db.refresh(user)
     return SuspensionResult(user=user, cancelled_listings=cancelled)

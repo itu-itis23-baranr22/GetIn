@@ -159,7 +159,8 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
   en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
   `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
   zorunlu, onayda başvuran ilk kulüp yöneticisi olur),
-  `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma),
+  `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma; kullanıcı
+  hakkındaki açık şikayetler kapanır),
   `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
 - Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
   `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı

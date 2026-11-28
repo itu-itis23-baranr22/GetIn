@@ -12,7 +12,8 @@ from app.models.types import UtcDateTime
 
 CONTENT_TYPES = ("listing", "message", "bio", "user", "club")
 CASE_KINDS = ("flagged_content", "report", "club_request")
-CASE_DECISIONS = ("restore", "remove", "approve", "reject")
+# `suspend` ve `ban`: kullanıcı şikayeti, askıya alma veya ban ile kapandı (FR-50).
+CASE_DECISIONS = ("restore", "remove", "approve", "reject", "suspend", "ban")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:

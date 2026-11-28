@@ -4,6 +4,8 @@ ban, yeniden açma ve anahtar kelimeler; NFR-20 işlem kaydı
 
 from datetime import timedelta
 
+import pytest
+
 from app.schemas.common import ISTANBUL
 
 from .conftest import (
@@ -268,3 +270,34 @@ def test_suspension_does_not_cancel_an_already_removed_listing(client, people, m
     body = suspend(client, moderator, user_id(client, kaan), type="permanent").json()
 
     assert body["cancelledListings"] == 1
+
+
+@pytest.mark.parametrize(("kind", "decision"), [("temporary", "suspend"), ("permanent", "ban")])
+def test_suspension_resolves_the_open_reports_about_the_user(
+    client, people, moderator, clock, kind, decision
+):
+    kaan = people.add("Kaan")
+    kaan_id = user_id(client, kaan)
+    item = new_listing(client, kaan)
+    ali, veli = people.add("Ali"), people.add("Veli")
+    veli_id = user_id(client, veli)
+    for reporter in (ali, veli):
+        assert report(client, reporter, "user", kaan_id).status_code == 201
+    assert report(client, ali, "listing", item["id"]).status_code == 201
+    assert report(client, ali, "user", veli_id).status_code == 201
+    body = {"type": kind}
+    if kind == "temporary":
+        body["until"] = (clock.current + timedelta(days=7)).astimezone(ISTANBUL).isoformat()
+
+    response = suspend(client, moderator, kaan_id, **body)
+
+    assert response.status_code == 200, response.text
+    resolved = queue(client, moderator, status="resolved")
+    assert [(i["subject"]["id"], i["decision"], i["decisionReason"]) for i in resolved] == [
+        (kaan_id, decision, "Tekrarlanan kural ihlali.")
+    ]
+    assert resolved[0]["availableActions"] == [] and resolved[0]["reportCount"] == 2
+    # İlan şikayeti ve başka kullanıcının şikayeti açık kalır.
+    assert {i["subject"]["id"] for i in queue(client, moderator)} == {item["id"], veli_id}
+    # Kayıt kapandığı için yeni şikayet yeniden kuyruğa girer.
+    assert report(client, ali, "user", kaan_id).status_code == 201
