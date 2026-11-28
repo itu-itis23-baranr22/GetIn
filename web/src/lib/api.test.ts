@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API_URL } from '@/lib/env'
-import { ApiError, apiFetch, getHealth } from '@/lib/api'
+import { ApiError, apiFetch, getHealth, setUnauthorizedHandler } from '@/lib/api'
+import { saveSession } from '@/lib/auth-storage'
 
 function mockFetch(status: number, body?: unknown) {
-  const fetchMock = vi.fn().mockResolvedValue(
+  // Her çağrıda yeni Response: gövde yalnızca bir kez okunabilir.
+  const fetchMock = vi.fn<typeof fetch>(async () =>
     new Response(body === undefined ? null : JSON.stringify(body), { status }),
   )
   vi.stubGlobal('fetch', fetchMock)
@@ -12,6 +14,7 @@ function mockFetch(status: number, body?: unknown) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  setUnauthorizedHandler(null)
 })
 
 describe('apiFetch', () => {
@@ -22,7 +25,7 @@ describe('apiFetch', () => {
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe(`${API_URL}/health`)
-    expect(new Headers(init.headers).get('Accept')).toBe('application/json')
+    expect(new Headers(init?.headers).get('Accept')).toBe('application/json')
   })
 
   it('gövde varsa Content-Type: application/json ekler', async () => {
@@ -31,7 +34,7 @@ describe('apiFetch', () => {
     await apiFetch('/items', { method: 'POST', body: JSON.stringify({ a: 1 }) })
 
     const [, init] = fetchMock.mock.calls[0]
-    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
   })
 
   it('boş yanıt gövdesinde undefined döndürür', async () => {
@@ -50,5 +53,39 @@ describe('apiFetch', () => {
       status: 503,
       body: { status: 'unavailable', database: 'unreachable' },
     })
+  })
+
+  it('kayıtlı oturum varsa Authorization başlığı ekler, yoksa eklemez', async () => {
+    const fetchMock = mockFetch(200, { status: 'ok' })
+
+    await getHealth()
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
+
+    saveSession({ token: 'abc', expiresAt: '2999-01-01T00:00:00+03:00' })
+    await getHealth()
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('Authorization')).toBe('Bearer abc')
+  })
+
+  it('oturum açıkken gelen 401’de unauthorized işleyicisini çağırır', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    saveSession({ token: 'abc', expiresAt: '2999-01-01T00:00:00+03:00' })
+    mockFetch(401, { code: 'UNAUTHENTICATED' })
+
+    await expect(apiFetch('/users/me')).rejects.toBeInstanceOf(ApiError)
+
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('oturum yokken gelen 401’de (yanlış şifre) işleyiciyi çağırmaz', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    mockFetch(401, { code: 'INVALID_CREDENTIALS' })
+
+    await expect(apiFetch('/auth/login', { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(
+      ApiError,
+    )
+
+    expect(handler).not.toHaveBeenCalled()
   })
 })
