@@ -14,7 +14,8 @@ Silmede yapılanlar:
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.
 - Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
-  cihazına push gitmez.
+  cihazına push gitmez. Başkalarının bildirimlerinde ad saklanmaz (Notification.text);
+  orada da "Deleted user" görünür.
 - Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
   moderasyon kuyruğundan çıkar (#51).
 

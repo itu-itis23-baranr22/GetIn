@@ -123,6 +123,7 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 
 - Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
   `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
   Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
   `POST|DELETE /users/me/push-tokens`.
