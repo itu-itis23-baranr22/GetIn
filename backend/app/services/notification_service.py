@@ -34,8 +34,9 @@ T = NotificationType
 # US-22-S4: başarısız push 5 kez, 1-2-4-8-16 dakika arayla yeniden denenir.
 MAX_PUSH_ATTEMPTS = 5
 PUSH_RETRY_BASE = timedelta(minutes=1)
-# FR-29: başlangıçtan 24 ve 2 saat önce hatırlatma.
-REMINDERS = ((timedelta(hours=24), "24h"), (timedelta(hours=2), "2h"))
+# FR-29: başlangıçtan 24 ve 2 saat önce hatırlatma. En kısa süre önce gelir: pencereler iç içe
+# olduğu için ilana yalnızca içinde bulunduğu en dar pencerenin hatırlatması gider.
+REMINDERS = ((timedelta(hours=2), "2h"), (timedelta(hours=24), "24h"))
 
 
 # ───────── bildirim yazma ─────────
@@ -242,33 +243,44 @@ def _approved(listing: Listing) -> list[JoinRequest]:
 # ───────── hatırlatmalar (FR-29) ─────────
 
 
+def _remaining(listing: Listing, now: datetime) -> str:
+    minutes = max(1, round((listing.start_time - now) / timedelta(minutes=1)))
+    if minutes < 60:
+        return f"{minutes} dakika"
+    return f"{(minutes + 30) // 60} saat"
+
+
 def send_reminders(db: Session, now: datetime) -> int:
     """Başlangıcına 24 veya 2 saatten az kalan ilanların onaylı katılımcılarına birer hatırlatma.
 
-    Her (ilan, katılımcı, süre) için bir kez gönderilir (`dedup_key`). Gönderilen sayıyı döner.
+    Her (ilan, katılımcı, süre) için bir kez gönderilir (`dedup_key`). Son 2 saatte onaylanan
+    katılımcıya 24 saat hatırlatması gitmez; metinde gerçekten kalan süre yazar. Gönderilen
+    sayıyı döner.
     """
     sent = 0
+    window_start = now
     for before, label in REMINDERS:
         listings = db.scalars(
             select(Listing).where(
                 Listing.status.in_([ListingStatus.OPEN, ListingStatus.FULL]),
                 Listing.moderation_status != ModerationStatus.REMOVED,
-                Listing.start_time > now,
+                Listing.start_time > window_start,
                 Listing.start_time <= now + before,
             )
         ).all()
+        window_start = now + before
         for listing in listings:
             for request in _approved(listing):
                 key = f"reminder:{label}:{listing.id}:{request.applicant_id}"
                 if db.scalar(select(Notification.id).where(Notification.dedup_key == key)):
                     continue
-                hours = "24 saat" if label == "24h" else "2 saat"
                 notify(
                     db,
                     request.applicant_id,
                     T.ACTIVITY_REMINDER,
                     "Etkinlik yaklaşıyor",
-                    f'"{listing.title}" yaklaşık {hours} sonra başlıyor ({_when(listing)}).',
+                    f'"{listing.title}" yaklaşık {_remaining(listing, now)} sonra başlıyor '
+                    f"({_when(listing)}).",
                     listing_id=listing.id,
                     join_request_id=request.id,
                     dedup_key=key,
