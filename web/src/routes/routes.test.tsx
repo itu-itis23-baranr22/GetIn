@@ -1,48 +1,144 @@
-import { render, screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
-import { routes } from '@/routes/routes'
+import { describe, expect, it } from 'vitest'
+import { SESSION_STORAGE_KEY } from '@/lib/auth-storage'
+import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
-afterEach(() => {
-  document.documentElement.classList.remove('light')
-  localStorage.clear()
-})
-
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
-  return render(<RouterProvider router={router} />)
-}
-
-describe('routes', () => {
+describe('routes (giriş yapmamış)', () => {
   it('ana sayfayı navbar ve footer ile birlikte gösterir', () => {
-    renderAt('/')
+    renderApp('/')
 
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('together')
     expect(screen.getByRole('contentinfo')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register')
   })
 
   it('navbar’dan giriş sayfasına gidilir', async () => {
-    renderAt('/')
+    renderApp('/')
 
     await userEvent.click(screen.getByRole('link', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   })
 
   it('bilinmeyen adreste 404 sayfasını gösterir', () => {
-    renderAt('/yok-boyle-bir-sayfa')
+    renderApp('/yok-boyle-bir-sayfa')
 
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
+  it('şifremi unuttum bağlantısı yer tutucu sayfaya gider', async () => {
+    renderApp('/login')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Forgot password?' }))
+
+    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeInTheDocument()
+  })
+
   it('tema düğmesi koyudan açığa geçirir', async () => {
-    renderAt('/')
+    renderApp('/')
 
     await userEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }))
 
     expect(document.documentElement).toHaveClass('light')
     expect(screen.getByRole('button', { name: 'Switch to dark theme' })).toBeInTheDocument()
+  })
+
+  it('giriş gerektiren profil sayfası girişe yönlendirir', async () => {
+    renderApp('/profile')
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+  })
+
+  it('girişten sonra istenen sayfaya dönülür', async () => {
+    stubApi({
+      'POST /auth/login': jsonResponse({
+        accessToken: 'test-token',
+        tokenType: 'bearer',
+        expiresAt: '2999-01-01T00:00:00+03:00',
+        user: USER,
+      }),
+    })
+    renderApp('/profile')
+    await screen.findByRole('heading', { name: 'Welcome back' })
+
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+  })
+})
+
+describe('routes (giriş yapmış)', () => {
+  it('kayıtlı oturum doğrulanır; navbar profil ve çıkış gösterir', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER) })
+    renderApp('/profile')
+
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Profile' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  it('istekler kayıtlı token ile Authorization başlığı taşır', async () => {
+    startSignedIn()
+    const fetchMock = stubApi({ 'GET /users/me': jsonResponse(USER) })
+    renderApp('/profile')
+    await screen.findByRole('heading', { name: 'Ada Lovelace' })
+
+    const init = fetchMock.mock.calls[0][1]
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token')
+  })
+
+  it('giriş yapmış kullanıcı giriş sayfasından profile yönlendirilir', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER) })
+    renderApp('/login')
+
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+  })
+
+  it('süresi dolmuş token (401) oturumu temizler ve girişe yönlendirir', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': problem(401, 'UNAUTHENTICATED', 'Sign in required') })
+    renderApp('/profile')
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
+  it('çıkış yapınca oturum silinir ve ana sayfaya dönülür', async () => {
+    startSignedIn()
+    const fetchMock = stubApi({
+      'GET /users/me': jsonResponse(USER),
+      'POST /auth/logout': new Response(null, { status: 204 }),
+    })
+    renderApp('/profile')
+    await screen.findByRole('heading', { name: 'Ada Lovelace' })
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
+
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/auth/logout'), expect.anything()),
+    )
+  })
+
+  it('doğrulanmış öğrenci rozeti profilde görünür', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse({
+        ...USER,
+        verifiedStudent: { universityId: 'u1', universityName: 'Istanbul Technical University' },
+      }),
+    })
+    renderApp('/profile')
+
+    expect(
+      await screen.findByText('✓ Verified student · Istanbul Technical University'),
+    ).toBeInTheDocument()
   })
 })

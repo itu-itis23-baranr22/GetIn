@@ -2,19 +2,35 @@ import type { RouteObject } from 'react-router'
 import MainLayout from '@/layouts/MainLayout'
 import ComingSoonPage from '@/pages/ComingSoonPage'
 import HomePage from '@/pages/HomePage'
+import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import ProfilePage from '@/pages/ProfilePage'
+import RegisterPage from '@/pages/RegisterPage'
+import GuestRoute from '@/routes/GuestRoute'
+import ProtectedRoute from '@/routes/ProtectedRoute'
 
 /**
- * Uygulama rotaları. Yeni sayfa eklerken MainLayout'un children'ına ekleyin.
- * Giriş/kayıt şimdilik yer tutucu; kendi issue'larında gerçek sayfalarla değişecek.
+ * Uygulama rotaları. Yeni sayfa eklerken MainLayout'un children'ına ekleyin:
+ * herkese açık sayfalar doğrudan, giriş gerektirenler ProtectedRoute altına.
+ * `/forgot-password` şimdilik yer tutucu; şifre sıfırlama ekranları ayrı bir işte gelecek.
  */
 export const routes: RouteObject[] = [
   {
     element: <MainLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: 'login', element: <ComingSoonPage title="Sign in" /> },
-      { path: 'register', element: <ComingSoonPage title="Sign up" /> },
+      {
+        element: <GuestRoute />,
+        children: [
+          { path: 'login', element: <LoginPage /> },
+          { path: 'register', element: <RegisterPage /> },
+        ],
+      },
+      {
+        element: <ProtectedRoute />,
+        children: [{ path: 'profile', element: <ProfilePage /> }],
+      },
+      { path: 'forgot-password', element: <ComingSoonPage title="Reset your password" /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
