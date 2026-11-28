@@ -388,12 +388,21 @@ def cancel_listing(
         _approved_participant_count(listing) > 0
         and listing.start_time - now < LATE_CANCELLATION_WINDOW
     )
+    notified = cancel_without_check(db, listing, now, reason)
+    db.commit()
+    db.refresh(listing)
+    return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
+
+
+def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: str | None) -> int:
+    """İlanı iptal eder; organizatör ve zaman kontrolü çağırana aittir (cancel_listing, hesap
+    silme). Bildirimlerin (#42) tek yolu burasıdır. Commit çağırana aittir.
+
+    Onaylı, bekleme listesindeki ve teklif almış kullanıcı sayısını döner (FR-12).
+    """
     listing.status = ListingStatus.CANCELLED
     listing.cancelled_at = now
     listing.cancel_reason = reason or None
     listing.updated_at = now
     # FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim.
-    notified = notices.listing_cancelled(db, listing)
-    db.commit()
-    db.refresh(listing)
-    return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
+    return notices.listing_cancelled(db, listing)

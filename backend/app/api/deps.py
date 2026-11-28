@@ -54,7 +54,8 @@ def get_current_session(
     if claims is None or auth_records.is_token_revoked(db, claims.jti):
         raise _unauthenticated()
     user = users.get_by_id(db, claims.user_id)
-    if user is None:
+    # Silinmiş hesabın tüm cihazlardaki token'ları geçersizdir (FR-06.1).
+    if user is None or user.is_deleted:
         raise _unauthenticated()
     # FR-05: şifre sıfırlanınca önceki oturumlar kapanır.
     if user.sessions_valid_from is not None and claims.issued_at < user.sessions_valid_from:

@@ -1,7 +1,7 @@
 """Bildirimler, push token'ları ve push tercihleri (#42)
 
-Revision ID: 0005_notifications
-Revises: 0004_participation
+Revision ID: 0006_notifications
+Revises: 0005_account_deletion
 Create Date: 2026-11-25
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0005_notifications"
-down_revision: str | None = "0004_participation"
+revision: str = "0006_notifications"
+down_revision: str | None = "0005_account_deletion"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

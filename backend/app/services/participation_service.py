@@ -611,3 +611,23 @@ def participants(
         raise _forbidden("Only the organizer and approved participants can see this list.")
     approved = [r for r in listing.join_requests if r.status is S.APPROVED]
     return listing, sorted(approved, key=lambda r: r.approved_at)
+
+
+def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int:
+    """Hesap silme (FR-06.3, US-06-S4): kullanıcının aktif istekleri ve katılımları cezasız
+    geri çekilir; boşalan yer bekleme listesindeki ilk kişiye teklif edilir.
+
+    Her ilan satırı kilitlenir (FR-24). Commit çağırana aittir. Geri çekilen istek sayısını döner.
+    """
+    listing_ids = db.scalars(
+        select(JoinRequest.listing_id).where(
+            JoinRequest.applicant_id == user_id, JoinRequest.status.in_(ACTIVE_STATUSES)
+        )
+    ).all()
+    for listing_id in listing_ids:
+        listing = _lock_listing(db, listing_id)
+        request = next(r for r in listing.join_requests if r.applicant_id == user_id)
+        if request.status in ACTIVE_STATUSES:
+            _set_status(request, S.WITHDRAWN, now)  # son dakika iptali yazılmaz
+        refresh(listing, now)
+    return len(listing_ids)

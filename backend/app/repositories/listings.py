@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.category import Category
-from app.models.listing import Listing
+from app.models.listing import Listing, ListingStatus
 from app.models.university import University
 
 
@@ -21,6 +21,19 @@ def count_created_since(db: Session, organizer_id: uuid.UUID, since: datetime) -
         select(func.count())
         .select_from(Listing)
         .where(Listing.organizer_id == organizer_id, Listing.created_at >= since)
+    )
+
+
+def upcoming_for_organizer(db: Session, organizer_id: uuid.UUID, now: datetime) -> list[Listing]:
+    """Kullanıcının henüz başlamamış ve iptal/tamamlanmamış ilanları (taslaklar dahil)."""
+    return list(
+        db.scalars(
+            select(Listing).where(
+                Listing.organizer_id == organizer_id,
+                Listing.start_time > now,
+                Listing.status.not_in((ListingStatus.CANCELLED, ListingStatus.COMPLETED)),
+            )
+        )
     )
 
 
