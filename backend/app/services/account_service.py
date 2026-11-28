@@ -9,7 +9,7 @@ Silmede yapılanlar:
 - Başlamamış ilanlar `listing_service.cancel_without_check` ile iptal edilir; katılımcı
   bildirimleri (#42) aynı yoldan gider (FR-06.2, US-06-S2).
 - Onaylı katılımlar ve bekleyen istekler cezasız geri çekilir, boşalan yer bekleme listesine
-  teklif edilir (FR-06.3, US-06-S4).
+  teklif edilir (FR-06.3, US-06-S4). Başlamış etkinliklerdeki onaylı katılım kaydı kalır.
 - Okul doğrulama verileri silinir: rozet, okul adresinin hash'i, bekleyen doğrulama istekleri ve
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.

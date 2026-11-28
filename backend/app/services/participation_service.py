@@ -620,13 +620,18 @@ def lock_listing(db: Session, listing_id: uuid.UUID) -> Listing | None:
 
 def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int:
     """Hesap silme (FR-06.3, US-06-S4): kullanıcının aktif istekleri ve katılımları cezasız
-    geri çekilir; boşalan yer bekleme listesindeki ilk kişiye teklif edilir.
+    geri çekilir; boşalan yer bekleme listesindeki ilk kişiye teklif edilir. Başlamış etkinlikteki
+    onaylı katılım geçmiş kaydıdır (yoklama, FR-06.6 puanlar) ve kalır.
 
     Her ilan satırı kilitlenir (FR-24). Commit çağırana aittir. Geri çekilen istek sayısını döner.
     """
     listing_ids = db.scalars(
-        select(JoinRequest.listing_id).where(
-            JoinRequest.applicant_id == user_id, JoinRequest.status.in_(ACTIVE_STATUSES)
+        select(JoinRequest.listing_id)
+        .join(Listing, Listing.id == JoinRequest.listing_id)
+        .where(
+            JoinRequest.applicant_id == user_id,
+            JoinRequest.status.in_(ACTIVE_STATUSES),
+            or_(JoinRequest.status != S.APPROVED, Listing.start_time > now),
         )
     ).all()
     for listing_id in listing_ids:

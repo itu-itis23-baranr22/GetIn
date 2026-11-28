@@ -26,6 +26,7 @@ from app.models.notification import (
     PushToken,
 )
 from app.models.participation import JoinRequest, JoinRequestStatus
+from app.models.user import User
 from app.schemas.common import ISTANBUL
 from app.services.push import PushMessage, PushSender
 
@@ -53,10 +54,14 @@ def notify(
     join_request_id: uuid.UUID | None = None,
     club_id: uuid.UUID | None = None,
     dedup_key: str | None = None,
-) -> Notification:
+) -> Notification | None:
     # Bildirimin bağlandığı ilan ve istek aynı işlemde yeni eklenmiş olabilir; ilişki tanımı
     # olmadığı için SQLAlchemy sırayı bilmez. Önce onlar yazılsın (yabancı anahtarlar).
     db.flush()
+    # FR-06.1: silinmiş hesaba bildirim yazılmaz (ör. geçmiş etkinliğin panosundaki yeni mesaj).
+    recipient = db.get(User, user_id)
+    if recipient is None or recipient.is_deleted:
+        return None
     now = clock.now()
     notification = Notification(
         id=uuid.uuid4(),
