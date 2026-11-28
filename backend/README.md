@@ -135,6 +135,18 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 - Testlerdeki SQLite veritabanı yabancı anahtarları denetler (`PRAGMA foreign_keys=ON`,
   `tests/backend/conftest.py`), PostgreSQL gibi.
 
+## Mesaj panosu (#45)
+
+- `GET|POST /api/v1/listings/{id}/messages`, `DELETE /api/v1/listings/{id}/messages/{messageId}`.
+  Yalnızca organizatör ve onaylı katılımcılar (`BOARD_ACCESS_DENIED`).
+- Mesajlar eskiden yeniye döner; istemci `after` = son aldığı mesajın id'si ile en fazla 10
+  saniyede bir yoklar (FR-31). Yazarken ilan satırı kilitlenir ve her mesaj kesin artan bir
+  zaman alır, böylece yoklama hiçbir mesajı atlamaz.
+- Her mesaj moderasyondan geçer; işaretlenen mesajı yalnızca yazarı görür, diğerleri `body: null`.
+- Diğer üyelere `new_message` bildirimi gider; okunmamış biri varken yenisi eklenmez.
+- Yazar kendi mesajını, organizatör her mesajı silebilir (FR-32). Hesap silinince mesaj kalır,
+  `author: null` olur (FR-06).
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |

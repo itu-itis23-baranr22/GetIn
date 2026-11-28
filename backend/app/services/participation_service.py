@@ -613,6 +613,11 @@ def participants(
     return listing, sorted(approved, key=lambda r: r.approved_at)
 
 
+def lock_listing(db: Session, listing_id: uuid.UUID) -> Listing | None:
+    """Diğer modüller için: ilan satırını kilitleyerek yükler (ör. mesaj sırası, #45)."""
+    return _lock_listing(db, listing_id)
+
+
 def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int:
     """Hesap silme (FR-06.3, US-06-S4): kullanıcının aktif istekleri ve katılımları cezasız
     geri çekilir; boşalan yer bekleme listesindeki ilk kişiye teklif edilir.

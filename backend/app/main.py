@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routers import (
     auth,
+    board,
     categories,
     health,
     listings,
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(participation.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
+    app.include_router(board.router, prefix=API_PREFIX)
     app.include_router(student_verification.router, prefix=API_PREFIX)
     app.include_router(universities.router, prefix=API_PREFIX)
     app.include_router(universities.moderation_router, prefix=API_PREFIX)

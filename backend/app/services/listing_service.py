@@ -406,3 +406,8 @@ def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: s
     listing.updated_at = now
     # FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim.
     return notices.listing_cancelled(db, listing)
+
+
+def can_view(listing: Listing, viewer: User | None) -> bool:
+    """İlan bu kullanıcıya gösterilebilir mi (moderasyon ve taslak kuralları, FR-45)."""
+    return _is_visible_to(listing, viewer)

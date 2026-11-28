@@ -425,3 +425,44 @@ def register_token(db: Session, user_id: uuid.UUID, token: str, platform: str) -
 def remove_token(db: Session, user_id: uuid.UUID, token: str) -> None:
     db.execute(delete(PushToken).where(PushToken.token == token, PushToken.user_id == user_id))
     db.commit()
+
+
+# ───────── mesaj panosu (#45) ─────────
+
+
+def new_message(
+    db: Session, listing: Listing, recipient_ids: list[uuid.UUID], author_name: str
+) -> None:
+    """Panodaki diğer üyelere. Okunmamış bir `new_message` bildirimi varsa yenisi eklenmez:
+    hareketli bir panoda kullanıcı her mesaj için ayrı bildirim almaz."""
+    for user_id in recipient_ids:
+        unread = db.scalar(
+            select(Notification.id).where(
+                Notification.user_id == user_id,
+                Notification.listing_id == listing.id,
+                Notification.type == T.NEW_MESSAGE.value,
+                Notification.read_at.is_(None),
+            )
+        )
+        if unread is None:
+            notify(
+                db,
+                user_id,
+                T.NEW_MESSAGE,
+                "Yeni mesaj",
+                f'{author_name} "{listing.title}" panosuna yazdı.',
+                listing_id=listing.id,
+            )
+
+
+def message_under_review(db: Session, listing: Listing, author_id: uuid.UUID) -> None:
+    """FR-45: işaretlenen mesajın yazarına."""
+    notify(
+        db,
+        author_id,
+        T.CONTENT_UNDER_REVIEW,
+        "Mesajın incelemede",
+        f'"{listing.title}" panosuna yazdığın mesaj bir moderatör inceleyene kadar '
+        "diğer üyelere gösterilmiyor.",
+        listing_id=listing.id,
+    )
