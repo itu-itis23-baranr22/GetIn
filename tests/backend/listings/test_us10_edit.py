@@ -6,6 +6,8 @@ katılımcı) katılım akışıyla (#34) test edilecek.
 
 import pytest
 
+from app.moderation import ModerationService
+
 from .conftest import (
     CLIMBING,
     LISTINGS,
@@ -178,12 +180,10 @@ def test_us10_edited_text_is_checked_again(client, organizer, other_user):
     assert_problem(client.get(f"{LISTINGS}/{listing['id']}", headers=other_user), 404, "NOT_FOUND")
 
 
-def test_us10_changing_only_the_time_does_not_recheck_text(
-    client, organizer, keyword_moderation, monkeypatch
-):
+def test_us10_changing_only_the_time_does_not_recheck_text(client, organizer, monkeypatch):
     listing = created(client, organizer)
     calls = []
-    monkeypatch.setattr(keyword_moderation, "check", lambda ref: calls.append(ref))
+    monkeypatch.setattr(ModerationService, "check", lambda self, ref: calls.append(ref))
 
     patch(client, organizer, listing["id"], {"startTime": "2026-11-29T09:00:00+03:00"})
 

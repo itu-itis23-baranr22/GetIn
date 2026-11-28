@@ -147,6 +147,29 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 - Yazar kendi mesajını, organizatör her mesajı silebilir (FR-32). Hesap silinince mesaj kalır,
   `author: null` olur (FR-06).
 
+## Moderasyon paneli (#51)
+
+- `POST /api/v1/reports`: ilan, mesaj veya kullanıcı şikayeti (aynı hedefe ikinci şikayet 409).
+- `POST /api/v1/clubs`: doğrulanmış öğrenci, doğrulandığı üniversitede kulüp başvurusu yapar
+  (diğerleri `403 NOT_VERIFIED_STUDENT`); kulüp `pending` olarak kuyruğa girer.
+  `GET /clubs/{id}`: aktif kulüp herkese, bekleyen veya reddedilen kulüp yalnızca başvurana ve
+  moderatörlere görünür. Aynı üniversitede aynı adla tek açık kulüp olur (`name_key`).
+  Üyelik istekleri, üye yönetimi ve resmi etkinlikler #40'ta.
+- Moderatörlere: `GET /moderation/queue` (şikayetler, işaretlenen içerik ve kulüp başvuruları,
+  en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
+  `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
+  zorunlu, onayda başvuran ilk kulüp yöneticisi olur),
+  `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma; kullanıcı
+  hakkındaki açık şikayetler kapanır),
+  `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
+- Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
+  `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı
+  işlemde kuyruğa yazılır. Testler yalnızca Gemini'yi kapatır (`get_text_classifier` → `None`).
+- Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
+  da reddedilir; yaklaşan ilanları iptal edilir. Ban'de adresleri yasaklı listesine girer,
+  yeniden açınca çıkar.
+- Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |

@@ -13,15 +13,25 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core import clock
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import ApiError
 from app.core.security import TokenClaims, decode_access_token
 from app.models.user import User, UserRole
-from app.moderation import ModerationService, build_moderation_service
+from app.moderation import GeminiClassifier, ModerationService, TextClassifier
 from app.repositories import auth_records, users
 from app.services.email import EmailSender, build_email_sender
+from app.services.moderation_store import DbKeywordStore, DbModerationQueue
 
 _bearer = HTTPBearer(auto_error=False)
+
+
+def _suspended(user: User) -> ApiError:
+    """FR-50: askıya alınmış hesabın oturumu kullanılamaz."""
+    from app.services.moderation_admin import suspended_error
+
+    return suspended_error(user)
 
 
 def _unauthenticated() -> ApiError:
@@ -57,6 +67,11 @@ def get_current_session(
     # Silinmiş hesabın tüm cihazlardaki token'ları geçersizdir (FR-06.1).
     if user is None or user.is_deleted:
         raise _unauthenticated()
+    # Askıya alınmış hesap, açık oturumla gelse de nedenini ve bitişini öğrenir (FR-50).
+    if user.banned_at is not None or (
+        user.suspended_until is not None and user.suspended_until > clock.now()
+    ):
+        raise _suspended(user)
     # FR-05: şifre sıfırlanınca önceki oturumlar kapanır.
     if user.sessions_valid_from is not None and claims.issued_at < user.sessions_valid_from:
         raise _unauthenticated()
@@ -78,9 +93,26 @@ def get_optional_user(
 
 
 @lru_cache
-def get_moderation_service() -> ModerationService:
-    """Uygulama boyunca tek moderasyon servisi (ayarlar: GEMINI_API_KEY, ...)."""
-    return build_moderation_service()
+def get_text_classifier() -> TextClassifier | None:
+    """Gemini sınıflandırıcısı (uygulama boyunca tek); API anahtarı yoksa None ve yalnızca
+    anahtar kelime listesi kullanılır (FR-46). Testler bunu None ile değiştirir."""
+    settings = get_settings()
+    if not settings.gemini_api_key:
+        return None
+    return GeminiClassifier(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_moderation_model,
+        timeout_seconds=settings.moderation_timeout_seconds,
+    )
+
+
+def get_moderation_service(
+    db: Session = Depends(get_db),
+    classifier: TextClassifier | None = Depends(get_text_classifier),
+) -> ModerationService:
+    """İstek başına moderasyon servisi: kuyruk ve anahtar kelimeler veritabanında (#51), böylece
+    işaretlenen içerik değişiklikle aynı işlemde kuyruğa yazılır."""
+    return ModerationService(classifier, DbKeywordStore(db), DbModerationQueue(db))
 
 
 def require_role(*roles: UserRole) -> Callable[..., User]:

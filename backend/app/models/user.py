@@ -63,6 +63,11 @@ class User(Base):
     # Şifre sıfırlanınca bu andan önce verilmiş token'lar geçersiz olur (FR-05).
     sessions_valid_from: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
+    # Askıya alma ve ban (FR-50). banned_at doluysa süresiz; suspended_until geçmişse aktif.
+    suspended_until: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    banned_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    suspension_reason: Mapped[str | None] = mapped_column(String(500))
+
     verified_university: Mapped["University | None"] = relationship(lazy="joined")
 
     # Hesap silindiyse dolu (FR-06). Satır silinmez, kişisel veriler silinir: ilanlar, mesajlar
