@@ -1,8 +1,9 @@
-"""Kimlik ve rol kontrolü bağımlılıkları (FR-03, NFR-02, NFR-03).
+"""Kimlik ve rol kontrolü bağımlılıkları (FR-03, NFR-02, NFR-03) ve ortak servisler.
 
 Kullanım:
     user: User = Depends(get_current_user)
     dependencies=[Depends(require_role(UserRole.MODERATOR))]
+    moderation: ModerationService = Depends(get_moderation_service)
 """
 
 from collections.abc import Callable

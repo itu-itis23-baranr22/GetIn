@@ -16,7 +16,7 @@ from app.models.moderation import (
 from app.models.notification import DisabledPushType, Notification, PushToken
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.university import University, UniversityDomain
-from app.models.user import User, UserRole
+from app.models.user import BioStatus, ExperienceLevel, User, UserInterest, UserRole
 from app.models.verification import BannedEmail, PasswordResetToken, StudentVerificationRequest
 
 __all__ = [
@@ -26,11 +26,13 @@ __all__ = [
     "ModerationCaseRecord",
     "BannedEmail",
     "Base",
+    "BioStatus",
     "BoardMessage",
     "Category",
     "Club",
     "ClubMember",
     "DisabledPushType",
+    "ExperienceLevel",
     "JoinRequest",
     "JoinRequestStatus",
     "Listing",
@@ -43,5 +45,6 @@ __all__ = [
     "University",
     "UniversityDomain",
     "User",
+    "UserInterest",
     "UserRole",
 ]
