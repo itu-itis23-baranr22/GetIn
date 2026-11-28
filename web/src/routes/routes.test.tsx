@@ -1,17 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { routes } from '@/routes/routes'
 
 afterEach(() => {
-  vi.unstubAllGlobals()
   document.documentElement.classList.remove('light')
   localStorage.clear()
 })
 
 function renderAt(path: string) {
-  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   return render(<RouterProvider router={router} />)
 }

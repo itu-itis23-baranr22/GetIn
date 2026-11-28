@@ -1,22 +1,7 @@
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
-import { useApiHealth, type ApiHealthState } from '@/hooks/useApiHealth'
-
-const STATUS_TEXT: Record<ApiHealthState, string> = {
-  loading: 'Checking backend…',
-  ok: 'Backend connection successful',
-  error: 'Could not reach the backend',
-}
-
-const STATUS_COLOR: Record<ApiHealthState, string> = {
-  loading: 'text-muted-foreground',
-  ok: 'text-secondary',
-  error: 'text-primary',
-}
 
 export default function HomePage() {
-  const health = useApiHealth()
-
   return (
     <section className="grid gap-6 py-16 md:py-24">
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-secondary">
@@ -36,9 +21,6 @@ export default function HomePage() {
           <Link to="/login">I already have an account</Link>
         </Button>
       </div>
-      <p role="status" data-state={health} className={`text-sm ${STATUS_COLOR[health]}`}>
-        {STATUS_TEXT[health]}
-      </p>
     </section>
   )
 }

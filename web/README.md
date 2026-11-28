@@ -23,7 +23,6 @@ npm run dev        # http://localhost:5173
 ```
 
 API adresi `VITE_API_URL` ortam değişkeninden okunur (varsayılan `http://localhost:8000`).
-Ana sayfa açılışta backend'in `/health` uç noktasını yoklar ve bağlantı durumunu gösterir.
 
 ## Komutlar
 
