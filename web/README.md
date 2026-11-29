@@ -22,7 +22,8 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-API adresi `VITE_API_URL` ortam değişkeninden okunur (varsayılan `http://localhost:8000`).
+API adresi `VITE_API_URL` ortam değişkeninden okunur (varsayılan `http://localhost:8000`, sonuna `/api/v1` eklenmez).
+Backend uçları `/api/v1` altındadır (`API_PREFIX`, `src/lib/env.ts`); `/health` bunun dışındadır.
 
 ## Komutlar
 

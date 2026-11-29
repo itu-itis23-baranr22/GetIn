@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { SESSION_STORAGE_KEY } from '@/lib/auth-storage'
+import { API_URL } from '@/lib/env'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
 describe('routes (giriş yapmamış)', () => {
@@ -88,7 +89,8 @@ describe('routes (giriş yapmış)', () => {
     renderApp('/profile')
     await screen.findByRole('heading', { name: 'Ada Lovelace' })
 
-    const init = fetchMock.mock.calls[0][1]
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`${API_URL}/api/v1/users/me`)
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token')
   })
 

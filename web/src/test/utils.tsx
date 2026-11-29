@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import { AuthProvider } from '@/auth/AuthProvider'
 import type { CurrentUser, TokenResponse } from '@/lib/auth-api'
 import { saveSession } from '@/lib/auth-storage'
-import { API_URL } from '@/lib/env'
+import { API_PREFIX, API_URL } from '@/lib/env'
 import { routes } from '@/routes/routes'
 
 export const USER: CurrentUser = {
@@ -50,13 +50,18 @@ type Handler = Response | ((init: RequestInit | undefined) => Response | Promise
 
 /**
  * fetch'i sahte bir backend ile değiştirir. Anahtarlar `"POST /auth/login"` biçimindedir;
- * tanımsız bir istek atılırsa test hata verir.
+ * tanımsız bir istek ya da `/api/v1` önekini unutan bir istek atılırsa test hata verir.
  */
 export function stubApi(handlers: Record<string, Handler>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    const path = url.startsWith(API_URL) ? url.slice(API_URL.length) : url
-    const key = `${init?.method ?? 'GET'} ${path}`
+    const fullPath = url.startsWith(API_URL) ? url.slice(API_URL.length) : url
+    // Gerçek backend uçları /api/v1 altındadır; önek unutulursa istek 404 alır. Test de aynı
+    // şekilde hata versin. Handler anahtarları önek olmadan yazılır: "POST /auth/login".
+    if (!fullPath.startsWith(`${API_PREFIX}/`)) {
+      throw new Error(`İstek ${API_PREFIX} önekini içermiyor: ${fullPath}`)
+    }
+    const key = `${init?.method ?? 'GET'} ${fullPath.slice(API_PREFIX.length)}`
     const handler = handlers[key]
     if (!handler) throw new Error(`Beklenmeyen istek: ${key}`)
     return typeof handler === 'function' ? handler(init) : handler.clone()

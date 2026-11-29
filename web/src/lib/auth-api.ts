@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import { API_PREFIX } from '@/lib/env'
 
 export type ExperienceLevel = 'beginner' | 'intermediate' | 'advanced'
 
@@ -50,17 +51,17 @@ export interface LoginInput {
 }
 
 export function register(input: RegisterInput): Promise<TokenResponse> {
-  return apiFetch<TokenResponse>('/auth/register', { method: 'POST', body: JSON.stringify(input) })
+  return apiFetch<TokenResponse>(`${API_PREFIX}/auth/register`, { method: 'POST', body: JSON.stringify(input) })
 }
 
 export function login(input: LoginInput): Promise<TokenResponse> {
-  return apiFetch<TokenResponse>('/auth/login', { method: 'POST', body: JSON.stringify(input) })
+  return apiFetch<TokenResponse>(`${API_PREFIX}/auth/login`, { method: 'POST', body: JSON.stringify(input) })
 }
 
 export function logout(): Promise<void> {
-  return apiFetch<void>('/auth/logout', { method: 'POST' })
+  return apiFetch<void>(`${API_PREFIX}/auth/logout`, { method: 'POST' })
 }
 
 export function getMe(): Promise<CurrentUser> {
-  return apiFetch<CurrentUser>('/users/me')
+  return apiFetch<CurrentUser>(`${API_PREFIX}/users/me`)
 }
