@@ -31,7 +31,7 @@ import secrets
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.core.errors import field_error
+from app.core.errors import field_error, unauthenticated
 from app.core.security import TokenClaims, hash_password, verify_password
 from app.models.user import BioStatus, User, UserRole
 from app.repositories import auth_records
@@ -55,6 +55,14 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     """Şifreyle onaylanan hesabı siler (FR-06.1). Şifre yanlışsa 422 döner, hiçbir şey değişmez."""
     if not verify_password(password, user.password_hash):
         raise field_error("password", "wrong_password", WRONG_PASSWORD_MESSAGE)
+
+    # Şifre kontrolü sürerken aynı kullanıcının bir PATCH'i commit olmuş olabilir: satır
+    # kilitlenip tazelenir, yoksa yüklenenle aynı görünen alanlar (ör. boş fotoğraf) UPDATE'e
+    # girmez ve PATCH'in verisi silinmiş satırda kalırdı (FR-06.1). `of`: bkz.
+    # profile_service.update_profile.
+    db.refresh(user, with_for_update={"of": User})
+    if user.is_deleted:
+        raise unauthenticated()
 
     now = clock.now()
 

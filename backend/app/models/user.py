@@ -115,7 +115,8 @@ class User(Base):
     # ve verilen puanlar "deleted user" adıyla kalabilsin. Ayrıntı: services/account_service.py.
     deleted_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
 
-    # Profil (FR-04). 2083: Pydantic HttpUrl'ün kabul ettiği en uzun adres.
+    # Profil (FR-04). 2083: Pydantic HttpUrl'ün kabul ettiği en uzun adres; şema adresin
+    # kaydedilen (yüzde kodlanmış) hâlini de bu sınırla denetler (schemas/user.py).
     photo_url: Mapped[str | None] = mapped_column(String(2083))
     bio: Mapped[str | None] = mapped_column(String(500))
     bio_status: Mapped[BioStatus] = mapped_column(
