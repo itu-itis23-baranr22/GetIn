@@ -77,6 +77,20 @@ describe('apiFetch', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('oturum açıkken gelen 403 ACCOUNT_SUSPENDED’da işleyiciyi çağırır, diğer 403’te çağırmaz', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    saveSession({ token: 'abc', expiresAt: '2999-01-01T00:00:00+03:00' })
+
+    mockFetch(403, { code: 'FORBIDDEN' })
+    await expect(apiFetch('/moderation/queue')).rejects.toBeInstanceOf(ApiError)
+    expect(handler).not.toHaveBeenCalled()
+
+    mockFetch(403, { code: 'ACCOUNT_SUSPENDED' })
+    await expect(apiFetch('/users/me')).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
   it('oturum yokken gelen 401’de (yanlış şifre) işleyiciyi çağırmaz', async () => {
     const handler = vi.fn()
     setUnauthorizedHandler(handler)

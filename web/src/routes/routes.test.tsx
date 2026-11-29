@@ -109,6 +109,34 @@ describe('routes (giriş yapmış)', () => {
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
+  it('askıya alınmış hesabın kayıtlı oturumu (403) temizlenir ve girişe yönlendirilir', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': problem(403, 'ACCOUNT_SUSPENDED', 'Your account has been banned.'),
+    })
+    renderApp('/profile')
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
+  it('ilgi alanları kategori adı ve seviyesiyle listelenir', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse({
+        ...USER,
+        interests: [
+          { categoryId: 'c1', categoryName: 'Football', experienceLevel: 'beginner' },
+          { categoryId: 'c2', categoryName: 'Chess', experienceLevel: 'advanced' },
+        ],
+      }),
+    })
+    renderApp('/profile')
+
+    expect(await screen.findByText('Football · Beginner')).toBeInTheDocument()
+    expect(screen.getByText('Chess · Advanced')).toBeInTheDocument()
+  })
+
   it('çıkış yapınca oturum silinir ve ana sayfaya dönülür', async () => {
     startSignedIn()
     const fetchMock = stubApi({

@@ -1,5 +1,13 @@
 import { apiFetch } from '@/lib/api'
 
+export type ExperienceLevel = 'beginner' | 'intermediate' | 'advanced'
+
+export interface Interest {
+  categoryId: string
+  categoryName: string
+  experienceLevel: ExperienceLevel
+}
+
 /** `GET /users/me` ve giriş/kayıt yanıtındaki kullanıcı (backend: app/schemas/user.py). */
 export interface CurrentUser {
   id: string
@@ -8,8 +16,7 @@ export interface CurrentUser {
   photoUrl: string | null
   bio: string | null
   bioStatus: 'visible' | 'under_review' | 'removed'
-  /** Profil düzenleme (#25) gelene kadar boş döner. */
-  interests: unknown[]
+  interests: Interest[]
   verifiedStudent: { universityId: string; universityName: string } | null
   pendingStudentVerification: { email: string; expiresAt: string } | null
   trust: {

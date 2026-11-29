@@ -75,8 +75,9 @@ src/
 - Rotalar: `/login` ve `/register` yalnızca giriş yapmamışlar içindir (`GuestRoute`), `/profile`
   yalnızca girişliler içindir (`ProtectedRoute`; girişten sonra istenen sayfaya dönülür).
   Yeni korumalı sayfa eklemek için rotayı `routes.tsx` içinde `ProtectedRoute` altına koyun.
-- Profil sayfası şimdilik yalnızca görüntülemedir; düzenleme ve ilgi alanları profil API'si (#25)
-  `develop`'a gelince eklenecek.
+- Profil sayfası şimdilik yalnızca görüntülemedir (ilgi alanları kategori ve seviyesiyle listelenir).
+  Düzenleme (`PATCH /users/me`, `GET /categories`) ve hesap silme backend'de hazırdır, ayrı işlerde eklenecek.
+- Oturum açıkken gelen `401` ve `403 ACCOUNT_SUSPENDED` oturumu temizler ve kullanıcıyı girişe yönlendirir.
 - Testlerde `@/test/utils`: `renderApp('/yol')` uygulamayı rotalarıyla çizer, `stubApi({ 'POST /auth/login': … })`
   sahte backend kurar, `startSignedIn()` kayıtlı oturum varmış gibi başlatır.
 

@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import { Button } from '@/components/ui/button'
+import type { ExperienceLevel } from '@/lib/auth-api'
 
 function initials(name: string): string {
   return name
@@ -19,6 +20,12 @@ function formatDate(iso: string): string {
   })
 }
 
+const LEVEL_LABEL: Record<ExperienceLevel, string> = {
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced',
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1 border-b py-4 last:border-b-0 sm:grid-cols-[10rem_1fr]">
@@ -28,7 +35,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-/** Giriş yapmış kullanıcının kendi profili (görüntüleme). Düzenleme profil API'siyle (#25) gelecek. */
+/** Giriş yapmış kullanıcının kendi profili (görüntüleme). Düzenleme ayrı bir işte eklenecek. */
 export default function ProfilePage() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
@@ -74,7 +81,16 @@ export default function ProfilePage() {
           {user.interests.length === 0 ? (
             <span className="text-muted-foreground">No interests added yet.</span>
           ) : (
-            `${user.interests.length} selected`
+            <ul className="flex flex-wrap gap-2">
+              {user.interests.map((interest) => (
+                <li
+                  key={interest.categoryId}
+                  className="rounded-full border px-3 py-1 text-xs font-medium"
+                >
+                  {interest.categoryName} · {LEVEL_LABEL[interest.experienceLevel]}
+                </li>
+              ))}
+            </ul>
           )}
         </Row>
       </dl>
