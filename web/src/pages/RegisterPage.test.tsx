@@ -31,6 +31,16 @@ describe('RegisterPage', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('şifre göster/gizle düğmesi kayıt formunda da çalışır', async () => {
+    renderApp('/register')
+
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse')
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }))
+
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text')
+    expect(screen.getByLabelText('Password')).toHaveValue('correct-horse')
+  })
+
   it('72 byte’ı aşan şifreyi sunucuya göndermeden reddeder', async () => {
     const fetchMock = stubApi({})
     renderApp('/register')

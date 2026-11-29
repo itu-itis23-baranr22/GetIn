@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import CheckboxField from '@/components/CheckboxField'
+import PasswordField from '@/components/PasswordField'
 import TextField from '@/components/TextField'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -78,9 +79,8 @@ export default function RegisterPage() {
           onChange={(event) => update('email', event.target.value)}
           error={errors.email}
         />
-        <TextField
+        <PasswordField
           label="Password"
-          type="password"
           autoComplete="new-password"
           value={values.password}
           onChange={(event) => update('password', event.target.value)}

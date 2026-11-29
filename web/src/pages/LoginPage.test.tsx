@@ -23,6 +23,18 @@ describe('LoginPage', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('şifre göster/gizle düğmesi alan türünü değiştirir', async () => {
+    renderApp('/login')
+    const password = screen.getByLabelText('Password')
+    expect(password).toHaveAttribute('type', 'password')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(password).toHaveAttribute('type', 'text')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password).toHaveAttribute('type', 'password')
+  })
+
   it('giriş yapar, oturumu saklar ve profile geçer', async () => {
     const fetchMock = stubApi({ 'POST /auth/login': jsonResponse(TOKEN_RESPONSE) })
     renderApp('/login')

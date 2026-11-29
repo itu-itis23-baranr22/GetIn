@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
+import PasswordField from '@/components/PasswordField'
 import TextField from '@/components/TextField'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -50,9 +51,8 @@ export default function LoginPage() {
           onChange={(event) => setValues({ ...values, email: event.target.value })}
           error={errors.email}
         />
-        <TextField
+        <PasswordField
           label="Password"
-          type="password"
           autoComplete="current-password"
           value={values.password}
           onChange={(event) => setValues({ ...values, password: event.target.value })}
