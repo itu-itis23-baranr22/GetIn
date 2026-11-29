@@ -4,6 +4,7 @@ Kullanım:
     user: User = Depends(get_current_user)
     dependencies=[Depends(require_role(UserRole.MODERATOR))]
     moderation: ModerationService = Depends(get_moderation_service)
+    extractor: ListingExtractor | None = Depends(get_listing_extractor)
 """
 
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import ApiError
 from app.core.security import TokenClaims, decode_access_token
+from app.listing_ai import ListingExtractor, build_extractor
 from app.models.user import User, UserRole
 from app.moderation import GeminiClassifier, ModerationService, TextClassifier
 from app.repositories import auth_records, users
@@ -114,6 +116,13 @@ def get_moderation_service(
     """İstek başına moderasyon servisi: kuyruk ve anahtar kelimeler veritabanında (#51), böylece
     işaretlenen içerik değişiklikle aynı işlemde kuyruğa yazılır."""
     return ModerationService(classifier, DbKeywordStore(db), DbModerationQueue(db))
+
+
+@lru_cache
+def get_listing_extractor() -> ListingExtractor | None:
+    """Açıklamadan ilan formu dolduran Gemini çağrısı (#48, uygulama boyunca tek); API anahtarı
+    yoksa None ve uç nokta 503 döner (NFR-11). Testler sahtesiyle değiştirir."""
+    return build_extractor()
 
 
 def require_role(*roles: UserRole) -> Callable[..., User]:

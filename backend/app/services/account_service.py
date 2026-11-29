@@ -13,6 +13,7 @@ Silmede yapılanlar:
 - Okul doğrulama verileri silinir: rozet, okul adresinin hash'i, bekleyen doğrulama istekleri ve
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.
+- Açıklamadan ilan formu doldurma isteklerinin günlük sayımı silinir (#48, FR-06.1).
 - Profil verileri silinir: fotoğraf, bio ve ilgi alanları (FR-06.1, US-04); incelemedeki bio'nun
   açık kuyruk kaydı kapanır. Silinmiş hesabın herkese açık profili 404 döner (bkz.
   profile_service.get_public_profile).
@@ -35,6 +36,7 @@ from app.core.errors import field_error
 from app.core.security import TokenClaims, hash_password, verify_password
 from app.models.user import BioStatus, User, UserRole
 from app.repositories import auth_records
+from app.repositories import listing_parse as listing_parse_repo
 from app.repositories import listings as listings_repo
 from app.repositories import verification as verification_repo
 from app.services import club_service, listing_service, participation_service, profile_service
@@ -87,6 +89,9 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     user.password_hash = hash_password(secrets.token_urlsafe(32))
     user.role = UserRole.PARTICIPANT
     user.deleted_at = now
+
+    # FR-06.1: açıklamadan form doldurma isteklerinin sayımı (#48).
+    listing_parse_repo.delete_for_user(db, user.id)
 
     # FR-06.1: bildirimler ve cihaz token'ları (#42).
     notices.delete_all_for_user(db, user.id)
