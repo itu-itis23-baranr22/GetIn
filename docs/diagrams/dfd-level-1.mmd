@@ -1,0 +1,99 @@
+---
+config:
+  layout: elk
+---
+flowchart LR
+    U["User"]
+    M["Moderator"]
+    AI["AI Language Service"]
+    EM["Email Service"]
+    PS["Push Notification Service"]
+    MP["Map Service"]
+    P1(("1.0<br/>Manage<br/>accounts"))
+    P2(("2.0<br/>Manage<br/>listings"))
+    P3(("3.0<br/>Discover and<br/>recommend"))
+    P4(("4.0<br/>Manage<br/>participation"))
+    P5(("5.0<br/>Notify and<br/>communicate"))
+    P6(("6.0<br/>Moderate<br/>content"))
+    P7(("7.0<br/>Rate and<br/>score"))
+    P8(("8.0<br/>Manage<br/>clubs"))
+    D1[("D1 Users")]
+    D2[("D2 Listings")]
+    D3[("D3 Join requests")]
+    D4[("D4 Messages")]
+    D5[("D5 Notifications")]
+    D6[("D6 Ratings")]
+    D7[("D7 Moderation cases")]
+    D8[("D8 Clubs and memberships")]
+
+    U -->|"registration, profile"| P1
+    P1 -->|"account status"| U
+    P1 <-->|"accounts"| D1
+    P1 -->|"verification and reset links"| EM
+    P1 -->|"bio"| P6
+    P6 -->|"bio status"| P1
+
+    U -->|"listing data, description"| P2
+    P2 -->|"form result, listing status"| U
+    P2 -->|"description"| AI
+    AI -->|"filled fields"| P2
+    P2 -->|"address query"| MP
+    MP -->|"position"| P2
+    P2 <-->|"listings"| D2
+    D8 -->|"club, admin rights"| P2
+    P2 -->|"listing text"| P6
+    P6 -->|"listing status"| P2
+    P2 -->|"changes, cancellations"| P5
+
+    U -->|"filters"| P3
+    D1 -->|"interests, scores"| P3
+    D2 -->|"listings"| P3
+    D3 -->|"joined activities"| P3
+    P3 -->|"listing and interest text"| AI
+    AI -->|"embeddings"| P3
+    MP -->|"map tiles"| P3
+    P3 -->|"listings, recommendations, profiles"| U
+
+    U -->|"join request, decision, leave, confirm or decline"| P4
+    P4 -->|"request status, refusal"| U
+    D1 -->|"verification, blocks, limits"| P4
+    D8 -->|"memberships"| P4
+    D2 -->|"capacity, join mode, audience, start"| P4
+    P4 -->|"open / full"| D2
+    P4 <-->|"requests"| D3
+    P4 -->|"events"| P5
+
+    U -->|"message"| P5
+    D3 -->|"board members"| P5
+    P5 -->|"message text"| P6
+    P6 -->|"message status"| P5
+    P5 <-->|"messages"| D4
+    P5 <-->|"notifications"| D5
+    P5 -->|"notifications, messages"| U
+    P5 -->|"push notifications"| PS
+
+    U -->|"report"| P6
+    P6 -->|"report confirmation"| U
+    P6 -->|"text"| AI
+    AI -->|"classification"| P6
+    P6 <-->|"cases"| D7
+    P6 -->|"moderation queue"| M
+    M -->|"decision"| P6
+    P6 -->|"suspension"| D1
+    P6 -->|"decision events"| P5
+
+    U -->|"attendance, ratings"| P7
+    P7 -->|"rating status"| U
+    D2 -->|"end time"| P7
+    D3 -->|"attendees, late cancellations"| P7
+    P7 <-->|"ratings"| D6
+    P7 -->|"trust score"| D1
+    P7 -->|"rating events"| P5
+
+    U -->|"club request, membership request, member changes"| P8
+    P8 -->|"club pages, request status"| U
+    D1 -->|"verification"| P8
+    P8 <-->|"clubs, memberships"| D8
+    P8 -->|"club request"| P6
+    P6 -->|"club decision"| P8
+    P8 -->|"membership events"| P5

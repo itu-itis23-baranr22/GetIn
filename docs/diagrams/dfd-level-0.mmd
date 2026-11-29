@@ -1,0 +1,18 @@
+flowchart LR
+    U["User"]
+    M["Moderator"]
+    AI["AI Language Service"]
+    EM["Email Service"]
+    PS["Push Notification Service"]
+    MP["Map Service"]
+    P0(("0<br/>GetIn"))
+    U -->|"account data, listings, filters, requests,<br/>decisions, messages, ratings, reports, club requests"| P0
+    P0 -->|"statuses, listings, recommendations, profiles,<br/>notifications, messages, club pages"| U
+    M -->|"decisions"| P0
+    P0 -->|"moderation queue"| M
+    P0 -->|"text"| AI
+    AI -->|"classifications, filled fields,<br/>embeddings"| P0
+    P0 -->|"verification and reset links"| EM
+    P0 -->|"push notifications"| PS
+    P0 -->|"address queries"| MP
+    MP -->|"map tiles, positions"| P0

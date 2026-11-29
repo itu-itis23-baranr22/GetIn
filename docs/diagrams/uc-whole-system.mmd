@@ -1,0 +1,66 @@
+flowchart LR
+    UT01["UT-01<br/>Visitor"]
+    UT02["UT-02<br/>Participant"]
+    UT03["UT-03<br/>Organizer"]
+    UT04["UT-04<br/>Verified Student"]
+    UT05["UT-05<br/>Club Administrator"]
+    UT06["UT-06<br/>Moderator"]
+    subgraph S["GetIn — system boundary"]
+        UC01(["UC-01: Register and Sign In"])
+        UC02(["UC-02: Manage Profile and Account"])
+        UC03(["UC-03: Verify School Email"])
+        UC08(["UC-08: Discover Activities"])
+        UC09(["UC-09: Request to Join Activity"])
+        UC11(["UC-11: Leave Activity and Promote from Waitlist"])
+        UC12(["UC-12: Receive Notifications"])
+        UC13(["UC-13: Use Activity Message Board"])
+        UC14(["UC-14: Rate Participants after Activity"])
+        UC16(["UC-16: Get Activity Recommendations"])
+        UC18(["UC-18: Report Content or User"])
+        UC04(["UC-04: Create Activity Listing"])
+        UC05(["UC-05: Create Listing from a Description"])
+        UC06(["UC-06: Edit or Cancel Listing"])
+        UC10(["UC-10: Review Join Requests"])
+        UC15(["UC-15: Mark Attendance"])
+        UC07(["UC-07: Manage Club and Publish Official Event"])
+        UC19(["UC-19: Review Reports and Flagged Content"])
+        UC17(["UC-17: Check Content Automatically"])
+    end
+    UT07["UT-07<br/>Email Service"]
+    UT08["UT-08<br/>Push Notification Service"]
+    UT09["UT-09<br/>AI Language Service"]
+    UT10["UT-10<br/>Map Service"]
+    UT01 --- UC01
+    UT01 --- UC08
+    UT02 --- UC02
+    UT02 --- UC03
+    UT02 --- UC04
+    UT02 --- UC07
+    UT02 --- UC08
+    UT02 --- UC09
+    UT02 --- UC11
+    UT02 --- UC12
+    UT02 --- UC13
+    UT02 --- UC14
+    UT02 --- UC16
+    UT02 --- UC18
+    UT02 --- UC05
+    UT03 --- UC06
+    UT03 --- UC10
+    UT03 --- UC11
+    UT03 --- UC13
+    UT03 --- UC14
+    UT03 --- UC15
+    UT04 --- UC07
+    UT05 --- UC07
+    UT06 --- UC19
+    UC01 --- UT07
+    UC03 --- UT07
+    UC12 --- UT08
+    UC05 --- UT09
+    UC17 --- UT09
+    UC04 --- UT10
+    UC08 --- UT10
+    UT03 ==>|"is a"| UT02
+    UT04 ==>|"is a"| UT02
+    UT05 ==>|"is a"| UT04

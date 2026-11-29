@@ -1,0 +1,18 @@
+flowchart LR
+    UT01["UT-01<br/>Visitor"]
+    UT02["UT-02<br/>Participant"]
+    subgraph S["Account & school email verification"]
+        UC01(["UC-01: Register and Sign In"])
+        UC02(["UC-02: Manage Profile and Account"])
+        UC03(["UC-03: Verify School Email"])
+        UC17(["UC-17: Check Content Automatically"])
+    end
+    UT07["UT-07<br/>Email Service"]
+    UT09["UT-09<br/>AI Language Service"]
+    UT01 --- UC01
+    UT02 --- UC02
+    UT02 --- UC03
+    UC01 --- UT07
+    UC03 --- UT07
+    UC17 --- UT09
+    UC02 -.->|«include»| UC17

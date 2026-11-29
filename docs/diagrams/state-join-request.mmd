@@ -1,0 +1,28 @@
+stateDiagram-v2
+    direction LR
+    state check <<choice>>
+    [*] --> check : request (FR-22.1)
+    check --> [*] : refused - not eligible, duplicate or rejected before (FR-22)
+    check --> pending : approval required, place free (FR-23.1)
+    check --> approved : open mode, place free (FR-23.2)
+    check --> waitlisted : no free place, FIFO (FR-24.2)
+    pending --> approved : organizer approves, place free (FR-23.1, FR-23.4)
+    pending --> rejected : organizer rejects (FR-23.1)
+    pending --> waitlisted : listing becomes full (FR-24.3)
+    waitlisted --> offered : first in line when a place frees (FR-25.1, FR-25.3)
+    waitlisted --> rejected : organizer rejects (FR-23.1)
+    offered --> approved : confirmed before deadline and start (FR-25.2)
+    offered --> expired : not confirmed in time (FR-25.3)
+    pending --> expired : activity starts (FR-22.4)
+    waitlisted --> expired : activity starts (FR-22.4)
+    offered --> expired : activity starts (FR-22.4)
+    pending --> withdrawn : user withdraws (FR-26.1)
+    waitlisted --> withdrawn : user withdraws (FR-26.1)
+    offered --> withdrawn : user declines (FR-25.3)
+    approved --> withdrawn : user leaves (FR-26.1, FR-06.3)
+    approved --> removed : organizer removes (FR-23.5)
+    withdrawn --> check : new request
+    expired --> check : new request
+    approved --> [*] : activity completed, kept as participation
+    rejected --> [*]
+    removed --> [*]
