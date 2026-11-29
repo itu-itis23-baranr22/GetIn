@@ -36,3 +36,24 @@ successes and their endpoint-specific problems. Outside this fixture slice,
 the previous review still tracks account deletion, listing detail, notification
 types and message syncing. Prism integration is pending the YAML fix and a
 smoke test with the updated contract.
+
+## Listing, participation and club scenarios
+
+| Mobile fixture | PR #62 example | HTTP operation |
+| --- | --- | --- |
+| `listingDetailResponses.asApprovedParticipant` | `ListingDetailParticipant` | `GET /listings/{listingId}` → 200 |
+| `listingDetailResponses.asVisitor` | `ListingDetailVisitor` | `GET /listings/{listingId}` → 200 |
+| `joinRequestResponses.pending` | `JoinRequestPending` | `POST /listings/{listingId}/join-requests` → 201 |
+| `joinRequestResponses.waitlisted` | `JoinRequestWaitlisted` | `POST /listings/{listingId}/join-requests` → 201 |
+| `createClubPendingResponse` | `ClubPending` | `POST /clubs` → 201 |
+
+The five example bodies were extracted from the draft after quoting two invalid
+YAML lines in memory. Listing category IDs use the backend seed and active listing
+details include the backend's `cancelledAt: null`.
+
+These scenarios remain **provisional**. The sample participant distance is draft
+data: current listing detail leaves `distanceKm` null. Listing organizer avatar
+and rated trust values and participation applicant rating counts are draft data:
+the current backend summary builders use default photo/trust fields. Display
+names, club and university IDs, dates, queue position and location are sample
+values. Verify the API scenarios and named examples again after PR #62 is updated.
