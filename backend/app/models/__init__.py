@@ -5,6 +5,7 @@ from app.models.auth import LoginAttempt, RevokedToken
 from app.models.base import Base
 from app.models.category import Category
 from app.models.club import Club, ClubMember
+from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.listing import Listing
 from app.models.message import BoardMessage
 from app.models.moderation import (
@@ -29,6 +30,8 @@ __all__ = [
     "BioStatus",
     "BoardMessage",
     "Category",
+    "CategoryEmbedding",
+    "ListingEmbedding",
     "Club",
     "ClubMember",
     "DisabledPushType",

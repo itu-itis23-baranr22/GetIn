@@ -70,16 +70,15 @@ def add_user(connection) -> str:
     return user_id
 
 
-def test_0009_is_the_head_of_a_single_chain(database):
+def test_0009_is_part_of_a_single_chain(database):
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0009_profiles"]
+    assert len(script.get_heads()) == 1
     assert script.get_revision("0009_profiles").down_revision == "0008_moderation"
-    # One linear chain 0001 – 0009, no branches.
-    assert [revision.revision[:4] for revision in script.walk_revisions()] == [
-        f"{number:04}" for number in range(9, 0, -1)
-    ]
+    # One linear chain 0001, 0002, ... without gaps or branches.
+    numbers = [revision.revision[:4] for revision in script.walk_revisions()]
+    assert numbers == [f"{number:04}" for number in range(len(numbers), 0, -1)]
 
 
 def test_whole_chain_runs_up_and_down_with_foreign_keys(database):
