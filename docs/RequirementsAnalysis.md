@@ -424,11 +424,11 @@ Organizer and Verified Student specialise Participant, and Club Administrator sp
 | T-14 | FR-44–FR-46 | UC-02, UC-04, UC-06, UC-13, UC-17, UC-19 | SC-02, SC-08, SC-14 |
 | T-15 | FR-47–FR-52, FR-56, FR-57 | UC-01, UC-03, UC-14, UC-15, UC-18, UC-19 | SC-06, SC-08, SC-14, SC-15 |
 
-Each use case gives actors, requirements, pre-condition, main flow (A = actor, S = system), alternative (A#) and exception (E#) flows with their branching step, and post-condition.
+Each use case gives actors, tasks, requirements, pre-condition, main flow (A = actor, S = system), alternative (A#) and exception (E#) flows with their branching step, and post-condition.
 
 #### 3.4.2 UC-01 — Register and Sign In
 
-**Actors** UT-01 Visitor; UT-07 Email Service; **Requirements** FR-01, FR-02, FR-05, FR-56, FR-58; **Pre** not signed in.
+**Actors** UT-01 Visitor; UT-07 Email Service; **Tasks** T-04, T-05, T-15; **Requirements** FR-01, FR-02, FR-05, FR-56, FR-58; **Pre** not signed in.
 
 1. A: Enters name, email, password, 18+ declaration, privacy consent. 2. S: Validates (NFR-19). 3. S: Creates the account, signs in.
 
@@ -438,7 +438,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.3 UC-02 — Manage Profile and Account
 
-**Actors** UT-02 Participant; **Requirements** FR-04, FR-06, FR-44, FR-53; **Pre** signed in.
+**Actors** UT-02 Participant; **Tasks** T-04, T-14; **Requirements** FR-04, FR-06, FR-44, FR-53; **Pre** signed in.
 
 1. A: Edits the profile. 2. S: Validates, checks the bio (UC-17). 3. S: Shows it.
 
@@ -448,7 +448,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.4 UC-03 — Verify School Email
 
-**Actors** UT-02 Participant; UT-07 Email Service; **Requirements** FR-07, FR-08, FR-56; **Pre** signed in, not verified.
+**Actors** UT-02 Participant; UT-07 Email Service; **Tasks** T-04, T-05, T-15; **Requirements** FR-07, FR-08, FR-56; **Pre** signed in, not verified.
 
 1. A: Enters a university address. 2. S: Checks the domain, emails a link. 3. A: Opens it. 4. S: Marks verified, shows the badge.
 
@@ -458,7 +458,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.5 UC-04 — Create Activity Listing
 
-**Actors** UT-02 Participant, then UT-03 Organizer; UT-10 Map Service; **Requirements** FR-09, FR-10, FR-13, FR-44, FR-55; **Pre** signed in, not suspended.
+**Actors** UT-02 Participant, then UT-03 Organizer; UT-10 Map Service; **Tasks** T-05, T-06, T-08, T-09, T-14; **Requirements** FR-09, FR-10, FR-13, FR-44, FR-55; **Pre** signed in, not suspended.
 
 1. A: Fills the form, meeting point, join mode and optional audience (FR-09, FR-10.1). 2. S: Validates, checks the text (UC-17). 3. S: Publishes; exact point private (FR-13).
 
@@ -468,7 +468,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.6 UC-05 — Create Listing from a Description
 
-**Actors** UT-02 Participant; UT-09 AI Language Service; **Requirements** FR-41, FR-42, FR-43; **Pre** the UC-04 form is open.
+**Actors** UT-02 Participant; UT-09 AI Language Service; **Tasks** T-13; **Requirements** FR-41, FR-42, FR-43; **Pre** the UC-04 form is open.
 
 1. A: Types a description. 2. S: Fills stated fields only (FR-41, FR-43). 3. A: Reviews, publishes in UC-04 (FR-42).
 
@@ -478,7 +478,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.7 UC-06 — Edit or Cancel Listing
 
-**Actors** UT-03 Organizer; **Requirements** FR-03, FR-11, FR-12, FR-37, FR-44; **Pre** own listing, not started.
+**Actors** UT-03 Organizer; **Tasks** T-04, T-06, T-11, T-14; **Requirements** FR-03, FR-11, FR-12, FR-37, FR-44; **Pre** own listing, not started.
 
 1. A: Changes values. 2. S: Validates, checks text (UC-17), saves. 3. S: Notifies participants of schedule changes.
 
@@ -488,7 +488,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.8 UC-07 — Manage Club and Publish Official Event
 
-**Actors** UT-04 Verified Student, UT-05 Club Administrator; UT-02 Participant; **Requirements** FR-14–FR-17; **Pre** verified student or club administrator.
+**Actors** UT-04 Verified Student, UT-05 Club Administrator; UT-02 Participant; **Tasks** T-07; **Requirements** FR-14–FR-17; **Pre** verified student or club administrator.
 
 1. A: Requests a club. 2. S: After approval (UC-19 A2), makes the requester administrator. 3. A: Manages members (FR-15). 4. A: Publishes official events, optionally members-only (UC-04, FR-16).
 
@@ -498,7 +498,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.9 UC-08 — Discover Activities
 
-**Actors** UT-02 Participant, UT-01 Visitor; UT-10 Map Service; **Requirements** FR-13, FR-18–FR-21, FR-53; **Pre** none.
+**Actors** UT-02 Participant, UT-01 Visitor; UT-10 Map Service; **Tasks** T-04, T-06, T-08; **Requirements** FR-13, FR-18–FR-21, FR-53; **Pre** none.
 
 1. A: Opens Discover. 2. S: Lists and maps listings by public area. 3. A: Filters or searches, opens one. 4. S: Shows details, organizer profile and "Request to join" (UC-09).
 
@@ -508,7 +508,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.10 UC-09 — Request to Join Activity
 
-**Actors** UT-02 Participant; **Requirements** FR-09, FR-16, FR-22–FR-24, FR-38, FR-55; **Pre** signed in, listing not started.
+**Actors** UT-02 Participant; **Tasks** T-05, T-06, T-07, T-09, T-11; **Requirements** FR-09, FR-16, FR-22–FR-24, FR-38, FR-55; **Pre** signed in, listing not started.
 
 1. A: Requests to join, optionally with a message. 2. S: Checks restrictions and limits. 3. S: Records it; approves if *open* with a free place. 4. S: Notifies (UC-12).
 
@@ -518,7 +518,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.11 UC-10 — Review Join Requests
 
-**Actors** UT-03 Organizer; **Requirements** FR-23, FR-24, FR-53, FR-54; **Pre** own listing with pending requests.
+**Actors** UT-03 Organizer; **Tasks** T-04, T-09, T-11; **Requirements** FR-23, FR-24, FR-53, FR-54; **Pre** own listing with pending requests.
 
 1. A: Opens requests. 2. S: Shows messages, profiles, badges. 3. A: Approves or rejects. 4. S: Notifies (UC-12).
 
@@ -528,7 +528,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.12 UC-11 — Leave Activity and Promote from Waitlist
 
-**Actors** UT-02 Participant; UT-03 Organizer; **Requirements** FR-23, FR-25, FR-26; **Pre** approved or waiting; not started.
+**Actors** UT-02 Participant; UT-03 Organizer; **Tasks** T-09; **Requirements** FR-23, FR-25, FR-26; **Pre** approved or waiting; not started.
 
 1. A: Leaves after confirmation. 2. S: Records a late cancellation if applicable (FR-26). 3. S: Offers the place to the first waitlisted person. 4. A (offered person): Confirms in time. 5. S: Approves them.
 
@@ -538,7 +538,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.13 UC-12 — Receive Notifications
 
-**Actors** UT-02 Participant; UT-08 Push Notification Service; **Requirements** FR-27–FR-29; **Pre** an FR-27 event, or a start in 24 or 2 hours.
+**Actors** UT-02 Participant; UT-08 Push Notification Service; **Tasks** T-09; **Requirements** FR-27–FR-29; **Pre** an FR-27 event, or a start in 24 or 2 hours.
 
 1. S: Creates in-app notifications. 2. S: Pushes where allowed. 3. A: Opens one. 4. S: Shows its target.
 
@@ -548,7 +548,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.14 UC-13 — Use Activity Message Board
 
-**Actors** UT-02 Participant (approved), UT-03 Organizer; **Requirements** FR-30–FR-32, FR-44; **Pre** organizer or approved participant.
+**Actors** UT-02 Participant (approved), UT-03 Organizer; **Tasks** T-10, T-14; **Requirements** FR-30–FR-32, FR-44; **Pre** organizer or approved participant.
 
 1. A: Sends a message. 2. S: Checks it (UC-17), shows it and notifies members. 3. S: Shows others' new messages (FR-31).
 
@@ -558,7 +558,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.15 UC-14 — Rate Participants after Activity
 
-**Actors** UT-02 Participant, UT-03 Organizer as attendees; **Requirements** FR-34, FR-35, FR-38, FR-57; **Pre** attendance final, window open.
+**Actors** UT-02 Participant, UT-03 Organizer as attendees; **Tasks** T-11, T-15; **Requirements** FR-34, FR-35, FR-38, FR-57; **Pre** attendance final, window open.
 
 1. A: Opens the rating notification. 2. S: Lists attendees. 3. A: Gives 1–5 stars each. 4. S: Stores them hidden.
 
@@ -568,7 +568,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.16 UC-15 — Mark Attendance
 
-**Actors** UT-03 Organizer; **Requirements** FR-33, FR-36, FR-37, FR-54, FR-57; **Pre** the activity has ended and is completed (FR-33.1).
+**Actors** UT-03 Organizer; **Tasks** T-11, T-15; **Requirements** FR-33, FR-36, FR-37, FR-54, FR-57; **Pre** the activity has ended and is completed (FR-33.1).
 
 1. A: Marks each participant within 24 hours. 2. S: Notifies no-shows (FR-27.3, FR-57.1), opens rating (UC-14). 3. S: After the window, updates scores and badges.
 
@@ -578,7 +578,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.17 UC-16 — Get Activity Recommendations
 
-**Actors** UT-02 Participant; **Requirements** FR-39, FR-40; **Pre** signed in.
+**Actors** UT-02 Participant; **Tasks** T-12; **Requirements** FR-39, FR-40; **Pre** signed in.
 
 1. A: Opens home. 2. S: Shows up to 10 recommendations (FR-39), from interests if nothing joined (FR-40). 3. A: Opens one (UC-08 step 4).
 
@@ -588,7 +588,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.18 UC-17 — Check Content Automatically
 
-**Actors** UT-09 AI Language Service; started by the system from UC-02, UC-04, UC-06, UC-13; **Requirements** FR-44–FR-46; **Pre** a listing, message or bio was saved.
+**Actors** UT-09 AI Language Service; started by the system from UC-02, UC-04, UC-06, UC-13; **Tasks** T-14; **Requirements** FR-44–FR-46; **Pre** a listing, message or bio was saved.
 
 1. S: Has the text classified (FR-44). 2. S: Publishes safe content.
 
@@ -598,7 +598,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.19 UC-18 — Report Content or User
 
-**Actors** UT-02 Participant; **Requirements** FR-47; **Pre** signed in.
+**Actors** UT-02 Participant; **Tasks** T-15; **Requirements** FR-47; **Pre** signed in.
 
 1. A: Reports a listing, message or profile with a reason. 2. S: Queues and confirms it.
 
@@ -608,7 +608,7 @@ Each use case gives actors, requirements, pre-condition, main flow (A = actor, S
 
 #### 3.4.20 UC-19 — Review Reports and Flagged Content
 
-**Actors** UT-06 Moderator; **Requirements** FR-03, FR-46, FR-48–FR-52, FR-56, FR-57; **Pre** moderator role.
+**Actors** UT-06 Moderator; **Tasks** T-04, T-05, T-07, T-11, T-14, T-15; **Requirements** FR-03, FR-46, FR-48–FR-52, FR-56, FR-57; **Pre** moderator role.
 
 1. A: Opens the queue. 2. A: Restores or removes an item. 3. A: Optionally suspends or bans the author. 4. S: Applies it, notifies users (UC-12), logs it if NFR-20 is implemented.
 
@@ -738,7 +738,7 @@ GetIn (process 0) receives account data, listings, requests, messages, ratings a
 
 ![dfd-level-1](images/dfd-level-1.png)
 
-Each process keeps its store: 1.0 accounts (D1), 2.0 listings (D2), 4.0 join requests (D3), 5.0 messages and notifications (D4, D5), 6.0 moderation cases (D7), 7.0 ratings (D6), 8.0 clubs (D8). 3.0 reads D1–D3 for discovery and recommendations. Each process returns its result to the user; 6.0 checks text for 1.0, 2.0 and 5.0 and shows moderators the queue.
+Each process keeps its store: 1.0 accounts (D1), 2.0 listings (D2), 4.0 join requests (D3), 5.0 messages and notifications (D4, D5), 6.0 moderation cases (D7), 7.0 ratings (D6), 8.0 clubs (D8). 3.0 reads D1–D3 for discovery and recommendations. Only the main flows are drawn: every process also returns its result to the user and sends events to 5.0, and 6.0 also checks bios (1.0) and club requests (8.0).
 
 #### 5.3.3 Level 2 — 4.0 Manage participation
 

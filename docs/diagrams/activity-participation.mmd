@@ -1,9 +1,9 @@
 flowchart TB
     subgraph PA["Participant"]
         A1(["Send join request"])
+        A4(["Refused, reason shown"])
         A2{"Confirm offer<br/>in time?"}
         A5["Leave activity<br/>(FR-26)"]
-        A4(["Refused, reason shown"])
         A3(["Status shown: approved, pending,<br/>waitlisted or rejected"])
     end
     subgraph SY["System"]
@@ -13,14 +13,14 @@ flowchart TB
         S4["Store as pending"]
         S5["Approve"]
         S6["Add to waitlist<br/>(FIFO, FR-24.2)"]
-        S7["Place freed: offer to<br/>first in line (FR-25.1)"]
-        S8["Offer expires or is declined;<br/>next in line (FR-25.3)"]
         S10["Reject"]
         S9["Notify (FR-27)"]
+        S7["Place freed: offer to<br/>first in line (FR-25.1)"]
+        S8["Offer expires or is declined;<br/>next in line (FR-25.3)"]
     end
     subgraph OR["Organizer"]
-        O1{"Approve?<br/>(FR-23.1)"}
         O2["Remove participant<br/>(FR-23.5)"]
+        O1{"Approve?<br/>(FR-23.1)"}
     end
     A1 --> S1
     S1 -->|no| A4
