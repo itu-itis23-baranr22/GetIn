@@ -27,7 +27,7 @@ from app.models.notification import (
 )
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.schemas.common import ISTANBUL
-from app.services.push import PushMessage, PushSender
+from app.services.push import DEVICE_NOT_REGISTERED, PushMessage, PushSender
 
 T = NotificationType
 
@@ -312,14 +312,18 @@ def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit
     delivered = 0
     for notification in pending:
         disabled = db.get(DisabledPushType, (notification.user_id, notification.type))
-        tokens = list(
-            db.scalars(select(PushToken.token).where(PushToken.user_id == notification.user_id))
+        tokens = dict(
+            db.execute(
+                select(PushToken.token, PushToken.updated_at).where(
+                    PushToken.user_id == notification.user_id
+                )
+            ).all()
         )
         if disabled is not None or not tokens:
             notification.push_status = PushStatus.SKIPPED.value
             continue
         message = PushMessage(
-            tokens=tokens,
+            tokens=list(tokens),
             title=notification.title,
             body=notification.body,
             data={
@@ -334,19 +338,43 @@ def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit
             },
         )
         try:
-            sender.send(message)
+            tickets = sender.send(message)
         except Exception:
-            notification.push_attempts += 1
-            if notification.push_attempts >= MAX_PUSH_ATTEMPTS:
-                notification.push_status = PushStatus.FAILED.value
-            else:
-                delay = PUSH_RETRY_BASE * 2 ** (notification.push_attempts - 1)
-                notification.push_next_attempt_at = now + delay
+            # Mevcut göndericilerin hata sözleşmesi korunur.
+            _retry_push(notification, now)
             continue
+
+        if tickets is not None:
+            for ticket in tickets:
+                if ticket.error == DEVICE_NOT_REGISTERED:
+                    # Yanıt beklenirken token yeniden kaydedilmiş veya hesap değiştirmiş olabilir.
+                    db.execute(
+                        delete(PushToken).where(
+                            PushToken.token == ticket.token,
+                            PushToken.user_id == notification.user_id,
+                            PushToken.updated_at == tokens[ticket.token],
+                        )
+                    )
+            if not any(ticket.ticket_id is not None for ticket in tickets):
+                if any(ticket.retryable for ticket in tickets):
+                    _retry_push(notification, now)
+                else:
+                    notification.push_status = PushStatus.FAILED.value
+                continue
+            # Cihaz bazında kuyruk tutulana kadar başarılı cihazlara yeniden gönderme.
         notification.push_status = PushStatus.SENT.value
         delivered += 1
     db.commit()
     return delivered
+
+
+def _retry_push(notification: Notification, now: datetime) -> None:
+    notification.push_attempts += 1
+    if notification.push_attempts >= MAX_PUSH_ATTEMPTS:
+        notification.push_status = PushStatus.FAILED.value
+    else:
+        delay = PUSH_RETRY_BASE * 2 ** (notification.push_attempts - 1)
+        notification.push_next_attempt_at = now + delay
 
 
 # ───────── kullanıcı uç noktaları ─────────
