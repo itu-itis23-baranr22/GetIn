@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.core.errors import ApiError
+from app.core.errors import ApiError, unauthenticated
 from app.models.category import Category, category_id_for
 from app.models.listing import Difficulty
 from app.models.user import User
@@ -111,8 +111,16 @@ def build_draft(
 def _count_request(db: Session, user: User, now: datetime) -> None:
     """Counts this request or refuses it with 429. Committed before the AI call: a failed call
     still counts, and no transaction stays open while the AI service answers."""
-    # Concurrent requests of the same user wait here, so the 21st cannot slip through.
-    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    # Concurrent requests of the same user wait here, so the 21st cannot slip through. The row is
+    # read again under the lock: an account deleted after this request signed in is seen here.
+    # `key_share` (FOR NO KEY UPDATE on PostgreSQL), the lock of account deletion and profile
+    # edits (#83): they wait for each other, but the foreign key checks (FOR KEY SHARE) of
+    # transactions that write a notification for this user do not wait. `of`:
+    # verified_university is loaded with an outer join, which PostgreSQL cannot lock.
+    db.refresh(user, with_for_update={"of": User, "key_share": True})
+    # FR-06.1: no count is left for a deleted account.
+    if user.is_deleted:
+        raise unauthenticated()
     day_start = now.astimezone(ISTANBUL).replace(hour=0, minute=0, second=0, microsecond=0)
     if repo.count_since(db, user.id, day_start) >= DAILY_PARSE_LIMIT:
         next_day = day_start + timedelta(days=1)

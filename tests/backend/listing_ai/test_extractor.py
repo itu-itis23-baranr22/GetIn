@@ -147,6 +147,23 @@ def test_invalid_answer_makes_the_extractor_unavailable(text):
         extract(extractor)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # json.loads raises a plain ValueError, not JSONDecodeError (int_max_str_digits).
+        '{"capacity": ' + "6" * 5000 + "}",
+        # json.loads raises RecursionError.
+        '{"title": ' + "[" * 100_000 + "]" * 100_000 + "}",
+    ],
+    ids=["integer_too_long", "nested_too_deep"],
+)
+def test_nfr11_answers_json_cannot_read_make_the_extractor_unavailable(text):
+    extractor, _ = _extractor(_response(text=text))
+
+    with pytest.raises(ExtractionUnavailable):
+        extract(extractor)
+
+
 def test_empty_answer_makes_the_extractor_unavailable():
     extractor, _ = _extractor(_response(text=None))
 

@@ -5,6 +5,11 @@ is spent. A refused request (429, 422) and a 503 without an API key do not reach
 FakeClock: 2026-11-20 09:00 UTC = 12:00 in Istanbul; the day ends at 21:00 UTC.
 """
 
+import re
+
+from sqlalchemy import event
+from sqlalchemy.dialects import postgresql
+
 from app.api.deps import get_listing_extractor
 
 from ..auth.conftest import API, PASSWORD
@@ -12,6 +17,12 @@ from .conftest import assert_problem, parse, parse_request_count, sign_up
 
 DESCRIPTION = "Cumartesi Belgrad Ormanı'nda yürüyüş"
 SECONDS_TO_ISTANBUL_MIDNIGHT = 12 * 60 * 60
+# The row lock clause that ends a locking SELECT on PostgreSQL.
+LOCK_CLAUSE = re.compile(r"FOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)(?: OF [\w, ]+)?$")
+
+
+def delete_account(client, headers):
+    return client.request("DELETE", f"{API}/users/me", json={"password": PASSWORD}, headers=headers)
 
 
 def use_up_the_day(client, headers, times: int = 20) -> None:
@@ -108,10 +119,51 @@ def test_fr06_1_account_deletion_deletes_the_counts(client, session_factory):
     other = sign_up(client, "mert@example.com", "Mert Can")
     use_up_the_day(client, other, times=2)
 
-    response = client.request(
-        "DELETE", f"{API}/users/me", json={"password": PASSWORD}, headers=headers
-    )
+    response = delete_account(client, headers)
 
     assert response.status_code == 204, response.text
     # Only the other user's requests are left.
     assert parse_request_count(session_factory) == 2
+
+
+def test_fr06_1_account_deleted_after_sign_in_gets_401_and_no_count(
+    client, organizer, extractor, session_factory
+):
+    """On PostgreSQL the request waits for the deletion at the user row lock, then reads the row
+    again. SQLite has no row locks: the deletion runs in the extractor dependency, which FastAPI
+    resolves after the signed-in user and before the count."""
+    deletions = []
+
+    def delete_then_extractor():
+        deletions.append(delete_account(client, organizer))
+        return extractor
+
+    client.app.dependency_overrides[get_listing_extractor] = delete_then_extractor
+
+    response = parse(client, organizer, DESCRIPTION)
+
+    assert [deletion.status_code for deletion in deletions] == [204]
+    assert_problem(response, 401, "UNAUTHENTICATED")
+    assert parse_request_count(session_factory) == 0
+    assert extractor.calls == []
+
+
+def test_the_count_locks_the_user_row_for_no_key_update(client, organizer, session_factory):
+    """The lock of account deletion and profile edits (#83): FOR UPDATE would also make the
+    foreign key checks (FOR KEY SHARE) of notifications for this user wait. SQLite leaves the
+    lock out of its SQL, so each SELECT is compiled for PostgreSQL."""
+    locks = []
+
+    def record(state) -> None:
+        if state.is_select:
+            sql = str(state.statement.compile(dialect=postgresql.dialect()))
+            if match := LOCK_CLAUSE.search(sql):
+                locks.append(match.group())
+
+    event.listen(session_factory, "do_orm_execute", record)
+    try:
+        assert parse(client, organizer, DESCRIPTION).status_code == 200
+    finally:
+        event.remove(session_factory, "do_orm_execute", record)
+
+    assert locks == ["FOR NO KEY UPDATE OF users"]

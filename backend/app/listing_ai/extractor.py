@@ -35,7 +35,9 @@ def parse_response(raw: str | None) -> Answer:
         raise ExtractionUnavailable("empty answer")
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    # JSONDecodeError is a ValueError. A plain ValueError comes from an integer longer than
+    # Python's limit (4300 digits), RecursionError from arrays or objects nested too deep.
+    except (ValueError, RecursionError) as exc:
         raise ExtractionUnavailable("answer is not JSON") from exc
     if not isinstance(data, dict):
         raise ExtractionUnavailable("answer is not a JSON object")
