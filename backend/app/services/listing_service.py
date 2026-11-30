@@ -29,8 +29,8 @@ from app.schemas.listing import (
     ListingUpdateRequest,
     LocationInput,
 )
+from app.services import club_service, participation_service
 from app.services import notification_service as notices
-from app.services import participation_service
 from app.services.geo import resolve_public_area
 
 # FR-55 (Should): kullanıcı başına günde en fazla 5 yeni ilan (İstanbul günü).
@@ -136,10 +136,7 @@ def _resolve_audience(
     club_id: uuid.UUID | None,
 ) -> uuid.UUID | None:
     """FR-09, FR-16: kitle ile üniversite/kulüp alanlarının uyumu. Saklanacak üniversiteyi döner."""
-    if club_id is not None:
-        # Kulüp hesapları #40 (WBS-7.1) ile gelecek; o zamana kadar hiçbir kulüp yoktur.
-        raise field_error("clubId", "unknown_club", "This club does not exist.")
-    if audience is Audience.CLUB_MEMBERS:
+    if audience is Audience.CLUB_MEMBERS and club_id is None:
         raise field_error(
             "audience",
             "club_event_required",
@@ -232,6 +229,8 @@ def create_listing(
     _check_start_time(data.start_time, now)
     _check_daily_limit(db, organizer, now)
     _check_category(db, data.category_id)
+    if data.club_id is not None:
+        club_service.check_can_publish(db, data.club_id, organizer)
     university_id = _resolve_audience(
         db, data.audience, data.restricted_university_id, data.club_id
     )
@@ -250,6 +249,7 @@ def create_listing(
         join_mode=data.join_mode,
         audience=data.audience,
         restricted_university_id=university_id,
+        club_id=data.club_id,
         status=ListingStatus.OPEN,
         moderation_status=ModerationStatus.VISIBLE,
         created_at=now,
@@ -259,6 +259,10 @@ def create_listing(
     _apply_cost(listing, data.cost)
     db.add(listing)
     _moderate(db, moderation, listing, is_edit=False)
+    if data.club_id is not None:
+        # Moderasyon (yapay zekâ çağrısı) sürerken yöneticilik kalkmış olabilir: üye satırı
+        # kilitlenerek yeniden bakılır.
+        club_service.check_can_publish(db, data.club_id, organizer, lock=True)
 
     db.commit()
     db.refresh(listing)
@@ -312,7 +316,18 @@ def update_listing(
         else:
             # Kitle değişince eski üniversite kısıtı kendiliğinden kalkar.
             university_id = None
-        listing.restricted_university_id = _resolve_audience(db, audience, university_id, None)
+        if listing.club_id is not None and (
+            (audience is Audience.CLUB_MEMBERS) != (listing.audience is Audience.CLUB_MEMBERS)
+        ):
+            # Sözleşme: kulüp üyelerine açık olma düzenlemeyle değişmez.
+            raise field_error(
+                "audience",
+                "club_members_fixed",
+                "Whether an event is limited to club members cannot be changed after publishing.",
+            )
+        listing.restricted_university_id = _resolve_audience(
+            db, audience, university_id, listing.club_id
+        )
         listing.audience = audience
 
     old_schedule = (listing.start_time, listing.duration_minutes)
@@ -413,3 +428,14 @@ def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: s
 def can_view(listing: Listing, viewer: User | None) -> bool:
     """İlan bu kullanıcıya gösterilebilir mi (moderasyon ve taslak kuralları, FR-45)."""
     return _is_visible_to(listing, viewer)
+
+
+# ───────── kulüp sayfası (FR-17.1, US-15-S3) ─────────
+
+
+def club_events(
+    db: Session, club_id: uuid.UUID, page: int, page_size: int
+) -> tuple[list[Listing], int]:
+    """Kulübün yaklaşan resmi etkinlikleri, başlangıca göre. İncelemedeki, iptal edilen ve başlamış
+    ilanlar görünmez. Yalnızca üyelere açık etkinlikler de listelenir; katılım ayrıca denetlenir."""
+    return repo.upcoming_club_events(db, club_id, clock.now(), page, page_size)

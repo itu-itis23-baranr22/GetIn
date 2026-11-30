@@ -18,6 +18,7 @@ ilanın veritabanı oturumuna eklenir ve değişiklikle aynı işlemde kaydedili
 """
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import clock
 from app.core.errors import ApiError
+from app.models.club import ClubMember
 from app.models.listing import Audience, JoinMode, Listing, ListingStatus, ModerationStatus
 from app.models.participation import ACTIVE_STATUSES, JoinRequest, JoinRequestStatus
 from app.models.user import User
@@ -332,8 +334,14 @@ def _check_daily_limit(db: Session, user: User, now: datetime) -> None:
         )
 
 
-def _check_restriction(listing: Listing, user: User) -> None:
-    """FR-09, US-08-S1, S2: kısıtlı ilanlara yalnızca uygun doğrulanmış öğrenciler katılabilir."""
+def member_club_ids(db: Session, user_id: uuid.UUID) -> frozenset[uuid.UUID]:
+    """Kullanıcının üyesi olduğu kulüpler (yönetici dahil)."""
+    return frozenset(db.scalars(select(ClubMember.club_id).where(ClubMember.user_id == user_id)))
+
+
+def _check_restriction(listing: Listing, user: User, club_ids: Collection[uuid.UUID]) -> None:
+    """FR-09, US-08-S1, S2: kısıtlı ilanlara yalnızca uygun doğrulanmış öğrenciler; FR-16.2,
+    US-15-S2: kulüp üyelerine açık resmi etkinliğe yalnızca kulübün üyeleri katılabilir."""
     if listing.audience is Audience.VERIFIED_STUDENTS and user.verified_university_id is None:
         raise ApiError(
             403,
@@ -352,6 +360,13 @@ def _check_restriction(listing: Listing, user: User) -> None:
             "RESTRICTED_LISTING",
             "Listing restricted",
             f"This activity is only open to verified students of {name}.",
+        )
+    if listing.audience is Audience.CLUB_MEMBERS and listing.club_id not in club_ids:
+        raise ApiError(
+            403,
+            "RESTRICTED_LISTING",
+            "Listing restricted",
+            "This activity is only open to members of the club.",
         )
 
 
@@ -400,7 +415,8 @@ def create_request(
             "Request not possible",
             "The organizer declined your participation in this activity.",
         )
-    _check_restriction(listing, user)
+    clubs = member_club_ids(db, user.id) if listing.audience is Audience.CLUB_MEMBERS else ()
+    _check_restriction(listing, user, clubs)
     # Engelleme (FR-38, BLOCKED) puanlama ve engelleme ile (#49) eklenecek.
     _check_daily_limit(db, user, now)
     if free_places(listing, now) > 0 and listing.join_mode is not JoinMode.OPEN:
@@ -668,6 +684,7 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             JoinRequest.status.in_(ACTIVE_STATUSES),
             or_(JoinRequest.status != S.APPROVED, Listing.start_time > now),
         )
+        .order_by(JoinRequest.listing_id)
     ).all()
     for listing_id in listing_ids:
         listing = _lock_listing(db, listing_id)
@@ -676,6 +693,35 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             _set_status(request, S.WITHDRAWN, now)  # son dakika iptali yazılmaz
         refresh(listing, now)
     return len(listing_ids)
+
+
+def withdraw_from_club_events(
+    db: Session, club_id: uuid.UUID, user_id: uuid.UUID, now: datetime
+) -> None:
+    """Kulüpten ayrılan veya çıkarılan üye (FR-16.2, US-14-S3): kulübün yalnızca üyelere açık
+    yaklaşan etkinliklerindeki cevaplanmamış istekleri, bekleme listesi sırası ve teklifleri
+    cezasız düşer. Onaylanmış katılımı kalır; organizatör isterse çıkarabilir.
+
+    İlan satırları aynı sırayla kilitlenir. Kulüp üyeliği, bu kilitler alındıktan sonra silinmeli:
+    o sırada gelen katılım isteği kilitte bekler ve üyeliğin silindiğini görür. Commit çağırana
+    aittir.
+    """
+    listing_ids = db.scalars(
+        select(Listing.id)
+        .where(
+            Listing.club_id == club_id,
+            Listing.audience == Audience.CLUB_MEMBERS,
+            Listing.status.in_((ListingStatus.OPEN, ListingStatus.FULL)),
+            Listing.start_time > now,
+        )
+        .order_by(Listing.id)
+    ).all()
+    for listing_id in listing_ids:
+        listing = _lock_listing(db, listing_id)
+        request = next((r for r in listing.join_requests if r.applicant_id == user_id), None)
+        if request is not None and request.status in (S.PENDING, S.WAITLISTED, S.OFFERED):
+            _set_status(request, S.WITHDRAWN, now)
+            refresh(listing, now)
 
 
 def refresh_listings_of(db: Session, user_id: uuid.UUID, now: datetime) -> None:

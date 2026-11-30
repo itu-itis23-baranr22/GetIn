@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.category import Category
-from app.models.listing import Listing, ListingStatus
+from app.models.listing import Listing, ListingStatus, ModerationStatus
 from app.models.university import University
 
 
@@ -36,6 +36,26 @@ def upcoming_for_organizer(db: Session, organizer_id: uuid.UUID, now: datetime) 
             )
         )
     )
+
+
+def upcoming_club_events(
+    db: Session, club_id: uuid.UUID, now: datetime, page: int, page_size: int
+) -> tuple[list[Listing], int]:
+    conditions = (
+        Listing.club_id == club_id,
+        Listing.moderation_status == ModerationStatus.VISIBLE,
+        Listing.status.in_((ListingStatus.OPEN, ListingStatus.FULL)),
+        Listing.start_time > now,
+    )
+    total = db.scalar(select(func.count()).select_from(Listing).where(*conditions))
+    items = db.scalars(
+        select(Listing)
+        .where(*conditions)
+        .order_by(Listing.start_time, Listing.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(items), total
 
 
 def get_category(db: Session, category_id: uuid.UUID) -> Category | None:

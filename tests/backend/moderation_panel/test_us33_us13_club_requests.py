@@ -225,5 +225,5 @@ def test_deleting_the_account_withdraws_pending_requests_and_memberships(
     assert_problem(
         decide_club(client, moderator, pending["id"], "approve"), 409, "INVALID_REQUEST_STATE"
     )
-    # Aktif kulüp kalır; silinen kullanıcı üye listesinden çıkar.
-    assert client.get(f"{CLUBS}/{active['id']}").json()["memberCount"] == 0
+    # Başka üyesi olmayan kulüp yöneticisiz kalamaz, kapanır (FR-15.5, #40).
+    assert_problem(client.get(f"{CLUBS}/{active['id']}"), 404, "NOT_FOUND")
