@@ -106,6 +106,11 @@ erDiagram
     users ||--o{ disabled_push_types : configures
     listings ||--o{ board_messages : contains
     users |o--o{ board_messages : writes
+    users |o--o{ notifications : "named in (actor)"
+    universities ||--o{ clubs : hosts
+    users |o--o{ clubs : "applied for"
+    clubs ||--o{ club_members : has
+    users ||--o{ club_members : "member or admin"
 
     users {
         uuid id PK
@@ -297,26 +302,31 @@ same transaction.
 
 | Table | Purpose and constraints |
 |---|---|
-| `notifications` | In-app notifications and the push queue (FR-27–FR-29, [PR #71](https://github.com/itu-itis23-baranr22/GetIn/pull/71)). Stores `user_id`, `type`, `title`, `body`, optional target IDs, `read_at` and push retry state. A unique `dedup_key` prevents duplicate reminders. |
+| `notifications` | In-app notifications and the push queue (FR-27–FR-29, [PR #71](https://github.com/itu-itis23-baranr22/GetIn/pull/71)). Stores `user_id`, `type`, `title`, `body`, optional target IDs, `read_at` and push retry state. A unique `dedup_key` prevents duplicate reminders. Texts that name another user (join request, leaving, new message) are stored without the name; `actor_id` (FK → users, SET NULL) points to the person, and the name is added when the notification is read or pushed. After an account deletion the text therefore shows "Deleted user" (FR-06.1). |
 | `push_tokens` | Expo device tokens for Android or iOS. The token is the primary key and belongs to one user. |
 | `disabled_push_types` | Push opt-outs by event type (FR-28). The primary key is `(user_id, type)`. |
 | `board_messages` | Per-listing messages (FR-30–FR-32, [PR #72](https://github.com/itu-itis23-baranr22/GetIn/pull/72)). Stores `listing_id`, `author_id`, `body`, `moderation_status`, `created_at`, `updated_at` and `deleted_at`. New messages are polled with the index on `(listing_id, created_at)`; deletions and moderation changes are polled with `changedSince` on the index `(listing_id, updated_at)`. A message is inserted while the listing row is locked, so `created_at` is strictly increasing per listing and polling never skips a message. The foreign key sets `author_id` to NULL on physical deletion. |
 
-#### 3.3.6 Moderation (#51)
+#### 3.3.6 Moderation and club requests (#51)
 
 | Table | Purpose and constraints |
 |---|---|
-| `moderation_cases` | The moderation queue (FR-45, FR-48). `kind` is `flagged_content` (from the automatic check; `reason` is the moderation category) or `report` (user reports; `reason` is the first report's reason). One open case per content and kind. Stores the decision (`restore` / `remove`), its reason, the moderator and the time. Replaces the in-memory queue of the moderation service; a flagged item is written in the same transaction as the content. |
+| `moderation_cases` | The moderation queue (FR-45, FR-48). `kind` is `flagged_content` (from the automatic check; `reason` is the moderation category) or `report` (user reports; `reason` is the first report's reason) or `club_request` (a club waiting for approval, FR-51). One open case per content and kind. Stores the decision (`restore`, `remove`, `approve`, `reject`, or `suspend` / `ban` when a user report is closed by that action), its reason, the moderator and the time. Replaces the in-memory queue of the moderation service; a flagged item is written in the same transaction as the content. |
 | `reports` | User reports of a listing, message or user (FR-47): `case_id`, `reporter_id` (SET NULL on account deletion), `target_type`, `target_id`, `reason` (spam, harassment, unsafe_behaviour, fake_listing, other), optional `comment`. `uq_reports_case_reporter`: a user reports the same open case once (US-29-S2). |
 | `moderation_keywords` | Fallback keyword list maintained by moderators (FR-46): `keyword`, `normalized` (unique; lower case, without Turkish diacritics), `category`. Seeded with the default list. |
 | `moderator_actions` | Accountability log of every moderator action (NFR-20): `moderator_id`, `action` (restore, remove, suspend, ban, reinstate, domain and keyword changes, …), `target_type`, `target_id`, `reason`, `created_at`. |
+| `clubs` | Club requests and approved clubs (FR-14.1, FR-14.2, FR-51): `name`, `name_key` (lower case, without Turkish diacritics), `university_id` (FK), `description`, `logo_url`, `status` (pending, active, rejected), `requested_by_id` (SET NULL on physical deletion), `decided_at`. The partial unique index `uq_clubs_university_id_name_key` allows one pending or active club per name and university. |
+| `club_members` | Members and administrators of a club. Composite PK `(club_id, user_id)`, both CASCADE; `role` ∈ {`admin`, `member`}. The applicant becomes the first administrator (FR-14.2). |
+
+**Places of a suspended user.** When a user is suspended or banned, their own upcoming listings are cancelled (FR-50.2). Their requests and places in other users' upcoming activities follow one rule, applied with the listing row locked: if the user will still be suspended at the start, the request ends as `withdrawn` without a penalty and the place is offered to the waitlist; otherwise the place and the waitlist position are kept. No offer is made to a user while they are suspended. The rule is also applied when a suspension is extended or an activity is moved.
 
 #### 3.3.7 Later work
 
 - Attendance, ratings, no-show disputes and user blocks (WBS 11.1 / 15.1).
-- Club accounts, club membership and requests, including the foreign key for `listings.club_id` (WBS 7.1).
-- Club requests and no-show disputes in the moderation queue (WBS 7.1 / 11.1).
-- Persistent listing embeddings with pgvector (see [Section 6.1](#61-recommendation-engine)).
+- Club membership requests, official club events and the foreign key for `listings.club_id` (WBS 7.1).
+- No-show disputes in the moderation queue (WBS 11.1).
+- `listing_embeddings` and `category_embeddings` with pgvector (`vector(768)`), in review in [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) (see [Section 6.1](#61-recommendation-engine)).
+- `listing_parse_requests`, the daily count for filling the listing form from a description (NFR-15.2), in review in [PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89).
 
 ### 3.4 Privacy and data protection
 
@@ -328,11 +338,11 @@ same transaction.
 | Banned addresses | HMAC only, not linked to any account (FR-56). |
 | Email links | Only the SHA-256 of reset and verification tokens is stored; links are single-use and expire. |
 | Date of birth | Not stored; registration only requires the adult declaration (FR-58). |
-| Account deletion (FR-06) | The account row is anonymised and marked with `deleted_at`, keeping its references for listings and board messages. The integration in [PR #68](https://github.com/itu-itis23-baranr22/GetIn/pull/68) will clear the profile bio, photo and interests, notify participants of cancellations, and release places to the waitlist. Rating anonymisation is part of the later ratings work. `banned_emails` is independent of the user row (FR-56). |
+| Account deletion (FR-06) | The account row is anonymised and marked with `deleted_at`, keeping its references for listings and board messages. Deletion clears the profile bio, photo, interests and school verification data, deletes the user's notifications and push tokens, removes club memberships, cancels upcoming listings with a notification to their participants, and releases places in upcoming activities to the waitlist. Approved participations in activities that have already started are kept under "Deleted user", because attendance and ratings (FR-06.6) need them. No notification is written for a deleted account. Rating anonymisation is part of the later ratings work. `banned_emails` is independent of the user row (FR-56). |
 
 ### 3.5 Migrations
 
-The proposed integration order follows [the merge discussion in PR #66](https://github.com/itu-itis23-baranr22/GetIn/pull/66#issuecomment-7164520243). Each revision depends on the one above it so Alembic keeps a single head. After each stacked PR merges, its successor is retargeted to `develop`. #69 and #70 were merged into their stacked base branches instead of `develop`; [PR #76](https://github.com/itu-itis23-baranr22/GetIn/pull/76) moves them to `develop`. The last two revision IDs are proposed and will be assigned during rebase.
+The migrations form one linear chain: each revision depends on the one above it, and a test checks that there is a single head without gaps. A pull request that adds a migration takes the next free number when it is merged.
 
 | Revision | Content | Pull request |
 |---|---|---|
@@ -340,13 +350,14 @@ The proposed integration order follows [the merge discussion in PR #66](https://
 | `0002_listings` | Seeded `categories`, `universities`, `listings` | [#66](https://github.com/itu-itis23-baranr22/GetIn/pull/66) |
 | `0003_student_verification` | University domains, verification and reset tokens, `banned_emails`, verification fields on `users` | [#69](https://github.com/itu-itis23-baranr22/GetIn/pull/69) → [#76](https://github.com/itu-itis23-baranr22/GetIn/pull/76) |
 | `0004_participation` | `join_requests` and `listings.schedule_changed_at` | [#70](https://github.com/itu-itis23-baranr22/GetIn/pull/70) → [#76](https://github.com/itu-itis23-baranr22/GetIn/pull/76) |
-| `0005_notifications` | `notifications`, `push_tokens`, `disabled_push_types` | [#71](https://github.com/itu-itis23-baranr22/GetIn/pull/71) |
-| `0006_board_messages` | `board_messages` (with `updated_at`) | [#72](https://github.com/itu-itis23-baranr22/GetIn/pull/72) |
-| `0007_moderation` | `moderation_cases`, `reports`, `moderation_keywords` (seeded), `moderator_actions`, suspension fields on `users` | branch `feature/51-moderation-api` (#51) |
-| `0008_profiles` (proposed) | `user_interests` and profile fields on `users`. Reuses `categories` and its stable IDs from `0002_listings`. | [#67](https://github.com/itu-itis23-baranr22/GetIn/pull/67) |
-| `0009_account_deletion` (proposed) | `users.deleted_at` and account deletion integration with profiles | [#68](https://github.com/itu-itis23-baranr22/GetIn/pull/68) |
+| `0005_account_deletion` | `users.deleted_at` | [#68](https://github.com/itu-itis23-baranr22/GetIn/pull/68) |
+| `0006_notifications` | `notifications`, `push_tokens`, `disabled_push_types` | [#71](https://github.com/itu-itis23-baranr22/GetIn/pull/71) |
+| `0007_board_messages` | `board_messages` (with `updated_at`) | [#72](https://github.com/itu-itis23-baranr22/GetIn/pull/72) |
+| `0008_moderation` | `clubs`, `club_members`, `moderation_cases`, `reports`, `moderation_keywords` (seeded), `moderator_actions`, suspension fields on `users` | [#78](https://github.com/itu-itis23-baranr22/GetIn/pull/78) |
+| `0009_profiles` | `user_interests` and profile fields on `users`. Reuses `categories` and its stable IDs from `0002_listings`. | [#67](https://github.com/itu-itis23-baranr22/GetIn/pull/67) |
+| `0010_notification_actor` | `notifications.actor_id`; existing notification texts are rewritten without the name | [#79](https://github.com/itu-itis23-baranr22/GetIn/pull/79) |
 
-Revisions 0001–0007 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and on SQLite with foreign keys enforced; changes to `users` use Alembic batch mode so that they also run on SQLite. The integrated chain should also pass `alembic upgrade head` and `alembic check` after rebasing the last two revisions.
+Revisions 0001–0010 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89) and [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) add the next two revisions.
 
 ---
 
@@ -1251,7 +1262,7 @@ flowchart LR
 |---|---|---|---|
 | Local development | `docker compose up` starts `db` (postgres:16-alpine), `backend` (port 8000, hot reload) and `web` (port 5173, Node 22). The mobile app runs with `npx expo start` against the computer's LAN address. | Local container; migrations run when the backend container starts. | Daily development. |
 | CI | GitHub Actions on every pull request to `develop`/`main` and every push to them: backend (ruff + pytest), web (ESLint, Vitest, build), mobile (lint + tests once the Expo project exists). | Tests use in-memory SQLite; no secrets needed. | Keep `develop` working (R-01, R-09). |
-| Production | Render (API), Vercel (web), Neon (DB), EAS (Android build). Deployed from `main`. | Neon | Target environment for demo and end-to-end testing (WBS-3.3). Cloud setup is tracked in [PR #74](https://github.com/itu-itis23-baranr22/GetIn/pull/74). |
+| Production | Render (API), Vercel (web), Neon (DB), EAS (Android build). Deployed from `main`. | Neon | Target environment for demo and end-to-end testing (WBS-3.3). The configuration was added in [PR #74](https://github.com/itu-itis23-baranr22/GetIn/pull/74); the setup steps are in `docs/deployment.md` on `develop`. |
 
 #### Release flow
 
@@ -1259,7 +1270,7 @@ flowchart LR
    The team reviews the PR and merges it after CI passes.
 2. At the end of a sprint, `develop` is merged into `main`.
 3. Render and Vercel deploy `main` automatically through their GitHub integrations; they do
-   not depend on GitHub Actions minutes. Vercel also builds a preview for each pull request.
+   not depend on GitHub Actions. Vercel also builds a preview for each pull request.
 4. The backend container runs `alembic upgrade head` before it starts serving, so the
    database schema always matches the deployed code. Migrations are additive where possible,
    so the previous version keeps working during the switch.
@@ -1278,7 +1289,7 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | `CORS_ORIGINS` | API | The Vercel domain(s); the mobile app is not subject to CORS. |
 | `FRONTEND_URL` | API | Base URL of the links in emails (`/verify-student`, `/reset-password`). |
 | `BACKGROUND_JOBS_ENABLED`, `BACKGROUND_JOBS_INTERVAL_SECONDS` | API | Background task (timeouts, reminders, push); enabled by default, every 30 seconds. Tests disable it. |
-| `GEMINI_API_KEY` and model settings | API | Without a key, moderation uses the keyword list and recommendations the category fallback. |
+| `GEMINI_API_KEY` and model settings | API | Without a key, moderation uses the keyword list, recommendations the category fallback, and filling the form from a description ([PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89)) answers 503, so the form is filled in manually. |
 | Email provider key | API | Added with the provider in WBS-1.4. |
 | `VITE_API_URL` | Web (build time) | Public URL of the API. |
 | `EXPO_PUBLIC_API_URL` | Mobile (build time) | Public URL of the API. |
@@ -1288,14 +1299,14 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | Topic | Decision | Related risk / requirement |
 |---|---|---|
 | Container image | The production command runs uvicorn without `--reload` on the port given by Render (`$PORT`); the development command in `docker-compose.yml` keeps hot reload. | WBS-1.4 |
-| Memory (512 MB) | No local ML model in the API process; embeddings come from the Gemini API and are computed when a listing is saved, not per request. | R-06 |
+| Memory (512 MB) | No local ML model in the API process; embeddings come from the Gemini API and are computed by the background task, not per request ([PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90)). | R-06 |
 | Cold starts | The free Render service sleeps after a period without traffic, and the first request then takes longer. Before the demo the service is woken up, and a free external uptime check can call `GET /health` regularly during demo days. | R-11, NFR performance |
 | Time-based rules | Waitlist offers expire and pending requests expire at the start time. These changes are applied whenever a listing is used, and `refresh_due_listings()` processes the remaining ones. An in-process background task (`app/services/jobs.py`) runs every 30 seconds while the API runs: it processes these timeouts, sends activity reminders (FR-29) and delivers pending push notifications with retries. A sleeping instance catches up when it wakes, so a separate cron service is not needed. | FR-25, US-18-S7 |
 | Concurrency | Capacity rules use row locks in PostgreSQL (`SELECT … FOR UPDATE`), so several API instances can run without double-booking a place. | FR-24, NFR-12 |
 | External service failures | Gemini, email and push are called behind interfaces with timeouts; a failure is logged and does not fail the user's main action (keyword fallback, "request a new link"). | NFR-11, R-07 |
 | Transport security | All public endpoints use HTTPS (provided by Render and Vercel); the database connection uses TLS. | NFR-04 |
 | Health checks | `GET /health` (process) and `GET /health/db` (database, 503 if unreachable) serve different checks. Render probes `/health`. Use `/health/db` to diagnose database connectivity. | WBS-1.4 |
-| CI minutes | The repository is private, so GitHub Actions minutes are billed to the owner's account. Deployments do not depend on Actions (point 3 of the release flow). | WBS-1.3 |
+| Continuous integration | The repository is public, so GitHub Actions runs on standard runners without using billed minutes. The `develop` ruleset requires a pull request; the CI checks are advisory until they are added as required status checks. Deployments do not depend on Actions (point 3 of the release flow). | WBS-1.3 |
 
 ---
 
