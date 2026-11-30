@@ -59,9 +59,9 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
 
     # Şifre kontrolü sürerken aynı kullanıcının bir PATCH'i commit olmuş olabilir: satır
     # kilitlenip tazelenir, yoksa yüklenenle aynı görünen alanlar (ör. boş fotoğraf) UPDATE'e
-    # girmez ve PATCH'in verisi silinmiş satırda kalırdı (FR-06.1). `of`: bkz.
-    # profile_service.update_profile.
-    db.refresh(user, with_for_update={"of": User})
+    # girmez ve PATCH'in verisi silinmiş satırda kalırdı (FR-06.1). Kilit türü (`key_share`) ve
+    # `of`: bkz. profile_service.update_profile.
+    db.refresh(user, with_for_update={"of": User, "key_share": True})
     if user.is_deleted:
         raise unauthenticated()
 

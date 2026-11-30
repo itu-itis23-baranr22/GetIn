@@ -58,9 +58,13 @@ def update_profile(
     bio_changed = "bio" in sent and data.bio != user.bio
     bio_flagged = bio_changed and _bio_flagged(user, data.bio, moderation)
 
-    # `of`: verified_university outer join ile yüklendiği için PostgreSQL düz FOR UPDATE'i
+    # `key_share`: PostgreSQL'de FOR NO KEY UPDATE. Aynı kilidi alan hesap silme ve başka bir
+    # PATCH bekler; bu kullanıcıya bildirim yazan işlemlerin yabancı anahtar kontrolü (FOR KEY
+    # SHARE) beklemez. `key_share` olmadan (FOR UPDATE) onları da bekletir: ilanı kilitleyip
+    # bildirim yazan bir işlemle hesap silme ters sırada kilitlenip deadlock olur (#83 review).
+    # `of`: verified_university outer join ile yüklendiği için PostgreSQL `of` olmadan kilidi
     # reddeder. refresh ilgi alanlarını da yeniden yükler.
-    db.refresh(user, with_for_update={"of": User})
+    db.refresh(user, with_for_update={"of": User, "key_share": True})
     # FR-06.1: moderasyonu beklerken silinen hesaba kişisel veri geri yazılmaz.
     if user.is_deleted:
         raise unauthenticated()

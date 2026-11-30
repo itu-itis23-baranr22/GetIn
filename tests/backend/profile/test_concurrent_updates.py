@@ -4,12 +4,17 @@
 The AI check of a bio can take seconds, so update_profile runs it without a lock, then locks and
 refreshes the user row before writing. Account deletion does the same after its password check
 (bcrypt). SQLite has no row locks: these tests put the other change inside the moderation call
-or the password check, which is the window the lock and the refresh close.
+or the password check, which is the window the lock and the refresh close. The kind of lock is
+checked on the SQL compiled for PostgreSQL; tests/backend/account/test_user_row_lock_postgres.py
+runs the same races on a real PostgreSQL database.
 """
 
+import re
 import uuid
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.dialects import postgresql
 
 from app.models.category import category_id_for
 from app.models.user import BioStatus, ExperienceLevel, User, UserInterest
@@ -20,6 +25,25 @@ from .conftest import API, FLAGGED_BIO, assert_problem, get_me, patch_me, signed
 
 ME = f"{API}/users/me"
 SAFE_BIO = "Hafta sonları doğa yürüyüşü."
+# The row lock clause that ends a locking SELECT on PostgreSQL.
+LOCK_CLAUSE = re.compile(r"FOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)(?: OF [\w, ]+)?$")
+
+
+@pytest.fixture
+def row_locks(session_factory):
+    """The row locks of the SELECTs that run in the test sessions, e.g. "FOR UPDATE OF users".
+    SQLite leaves the lock out of its SQL, so each SELECT is compiled for PostgreSQL."""
+    locks: list[str] = []
+
+    def record(state) -> None:
+        if state.is_select:
+            sql = str(state.statement.compile(dialect=postgresql.dialect()))
+            if match := LOCK_CLAUSE.search(sql):
+                locks.append(match.group())
+
+    event.listen(session_factory, "do_orm_execute", record)
+    yield locks
+    event.remove(session_factory, "do_orm_execute", record)
 
 
 @pytest.fixture
@@ -236,3 +260,28 @@ def test_second_deletion_of_the_same_account_gets_401(client, during_password_ch
 
     assert [deletion.status_code for deletion in deletions] == [204]
     assert_problem(response, 401, "UNAUTHENTICATED")
+
+
+def test_profile_edit_locks_the_user_row_for_no_key_update(client, row_locks):
+    """FOR NO KEY UPDATE, not FOR UPDATE (#83 review): an account deletion or another edit of
+    the same user waits, the foreign key checks (FOR KEY SHARE) of transactions that write a
+    notification for this user do not."""
+    headers = signed_in(client)
+    row_locks.clear()
+
+    response = patch_me(client, headers, {"bio": SAFE_BIO})
+
+    assert response.status_code == 200, response.text
+    assert row_locks == ["FOR NO KEY UPDATE OF users"]
+
+
+def test_account_deletion_locks_the_user_row_for_no_key_update(client, row_locks):
+    """With FOR UPDATE, deleting an approved participant's account and the organizer's board post
+    on the same listing deadlocked on PostgreSQL (#83 review)."""
+    headers = signed_in(client)
+    row_locks.clear()
+
+    response = delete_account(client, headers)
+
+    assert response.status_code == 204, response.text
+    assert row_locks == ["FOR NO KEY UPDATE OF users"]
