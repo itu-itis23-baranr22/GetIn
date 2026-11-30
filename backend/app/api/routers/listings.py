@@ -1,4 +1,5 @@
-"""İlan uç noktaları: oluşturma, görüntüleme, düzenleme ve iptal (WBS-6.1, #28).
+"""İlan uç noktaları: oluşturma, görüntüleme, düzenleme ve iptal (WBS-6.1, #28); açıklamadan
+form doldurma (WBS-13.1, #48).
 
 Keşif ve arama (`GET /listings`) WBS-8.1'de, katılım istekleri #34'te eklenecek.
 """
@@ -8,9 +9,16 @@ import uuid
 from fastapi import APIRouter, Body, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_moderation_service, get_optional_user
+from app.api.deps import (
+    get_current_user,
+    get_listing_extractor,
+    get_moderation_service,
+    get_optional_user,
+)
 from app.api.listing_views import listing_detail
 from app.core.database import get_db
+from app.listing_ai import ListingExtractor
+from app.listing_ai import service as listing_ai_service
 from app.models.user import User
 from app.moderation import ModerationService
 from app.schemas.listing import (
@@ -18,7 +26,9 @@ from app.schemas.listing import (
     CancelListingResponse,
     ListingCreateRequest,
     ListingDetail,
+    ListingDraft,
     ListingUpdateRequest,
+    ParseDescriptionRequest,
 )
 from app.services import listing_service
 
@@ -38,6 +48,18 @@ def create_listing(
     listing = listing_service.create_listing(db, user, data, moderation)
     response.headers["Location"] = f"{request.url.path}/{listing.id}"
     return listing_detail(listing, user)
+
+
+@router.post("/parse-description", response_model=ListingDraft)
+def parse_description(
+    data: ParseDescriptionRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    extractor: ListingExtractor | None = Depends(get_listing_extractor),
+) -> ListingDraft:
+    """Açıklamadan ilan formunu doldurur; hiçbir şey kaydedilmez veya yayımlanmaz (FR-41 –
+    FR-43). Günde 20 istek (NFR-15.2, 429); yapay zekâ yoksa 503 ve form elle doldurulur."""
+    return listing_ai_service.parse_description(db, user, data.text, extractor)
 
 
 @router.get("/{listing_id}", response_model=ListingDetail)

@@ -39,8 +39,9 @@ class Settings(BaseSettings):
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
-    # Gemini API anahtarı moderasyon (issue #36) ve öneriler (issue #35) için ortaktır. Anahtar
-    # yoksa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır.
+    # Gemini API anahtarı moderasyon (issue #36), öneriler (issue #35) ve açıklamadan ilan formu
+    # (issue #48) için ortaktır. Anahtar yoksa moderasyon yalnızca anahtar kelime listesini,
+    # öneriler kategori yedeğini kullanır; form doldurma 503 döner ve form elle doldurulur.
     gemini_api_key: str | None = None
 
     # İçerik moderasyonu. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
@@ -53,6 +54,11 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768
     embedding_timeout_seconds: float = 10.0
+
+    # Açıklamadan ilan formu doldurma (#48). Varsayılanlar app/listing_ai/extractor.py'deki
+    # DEFAULT_MODEL ve DEFAULT_TIMEOUT_SECONDS ile aynıdır; zaman aşımı API'nin alt sınırıdır.
+    gemini_extraction_model: str = "gemini-3.5-flash-lite"
+    extraction_timeout_seconds: float = 10.0
 
     # Önce repo kökündeki .env, sonra backend/.env (sonraki dosya öncekini ezer).
     model_config = SettingsConfigDict(
@@ -77,6 +83,8 @@ class Settings(BaseSettings):
         "gemini_embedding_model",
         "embedding_dimensions",
         "embedding_timeout_seconds",
+        "gemini_extraction_model",
+        "extraction_timeout_seconds",
         mode="before",
     )
     @classmethod
