@@ -17,7 +17,8 @@ Silmede yapılanlar:
   açık kuyruk kaydı kapanır. Silinmiş hesabın herkese açık profili 404 döner (bkz.
   profile_service.get_public_profile).
 - Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
-  cihazına push gitmez.
+  cihazına push gitmez. Başkalarının bildirimlerinde ad saklanmaz (Notification.text);
+  orada da "Deleted user" görünür.
 - Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
   moderasyon kuyruğundan çıkar (#51).
 
