@@ -30,6 +30,7 @@ import app.models  # noqa: F401  (tabloların metadata'ya kaydolması için)
 from app.core.errors import ApiError
 from app.core.security import TokenClaims, decode_access_token
 from app.models.base import Base
+from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.message import BoardMessage
 from app.models.user import User
 from app.moderation import ModerationService
@@ -71,7 +72,12 @@ def postgres():
         connect_args={"options": f"-c search_path={schema} -c lock_timeout={WAIT}s"},
     )
     try:
-        Base.metadata.create_all(engine)
+        # The embedding tables (#35) need the pgvector type, which lives outside this schema and
+        # is not on its search_path; nothing in these tests uses them.
+        skipped = {ListingEmbedding.__table__, CategoryEmbedding.__table__}
+        Base.metadata.create_all(
+            engine, tables=[table for table in Base.metadata.sorted_tables if table not in skipped]
+        )
         yield engine
     finally:
         engine.dispose()

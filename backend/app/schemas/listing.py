@@ -197,7 +197,18 @@ class ViewerRelation(CamelModel):
     join_request_status: str | None = None
 
 
-class ListingDetail(CamelModel):
+class ClubBadge(CamelModel):
+    """Resmi kulüp etkinliklerinde gösterilir (FR-16)."""
+
+    id: uuid.UUID
+    name: str
+    logo_url: str | None
+
+
+class ListingSummary(CamelModel):
+    """İlanın keşif, arama, harita ve önerilerdeki görünümü (sözleşme: ListingSummary). Tam
+    buluşma noktası yoktur (FR-13)."""
+
     id: uuid.UUID
     title: str
     category: CategoryRef
@@ -215,7 +226,12 @@ class ListingDetail(CamelModel):
     audience: Audience
     status: ListingStatus
     organizer: UserSummary
-    club: dict | None = None
+    club: ClubBadge | None = None
+
+
+class ListingDetail(ListingSummary):
+    """Sözleşmede ListingSummary + ayrıntılar (allOf)."""
+
     description: str
     exact_location: ExactLocationOut | None
     requirements: str | None
