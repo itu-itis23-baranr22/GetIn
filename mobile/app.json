@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "GetIn",
+    "slug": "getin",
+    "version": "0.1.0",
+    "platforms": ["android", "ios"],
+    "scheme": "getin",
+    "plugins": ["expo-router"]
+  }
+}
