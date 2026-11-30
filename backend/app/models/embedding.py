@@ -32,6 +32,8 @@ class ListingEmbedding(Base):
     model: Mapped[str] = mapped_column(String(100))
     # embeddings.listing_text'in SHA-256'sı: metin değişmediyse yapay zekâya yeniden gidilmez.
     text_hash: Mapped[str] = mapped_column(String(64))
+    # Embed edilen ilan sürümünün `updated_at`'i, embed zamanı değil: ilanın `updated_at`'i bundan
+    # büyükse ilan yeniden denetlenir (bkz. services/listing_embeddings.py).
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 

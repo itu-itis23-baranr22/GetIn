@@ -11,6 +11,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.core.config import get_settings
 from app.models.category import category_id_for
 from app.models.embedding import EMBEDDING_DIMENSIONS, CategoryEmbedding, ListingEmbedding
 from app.models.listing import (
@@ -59,6 +60,16 @@ def axis(key: str) -> list[float]:
 def frozen_clock(clock):  # noqa: F811
     """The auth tests' FakeClock in every test: 2026-11-20 09:00 UTC."""
     return clock
+
+
+@pytest.fixture(autouse=True)
+def embedding_model_setting(monkeypatch):
+    """The settings' model is the fake embedder's model: recommendations use only vectors of
+    GEMINI_EMBEDDING_MODEL, and the tests store theirs with FAKE_MODEL."""
+    monkeypatch.setenv("GEMINI_EMBEDDING_MODEL", FAKE_MODEL)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def user(client, email: str, interests=(), name: str = "Deniz Yılmaz"):  # noqa: F811
@@ -200,12 +211,13 @@ class FakeEmbedder:
 
     def __init__(self) -> None:
         self.unavailable = False
+        self.status: int | None = None  # HTTP status of the failure, e.g. 429 (quota)
         self.calls: list[list[str]] = []
 
     def embed(self, texts):
         self.calls.append(list(texts))
         if self.unavailable:
-            raise EmbeddingUnavailable("service down")
+            raise EmbeddingUnavailable("service down", status=self.status)
         vectors = []
         for text in texts:
             hit = next(

@@ -3,7 +3,8 @@
 * Süresi dolan teklifler ve başlayan ilanlardaki bekleyen istekler (FR-25, US-18-S7)
 * Etkinlik hatırlatmaları (FR-29)
 * Bekleyen push bildirimleri ve yeniden denemeler (FR-28, US-22-S4)
-* Öneriler için ilan ve kategori embedding'leri (#35; services/listing_embeddings.py)
+* Öneriler için ilan ve kategori embedding'leri (#35; services/listing_embeddings.py); servis
+  art arda hata verirse yalnızca bu adım bazı turları atlar (listing_embeddings.Backoff)
 
 Ayrı bir cron servisi gerekmez: Render'daki örnek uyuyup uyandığında birikenler işlenir.
 Birden çok örnek çalışsa da güvenlidir: ilanlar satır kilidiyle, hatırlatmalar `dedup_key`
@@ -26,9 +27,14 @@ from app.services.push import PushSender, build_push_sender
 log = logging.getLogger(__name__)
 
 
-def run_once(push_sender: PushSender | None = None, embedder: Embedder | None = None) -> None:
+def run_once(
+    push_sender: PushSender | None = None,
+    embedder: Embedder | None = None,
+    embedding_backoff: listing_embeddings.Backoff | None = None,
+) -> None:
     """Tüm zamana bağlı işleri bir kez çalıştırır; her iş kendi oturumunu kullanır.
-    `embedder` yoksa (API anahtarı yok) embedding adımı atlanır."""
+    `embedder` yoksa (API anahtarı yok) embedding adımı atlanır. `embedding_backoff` turdan tura
+    taşınır: servis art arda hata verince yalnızca embedding adımı bazı turları atlar."""
     sender = push_sender or build_push_sender()
     for name, job in (
         (
@@ -37,7 +43,10 @@ def run_once(push_sender: PushSender | None = None, embedder: Embedder | None = 
         ),
         ("reminders", lambda db: notification_service.send_reminders(db, clock.now())),
         ("push", lambda db: notification_service.deliver_pending_pushes(db, sender, clock.now())),
-        ("embeddings", lambda db: listing_embeddings.refresh(db, embedder, clock.now())),
+        (
+            "embeddings",
+            lambda db: listing_embeddings.refresh(db, embedder, clock.now(), embedding_backoff),
+        ),
     ):
         try:
             with SessionLocal() as db:
@@ -49,8 +58,9 @@ def run_once(push_sender: PushSender | None = None, embedder: Embedder | None = 
 async def _loop(interval: float) -> None:
     sender = build_push_sender()
     embedder = build_embedder()
+    backoff = listing_embeddings.Backoff()
     while True:
-        await to_thread.run_sync(run_once, sender, embedder)
+        await to_thread.run_sync(run_once, sender, embedder, backoff)
         await asyncio.sleep(interval)
 
 

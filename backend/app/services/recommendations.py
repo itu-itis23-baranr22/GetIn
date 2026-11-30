@@ -11,16 +11,21 @@ Sıralama:
 - Diğer veritabanları (SQLite testleri): aynı adaylar yüklenir, RecommendationService.rank sıralar.
 İki yol aynı sonucu verir (tests/backend/recommendations_api/test_pgvector.py). Embedding'i
 olmayan ilanlar, ilgi alanı kategorisindeyse sona eklenir, başlangıç sırasıyla (#58).
+
+Yalnızca ayarlardaki modelin (GEMINI_EMBEDDING_MODEL) vektörleri kullanılır: iki modelin vektörleri
+karşılaştırılamaz. Model değişince eski vektörler, arka plan görevi onları yeniden üretene kadar
+yokmuş gibi sayılır (services/listing_embeddings.py, #90 review).
 """
 
 import uuid
 from collections.abc import Iterable
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Float, bindparam, cast, select
+from sqlalchemy import ColumnElement, Float, and_, bindparam, cast, select
 from sqlalchemy.orm import Session
 
 from app.api.listing_views import listing_summary
+from app.core.config import get_settings
 from app.models.category import Category
 from app.models.club import Club
 from app.models.embedding import EMBEDDING_DIMENSIONS, CategoryEmbedding, ListingEmbedding
@@ -41,16 +46,24 @@ from app.services import participation_service
 
 
 def recommend_for(
-    db: Session, user: User, now: datetime, *, use_pgvector: bool | None = None
+    db: Session,
+    user: User,
+    now: datetime,
+    *,
+    model: str | None = None,
+    use_pgvector: bool | None = None,
 ) -> Recommendations:
-    """`use_pgvector` None ise veritabanına göre seçilir; testler iki yolu da zorlayabilir."""
-    history = _history(db, user.id)
+    """`model`: kullanılan vektörlerin modeli, verilmezse ayarlardaki GEMINI_EMBEDDING_MODEL.
+    `use_pgvector` None ise veritabanına göre seçilir; testler iki yolu da zorlayabilir."""
+    if model is None:
+        model = get_settings().gemini_embedding_model
+    history = _history(db, user.id, model)
     basis = "interests_and_history" if history else "interests"
     interests = frozenset(interest.category.key for interest in user.interests)
     if not interests:  # UC-16 E1: istemci profilde boş ilgi alanı listesini görür
         return Recommendations(basis=basis, items=[])
 
-    service = RecommendationService(_category_vectors(db), dimensions=EMBEDDING_DIMENSIONS)
+    service = RecommendationService(_category_vectors(db, model), dimensions=EMBEDDING_DIMENSIONS)
     context = UserContext(
         user_id=str(user.id), interest_category_ids=interests, history=tuple(history)
     )
@@ -63,7 +76,7 @@ def recommend_for(
     if use_pgvector is None:
         use_pgvector = db.get_bind().dialect.name == "postgresql"
     rank = _rank_in_postgres if use_pgvector else _rank_in_python
-    ranked = rank(db, service, context, conditions)
+    ranked = rank(db, service, context, conditions, model)
 
     listings = {
         listing.id: listing for listing in db.scalars(select(Listing).where(Listing.id.in_(ranked)))
@@ -78,14 +91,19 @@ def recommend_for(
     )
 
 
-def _history(db: Session, user_id: uuid.UUID) -> list[HistoryItem]:
+def _embedding_of_listing(model: str) -> ColumnElement[bool]:
+    """Join condition: the listing's embedding, only if `model` made it."""
+    return and_(ListingEmbedding.listing_id == Listing.id, ListingEmbedding.model == model)
+
+
+def _history(db: Session, user_id: uuid.UUID, model: str) -> list[HistoryItem]:
     """Onaylı katıldığı ilanlar (FR-39.1); embedding'i yoksa kategori vektörü kullanılır."""
     rows = db.execute(
         select(Category.key, ListingEmbedding.embedding)
         .select_from(JoinRequest)
         .join(Listing, Listing.id == JoinRequest.listing_id)
         .join(Category, Category.id == Listing.category_id)
-        .outerjoin(ListingEmbedding, ListingEmbedding.listing_id == Listing.id)
+        .outerjoin(ListingEmbedding, _embedding_of_listing(model))
         .where(
             JoinRequest.applicant_id == user_id,
             JoinRequest.status == JoinRequestStatus.APPROVED,
@@ -95,11 +113,11 @@ def _history(db: Session, user_id: uuid.UUID) -> list[HistoryItem]:
     return [HistoryItem(category_id=key, embedding=embedding) for key, embedding in rows]
 
 
-def _category_vectors(db: Session) -> dict[str, Vector]:
+def _category_vectors(db: Session, model: str) -> dict[str, Vector]:
     rows = db.execute(
-        select(Category.key, CategoryEmbedding.embedding).join(
-            CategoryEmbedding, CategoryEmbedding.category_id == Category.id
-        )
+        select(Category.key, CategoryEmbedding.embedding)
+        .join(CategoryEmbedding, CategoryEmbedding.category_id == Category.id)
+        .where(CategoryEmbedding.model == model)
     ).all()
     return dict(rows)
 
@@ -109,11 +127,12 @@ def _rank_in_python(
     service: RecommendationService,
     context: UserContext,
     conditions: list[ColumnElement[bool]],
+    model: str,
 ) -> list[uuid.UUID]:
     rows = db.execute(
         select(Listing.id, Category.key, Listing.start_time, ListingEmbedding.embedding)
         .join(Category, Category.id == Listing.category_id)
-        .outerjoin(ListingEmbedding, ListingEmbedding.listing_id == Listing.id)
+        .outerjoin(ListingEmbedding, _embedding_of_listing(model))
         .where(*conditions)
     ).all()
     # rank() yalnızca kimliği, kategoriyi, başlangıcı ve embedding'i kullanır; uygunluk SQL'de
@@ -139,6 +158,7 @@ def _rank_in_postgres(
     service: RecommendationService,
     context: UserContext,
     conditions: list[ColumnElement[bool]],
+    model: str,
 ) -> list[uuid.UUID]:
     from pgvector.sqlalchemy import Vector as PgVector
 
@@ -153,7 +173,7 @@ def _rank_in_postgres(
         ranked = list(
             db.scalars(
                 select(Listing.id)
-                .join(ListingEmbedding, ListingEmbedding.listing_id == Listing.id)
+                .join(ListingEmbedding, _embedding_of_listing(model))
                 .where(*conditions)
                 .order_by(distance, Listing.start_time, Listing.id)
                 .limit(MAX_RECOMMENDATIONS)
@@ -170,9 +190,9 @@ def _rank_in_postgres(
         .where(*conditions, Category.key.in_(context.interest_category_ids))
     )
     if user_vector is not None:
-        unscored = unscored.outerjoin(
-            ListingEmbedding, ListingEmbedding.listing_id == Listing.id
-        ).where(ListingEmbedding.listing_id.is_(None))
+        unscored = unscored.outerjoin(ListingEmbedding, _embedding_of_listing(model)).where(
+            ListingEmbedding.listing_id.is_(None)
+        )
     ranked += db.scalars(
         unscored.order_by(Listing.start_time, Listing.id).limit(MAX_RECOMMENDATIONS - len(ranked))
     )

@@ -16,7 +16,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models.base import Base
 from app.models.category import Category, category_id_for
-from app.models.embedding import CategoryEmbedding
+from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.listing import ListingStatus
 from app.models.participation import JoinRequestStatus
 from app.models.user import ExperienceLevel, User, UserInterest
@@ -131,6 +131,28 @@ def test_pgvector_query_gives_the_same_ranking_as_the_python_path(pg, clock):
     expected = [hiking, board, laser, concert, unscored]
     assert in_postgres == in_python == ("interests_and_history", expected)
     assert any("<=>" in statement and "LIMIT" in statement for statement in statements)
+
+
+def test_vectors_of_another_model_count_as_missing_in_both_paths(pg, clock):
+    """#90 review: only vectors of GEMINI_EMBEDDING_MODEL are compared; an old model's listing
+    vector counts as missing (unscored) until the background job replaces it."""
+    factory, _ = pg
+    organizer = person(factory, "organizer@example.com")
+    me = person(factory, "deniz@example.com", interests=["hiking"])
+    scored = add_listing(factory, organizer, "hiking", days=2, embedding=axis("hiking"))
+    old = add_listing(factory, organizer, "hiking", days=1, embedding=axis("hiking"))
+    old_concert = add_listing(factory, organizer, "concert", days=1, embedding=axis("hiking"))
+    with factory() as db:
+        for listing_id in (old, old_concert):
+            db.get(ListingEmbedding, listing_id).model = "old-model"
+        db.commit()
+
+    in_postgres = ranking(factory, me, clock, use_pgvector=True)
+    in_python = ranking(factory, me, clock, use_pgvector=False)
+
+    # The old hiking vector is not used: unscored, after the scored one. The concert with an
+    # old vector has no score and is not an interest, so it is not recommended.
+    assert in_postgres == in_python == ("interests", [scored, old])
 
 
 def test_pgvector_path_applies_the_exclusions_in_sql(pg, clock):

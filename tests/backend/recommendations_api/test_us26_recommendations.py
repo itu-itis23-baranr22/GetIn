@@ -8,14 +8,19 @@ from datetime import UTC, datetime
 
 import pytest
 
+from app.models.category import category_id_for
 from app.models.club import Club, ClubMember
+from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.listing import Audience, ListingStatus, ModerationStatus
 from app.models.participation import JoinRequestStatus
 from app.models.university import University
 from app.models.user import User
+from app.services import listing_embeddings
 
 from .conftest import (
+    CATEGORY_KEYS,
     RECOMMENDATIONS,
+    FakeEmbedder,
     add_listing,
     add_request,
     assert_problem,
@@ -311,6 +316,48 @@ def test_without_any_vectors_interest_listings_come_by_start_time(
     add_listing(session_factory, organizer_id, "concert", days=1, embedding=axis("concert"))
 
     assert ids(recommend(client, headers)) == [early, late]
+
+
+def test_vectors_of_another_model_count_as_missing_until_the_job_replaces_them(
+    client, session_factory, organizer_id, clock
+):
+    """#90 review: vectors of two models cannot be compared. After GEMINI_EMBEDDING_MODEL
+    changes, category, listing and history vectors of the old model are not used (category
+    fallback) until the background job has made them again with the new model."""
+    headers, me = user(client, "deniz@example.com", interests=["hiking"])
+    # Old-model vectors that would rank the concert first if they were used.
+    hiking = add_listing(session_factory, organizer_id, "hiking", days=3, embedding=axis("concert"))
+    concert = add_listing(
+        session_factory, organizer_id, "concert", days=1, embedding=axis("hiking")
+    )
+    joined = add_listing(
+        session_factory, organizer_id, "board_games", days=2, embedding=axis("concert")
+    )
+    add_request(session_factory, joined, me, S.APPROVED)
+    with session_factory() as db:
+        for listing_id in (hiking, concert, joined):
+            db.get(ListingEmbedding, listing_id).model = "old-model"
+        for key in CATEGORY_KEYS:
+            db.add(
+                CategoryEmbedding(
+                    category_id=category_id_for(key),
+                    embedding=axis(key),
+                    model="old-model",
+                    updated_at=clock.now(),
+                )
+            )
+        db.commit()
+
+    # No vector of the current model yet: interest listings by start time.
+    body = recommend(client, headers)
+    assert body["basis"] == "interests_and_history"
+    assert ids(body) == [hiking]
+
+    with session_factory() as db:
+        listing_embeddings.refresh(db, FakeEmbedder(), clock.now())
+
+    # The job made every vector again with the current model: hiking first, then the concert.
+    assert ids(recommend(client, headers)) == [hiking, concert]
 
 
 def test_at_most_10_recommendations(client, session_factory, organizer_id, category_vectors):

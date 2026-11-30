@@ -220,12 +220,20 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `ORDER BY embedding <=> :user_vector, start_time, id LIMIT 10`. SQLite'ta (testler) aynı adaylar
   `RecommendationService.rank` ile sıralanır. Embedding'i olmayan ilanlar, ilgi alanı
   kategorisindeyse sona, başlangıç sırasıyla eklenir.
+- Yalnızca `GEMINI_EMBEDDING_MODEL`'in vektörleri kullanılır (kategori, ilan ve geçmiş). Model
+  değişince eski modelin vektörleri, arka plan görevi onları yeni modelle yeniden üretene kadar
+  yokmuş gibi sayılır; iki modelin vektörleri hiç karşılaştırılmaz.
 - Embedding'ler istek başına değil, arka plan görevinde hesaplanır
-  (`app/services/listing_embeddings.py`). Her turda embedding'i olmayan ya da metni değişmiş
-  (`text_hash`) en fazla 100 görünür ilan embed edilir; eksik kategori vektörleri de üretilir.
+  (`app/services/listing_embeddings.py`). Her turda embedding'i olmayan, başka modelle üretilmiş
+  ya da metni değişmiş (`text_hash`) en fazla 100 görünür ilan embed edilir; eksik kategori
+  vektörleri de üretilir. Embedding satırına okunan ilanın `updated_at`'i yazılır: moderasyon
+  sürerken çalışan bir tur, sonra commit olan düzenlemenin yeniden embed edilmesini engellemez.
   Yapay zekâya yalnızca kategori, başlık ve açıklama gider (NFR-05.3). Servis yoksa ya da hata
-  verirse ilan etkilenmez ve sonraki turda yeniden denenir. Vektörler `vector(768)` sütunlarında
-  durur; `EMBEDDING_DIMENSIONS` 768'den farklıysa saklanmaz.
+  verirse ilan etkilenmez ve sonraki turlarda yeniden denenir. Art arda hatalarda yalnızca bu adım
+  geri çekilir: n. hatadan sonra 2^(n-1) tur atlanır (en çok 16; varsayılan 30 sn aralıkla 8
+  dakika), kota aşımında (HTTP 429) on katı (en çok 120 tur, 1 saat). Hatasız bir tur sayacı
+  sıfırlar; diğer arka plan işleri her turda çalışır. Vektörler `vector(768)` sütunlarında durur;
+  `EMBEDDING_DIMENSIONS` 768'den farklıysa saklanmaz.
 - Demo verisi: `python backend/scripts/seed_demo.py`. 4 kullanıcı (ilgi alanlarıyla, biri
   geçmişli, biri ilgi alanısız), 2 organizatör ve 10 kategoride 20 Türkçe ve İngilizce ilan
   yazar. Tekrar çalıştırılabilir; yalnızca yerel veritabanına yazar (`--allow-remote` ile başka

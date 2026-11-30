@@ -12,12 +12,14 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
+from app.api.deps import get_text_classifier
 from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.listing import Listing, ListingStatus, ModerationStatus
+from app.moderation import ModerationCategory
 from app.recommendations import listing_text
 from app.services import jobs, listing_embeddings
 
-from .conftest import CATEGORY_KEYS, FAKE_MODEL, FakeEmbedder, add_listing, axis
+from .conftest import API, CATEGORY_KEYS, FAKE_MODEL, FakeEmbedder, add_listing, axis, user
 
 
 @pytest.fixture
@@ -120,6 +122,49 @@ def test_other_changes_do_not_call_the_ai_service(session_factory, organizer_id,
     assert run(session_factory, embedder, clock) == 0  # and it is not checked again
 
 
+class _JobDuringModeration:
+    """The AI moderation of an edit takes seconds; `job` runs while it waits (once)."""
+
+    def __init__(self, job) -> None:
+        self.pending = [job]
+
+    def classify(self, text: str) -> ModerationCategory:
+        while self.pending:
+            self.pending.pop()()
+        return ModerationCategory.SAFE
+
+
+def test_edit_that_commits_after_the_job_ran_during_its_moderation_is_embedded(
+    client, session_factory, embedder, clock
+):
+    """#90 review: PATCH /listings takes its time before the AI moderation and stores it as
+    updated_at when it commits. A job run meanwhile embeds the text before the edit; the stored
+    embedding must not look newer than the edit, or the new text is never embedded."""
+    headers, organizer = user(client, "organizer@example.com", name="Ece Organizatör")
+    listing_id = add_listing(session_factory, organizer, "hiking", title="Belgrad yürüyüşü")
+    clock.advance(minutes=10)  # a new listing, not embedded yet, is edited
+
+    def job() -> None:
+        clock.advance(seconds=5)  # while the AI service checks the new title
+        run(session_factory, embedder, clock)
+
+    client.app.dependency_overrides[get_text_classifier] = lambda: _JobDuringModeration(job)
+    response = client.patch(
+        f"{API}/listings/{listing_id}", json={"title": "Kutu oyunu gecesi"}, headers=headers
+    )
+
+    assert response.status_code == 200, response.text
+    old, new = (
+        listing_text("Hiking", title, "Kolay tempolu bir etkinlik.")
+        for title in ("Belgrad yürüyüşü", "Kutu oyunu gecesi")
+    )
+    assert listing_texts(embedder) == [old]  # the job ran during the moderation
+
+    embedder.calls.clear()
+    assert run(session_factory, embedder, clock) == 1
+    assert listing_texts(embedder) == [new]
+
+
 def test_embeddings_of_another_model_are_replaced(session_factory, organizer_id, embedder, clock):
     listing_id = add_listing(session_factory, organizer_id, embedding=axis("concert"))
     # add_listing stored the embedding with FAKE_MODEL; an older model is outdated.
@@ -148,6 +193,93 @@ def test_service_failure_leaves_the_listing_alone_and_is_retried(
 
     embedder.unavailable = False
     assert run(session_factory, embedder, clock) == 1
+
+
+def tried_runs(session_factory, embedder, clock, backoff, runs: range) -> list[int]:
+    """The runs of `runs` in which the step called the AI service."""
+    tried = []
+    for number in runs:
+        calls = len(embedder.calls)
+        with session_factory() as db:
+            listing_embeddings.refresh(db, embedder, clock.now(), backoff)
+        if len(embedder.calls) > calls:
+            tried.append(number)
+    return tried
+
+
+def test_after_failures_the_step_is_tried_less_often_and_a_success_resets_it(
+    session_factory, organizer_id, embedder, clock
+):
+    """#90 review: the n-th failure in a row skips 2^(n-1) runs; a run without failure resets."""
+    first = add_listing(session_factory, organizer_id, title="Belgrad yürüyüşü")
+    embedder.unavailable = True
+    backoff = listing_embeddings.Backoff()
+
+    assert tried_runs(session_factory, embedder, clock, backoff, range(1, 20)) == [1, 3, 6, 11]
+    assert stored(session_factory) == {}
+
+    embedder.unavailable = False  # the service is back; run 20 is the next try
+    assert tried_runs(session_factory, embedder, clock, backoff, range(20, 21)) == [20]
+    assert first in stored(session_factory)
+    assert (backoff.failures, backoff.runs_to_skip) == (0, 0)
+
+    # A new failure starts again from one skipped run.
+    add_listing(session_factory, organizer_id, title="Kutu oyunu gecesi")
+    embedder.unavailable = True
+    assert tried_runs(session_factory, embedder, clock, backoff, range(21, 25)) == [21, 23]
+
+
+def test_skipped_runs_have_an_upper_limit(session_factory, organizer_id, embedder, clock):
+    add_listing(session_factory, organizer_id)
+    embedder.unavailable = True
+    backoff = listing_embeddings.Backoff()
+
+    tried = tried_runs(session_factory, embedder, clock, backoff, range(1, 120))
+
+    # 1, 2, 4, 8, then at most 16 skipped runs (8 minutes at the default 30 s interval).
+    assert tried == [1, 3, 6, 11, 20, 37, 54, 71, 88, 105]
+    assert listing_embeddings.MAX_SKIPPED_RUNS == 16
+
+
+def test_after_a_quota_error_the_step_waits_longer(session_factory, organizer_id, embedder, clock):
+    """HTTP 429: ten times as many skipped runs (10, 20, ...; at most 120, an hour at 30 s), so
+    the job does not keep using up the quota."""
+    add_listing(session_factory, organizer_id)
+    embedder.unavailable, embedder.status = True, 429
+    backoff = listing_embeddings.Backoff()
+
+    assert tried_runs(session_factory, embedder, clock, backoff, range(1, 40)) == [1, 12, 33]
+    assert stored(session_factory) == {}
+
+
+def test_backoff_skips_only_the_embedding_step(
+    session_factory, organizer_id, embedder, monkeypatch
+):
+    """Listing refresh, reminders and pushes run in every run, also while embeddings wait."""
+    from app.services import notification_service, participation_service
+
+    add_listing(session_factory, organizer_id)
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    ran: list[str] = []
+    monkeypatch.setattr(
+        participation_service, "refresh_due_listings", lambda db, now: ran.append("listings")
+    )
+    monkeypatch.setattr(notification_service, "send_reminders", lambda db, now: ran.append("rem"))
+    monkeypatch.setattr(
+        notification_service, "deliver_pending_pushes", lambda db, sender, now: ran.append("push")
+    )
+    embedder.unavailable = True
+    backoff = listing_embeddings.Backoff()
+
+    tried = []
+    for number in range(1, 7):
+        calls = len(embedder.calls)
+        jobs.run_once(_NoPush(), embedder, backoff)
+        if len(embedder.calls) > calls:
+            tried.append(number)
+
+    assert ran == ["listings", "rem", "push"] * 6
+    assert tried == [1, 3, 6]
 
 
 def test_at_most_100_listings_per_run(session_factory, organizer_id, embedder, clock):
