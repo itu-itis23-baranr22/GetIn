@@ -3,12 +3,15 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import ValidationInfo, field_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # .env yolları çalışma klasörüne göre değil, bu dosyanın konumuna göre çözülür (#60).
 BACKEND_DIR = Path(__file__).resolve().parents[2]  # backend/
 REPO_ROOT = BACKEND_DIR.parent  # repo kökü
+
+DEFAULT_JWT_SECRET = "change-me"
+DEFAULT_EMAIL_HASH_KEY = "change-me-email-hash-key"
 
 
 class Settings(BaseSettings):
@@ -18,17 +21,38 @@ class Settings(BaseSettings):
 
     # docker-compose `postgresql://...@db:5432/...` verir; yerelde localhost varsayılır.
     database_url: str = "postgresql+psycopg://getin:getin@localhost:5432/getin"
-    jwt_secret: str = "change-me"
+    jwt_secret: str = DEFAULT_JWT_SECRET
+    # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür).
+    access_token_ttl_hours: int = 24
+    bcrypt_rounds: int = 12
+
+    # E-postadaki doğrulama ve şifre sıfırlama linklerinin açılacağı istemci adresi (#29).
+    frontend_url: str = "http://localhost:5173"
+    # Okul e-postası ve yasaklı adreslerin HMAC anahtarı (FR-56). Değişirse eski kayıtlar
+    # eşleşmez; production'da bir kez belirlenip sabit kalmalı.
+    email_hash_key: str = DEFAULT_EMAIL_HASH_KEY
+
+    # Arka plan görevi (#42): zaman aşımları, hatırlatmalar ve push gönderimi. Testler kapatır.
+    background_jobs_enabled: bool = True
+    background_jobs_interval_seconds: float = 30.0
 
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
-    # İçerik moderasyonu (issue #36). API anahtarı yoksa yalnızca anahtar kelime listesi
-    # kullanılır. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
-    # DEFAULT_TIMEOUT_SECONDS ile aynıdır.
+    # Gemini API anahtarı moderasyon (issue #36) ve öneriler (issue #35) için ortaktır. Anahtar
+    # yoksa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır.
     gemini_api_key: str | None = None
+
+    # İçerik moderasyonu. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
+    # DEFAULT_TIMEOUT_SECONDS ile aynıdır.
     gemini_moderation_model: str = "gemini-3.5-flash-lite"
     moderation_timeout_seconds: float = 10.0
+
+    # Öneriler. Varsayılanlar app/recommendations/embeddings.py'deki DEFAULT_MODEL,
+    # DEFAULT_DIMENSIONS ve DEFAULT_TIMEOUT_SECONDS ile aynıdır.
+    gemini_embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 768
+    embedding_timeout_seconds: float = 10.0
 
     # Önce repo kökündeki .env, sonra backend/.env (sonraki dosya öncekini ezer).
     model_config = SettingsConfigDict(
@@ -47,7 +71,13 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "gemini_api_key", "gemini_moderation_model", "moderation_timeout_seconds", mode="before"
+        "gemini_api_key",
+        "gemini_moderation_model",
+        "moderation_timeout_seconds",
+        "gemini_embedding_model",
+        "embedding_dimensions",
+        "embedding_timeout_seconds",
+        mode="before",
     )
     @classmethod
     def blank_means_default(cls, value: object, info: ValidationInfo) -> object:
@@ -58,6 +88,20 @@ class Settings(BaseSettings):
             if not value:
                 return cls.model_fields[info.field_name].default
         return value
+
+    @model_validator(mode="after")
+    def require_real_jwt_secret_in_production(self) -> "Settings":
+        """NFR-04: production'da varsayılan JWT_SECRET veya EMAIL_HASH_KEY ile uygulama açılmaz."""
+        if self.environment.strip().lower() == "production":
+            if self.jwt_secret == DEFAULT_JWT_SECRET:
+                raise ValueError(
+                    "JWT_SECRET must be set to a real secret when ENVIRONMENT=production"
+                )
+            if self.email_hash_key == DEFAULT_EMAIL_HASH_KEY:
+                raise ValueError(
+                    "EMAIL_HASH_KEY must be set to a real secret when ENVIRONMENT=production"
+                )
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

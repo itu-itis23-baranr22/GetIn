@@ -5,11 +5,16 @@ Python 3.12 + FastAPI REST API (web ve mobil istemcilerin ortak API'si).
 ## Klasör yapısı
 
 ```
+backend/alembic/versions/  # Veritabanı migration'ları
 backend/app/
-├── main.py            # create_app(): CORS + router'lar; giriş noktası `app.main:app`
+├── main.py            # create_app(): CORS, hata formatı, router'lar; giriş noktası `app.main:app`
 ├── core/
 │   ├── config.py      # Ayarlar (.env / ortam değişkenleri)
-│   └── database.py    # SQLAlchemy engine, SessionLocal, get_db()
+│   ├── database.py    # SQLAlchemy engine, SessionLocal, get_db()
+│   ├── errors.py      # application/problem+json hata formatı, ApiError
+│   ├── security.py    # bcrypt şifre hash'i, JWT
+│   └── clock.py       # Zaman kaynağı (testlerde değiştirilir)
+├── api/deps.py        # get_current_user, require_role
 ├── api/routers/       # Uç noktalar (her alan için bir router: health, auth, listings, ...)
 ├── schemas/           # Pydantic istek/yanıt modelleri
 ├── models/            # SQLAlchemy ORM modelleri (Base: models/base.py)
@@ -34,25 +39,206 @@ Docker olmadan (PostgreSQL'in localhost:5432'de çalıştığı varsayılır):
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
+
+Docker ile çalışırken `alembic upgrade head` backend açılırken otomatik çalışır.
+
+Production (Render, Neon, Vercel) kurulumu ve deploy akışı: [docs/deployment.md](../docs/deployment.md).
+`Dockerfile`'ın varsayılan komutu production içindir (`$PORT`, reload yok); `docker-compose.yml`
+geliştirmede bunu `--reload` ile değiştirir.
+
+## Veritabanı migration'ları (Alembic)
+
+`backend/` içinden:
+
+```bash
+alembic upgrade head                       # şemayı son sürüme getirir
+alembic upgrade head --sql                 # veritabanına bağlanmadan SQL'i gösterir
+alembic revision -m "add listings table"   # yeni migration dosyası
+alembic downgrade -1                       # son migration'ı geri alır
+```
+
+Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa Alembic onu görmez.
+
+| Migration | İçerik |
+|---|---|
+| `0001_auth_tables` | `users`, `revoked_tokens`, `login_attempts` (#24) |
+| `0002_listings` | `categories` (10 kategoriyle dolu), `universities`, `listings` (#28) |
+| `0003_student_verification` | Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29) |
+| `0004_participation` | Katılım istekleri ve bekleme listesi (#34) |
+| `0005_account_deletion` | `users.deleted_at` (US-06) |
+| `0006_notifications` | Bildirimler, push token'ları ve push tercihleri (#42) |
+| `0007_board_messages` | İlan mesaj panosu (#45) |
+| `0008_moderation` | Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı, askıya alma ve kulüpler (#51) |
+| `0009_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
+| `0010_notification_actor` | `notifications.actor_id`: bildirim metninde ad saklanmaz (#42) |
+
+Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
+(`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
+listesini değiştirmek için yeni bir migration yazın; `0002_listings` listenin kendi kopyasını tutar
+ve `app/recommendations/default_categories.py` ile eşitliğini
+`tests/backend/listings/test_categories_and_geo.py` denetler. `tests/backend/migrations` zincirin
+tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalıştırır.
+
+## Kimlik doğrulama ve hatalar
+
+- `/api/v1/auth/register`, `/api/v1/auth/login` → 24 saat geçerli JWT; `Authorization: Bearer <token>`.
+- `/api/v1/auth/logout` token'ı sunucuda geçersiz kılar.
+- `DELETE /api/v1/users/me` (gövde: `{"password": "…"}`) hesabı siler (FR-06). Satır kalır,
+  kişisel veriler silinir ve `deleted_at` dolar; başlamamış ilanlar iptal edilir. Silinmiş
+  kullanıcının token'ları geçersizdir. Ayrıntılar ve sonra eklenecek adımlar:
+  `app/services/account_service.py`.
+- Korunan bir uç nokta için `Depends(get_current_user)`, role özel uç nokta için
+  `dependencies=[Depends(require_role(UserRole.MODERATOR))]` kullanın.
+- Hatalar `application/problem+json` olarak döner. İş kuralı hatası için
+  `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir. Belirli bir alana ait
+  iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`;
+  `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
+- Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
+
+## İlanlar (#28)
+
+- `POST /api/v1/listings` ilan yayımlar (günde en fazla 5), `GET /api/v1/listings/{id}` gösterir,
+  `PATCH /api/v1/listings/{id}` düzenler, `POST /api/v1/listings/{id}/cancel` iptal eder.
+- `GET /api/v1/categories`: sabit kategori listesi. Kategori id'leri anahtardan türetilir
+  (`category_id_for("hiking")`), bu yüzden her ortamda aynıdır.
+- Tam buluşma noktası yalnızca organizatöre döner; diğerleri ilçeyi (`publicArea`) görür. İlçe,
+  `app/services/geo.py`'de İstanbul ilçe merkezlerinden en yakını seçilerek bulunur.
+- Metin her oluşturma ve metin düzenlemesinde moderasyondan geçer; işaretlenen ilan
+  `under_review` olur ve yalnızca organizatör görür.
 
 - API: http://localhost:8000
 - Swagger dokümantasyonu: http://localhost:8000/docs
 - `GET /health` → uygulama ayakta mı
 - `GET /health/db` → veritabanına erişilebiliyor mu (erişilemezse 503)
 
+## Profil (#25)
+
+| Uç nokta | Giriş | Açıklama |
+|---|---|---|
+| `GET /api/v1/users/me` | gerekir | Kendi profilim: e-posta, bio ve `bioStatus` dahil |
+| `PATCH /api/v1/users/me` | gerekir | Yalnızca gönderilen alanlar değişir (US-04) |
+| `GET /api/v1/users/{userId}` | gerekir | Herkese açık profil: e-posta yok; yoksa ya da hesap silinmişse 404 (US-05, FR-53) |
+
+- `PATCH` alanları: `displayName` (1–60 karakter), `photoUrl` (http/https adresi ya da `null`),
+  `bio` (en fazla 500 karakter ya da `null`), `interests` (listenin tamamını değiştirir, en fazla
+  20). Aynı kategori iki kez, bilinmeyen kategori ve `beginner`/`intermediate`/`advanced` dışında
+  bir seviye 422 döner; 422 alan istekten hiçbir alan kaydedilmez.
+- Değişen bio `app.moderation` ile denetlenir (FR-44). İşaretlenirse `bioStatus` `under_review`
+  olur, moderasyon kuyruğuna girer ve yazara `content_under_review` bildirimi gider; bio sahibine
+  görünmeye devam eder, herkese açık profilde `null` döner (FR-45).
+- İncelemedeki bio düzenlense de incelemede kalır (ilanlardaki gibi), yalnızca moderatör
+  kararıyla çıkar. Bio tamamen silinirse (`null`) durum `visible` olur ve açık kaydı kapanır.
+- Moderatör kararı (`POST /moderation/cases/{id}/decision`, içerik id'si = kullanıcı id'si):
+  `restore` bio'yu yeniden gösterir, `remove` bio'yu siler ve `bioStatus`'u `removed` yapar;
+  yazara gerekçeli bildirim gider (FR-49). Yazar sonra yeni bir bio yazabilir, o da denetlenir.
+- `verifiedStudent` okul doğrulamasından (#29) gelir. Güven puanı ve engelleme (#49) henüz yok:
+  `trust` "New member", `isBlockedByMe` `false` döner.
+- Hesap silinince (US-06) fotoğraf, bio ve ilgi alanları da silinir; incelemedeki bio'nun açık
+  kaydı kapanır.
+- Kategori listesi (`GET /api/v1/categories`): bkz. İlanlar.
+
+## Okul e-postası doğrulama, şifre sıfırlama, yasaklı adresler (#29, US-32, US-44)
+
+- `POST /api/v1/users/me/student-verification` okul adresine 24 saat geçerli link gönderir;
+  `POST /api/v1/student-verification/confirm` (giriş gerekmez) linkteki token'ı onaylar.
+- `POST /api/v1/auth/password-reset/request` her zaman 202 döner; link 1 saat geçerli ve tek
+  kullanımlık. `POST /api/v1/auth/password-reset/confirm` şifreyi değiştirir ve mevcut oturumları kapatır.
+- `GET /api/v1/universities` herkese açık; `/api/v1/moderation/university-domains` moderatörlere.
+- Linklerdeki token'ların yalnızca SHA-256 hash'i, okul adreslerinin ve yasaklı adreslerin
+  yalnızca HMAC'i saklanır (`security.email_fingerprint`).
+- E-postalar `app/services/email.py`'deki `EmailSender` üzerinden gider. Geliştirmede
+  `ConsoleEmailSender` linki loga yazar; gerçek sağlayıcı deploy aşamasında (#37) eklenecek.
+- Kullanıcı banlama #51'de gelecek; o, `services.bans.ban_addresses(db, user)` çağırır.
+
+## Katılım ve bekleme listesi (#34)
+
+- `POST /api/v1/listings/{id}/join-requests`: onay gerekiyorsa `pending`, açık ilanda `approved`,
+  doluysa `waitlisted`. Organizatör `/join-requests/{id}/approve|reject|remove`, başvuran
+  `/withdraw` ve `/offer/accept|decline` kullanır. Listeler: `GET /listings/{id}/join-requests`
+  (organizatör), `GET /listings/{id}/participants`, `GET /users/me/join-requests`.
+- Kapasite = organizatör + onaylılar + aktif teklifler. Değiştiren her işlem ilan satırını
+  `SELECT ... FOR UPDATE` ile kilitler; son yerler için gelen eşzamanlı istekler sıraya girer.
+- Boşalan yer bekleme listesindeki ilk kişiye teklif edilir (2 saat; başlangıca 3 saatten az
+  kaldıysa 30 dakika; en geç başlangıç). Zaman aşımları her katılım işleminde işlenir;
+  `participation_service.refresh_due_listings()` periyodik görevden çağrılmak içindir (#42).
+- Başlangıca 24 saatten az kala ayrılmak `lastMinuteCancellation` olarak kaydedilir (FR-26).
+
+## Bildirimler ve arka plan görevi (#42)
+
+- Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
+  `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
+  Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
+  `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
+  `POST|DELETE /users/me/push-tokens`.
+- Push "outbox" düzeniyle gider: arka plan görevi bekleyen bildirimleri kayıtlı cihazlara
+  gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
+  Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
+- Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
+  hatırlatmaları (24 ve 2 saat kala) ve push'ları işler. `BACKGROUND_JOBS_ENABLED=false` ile
+  kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()` ile elle çalıştırır.
+- Testlerdeki SQLite veritabanı yabancı anahtarları denetler (`PRAGMA foreign_keys=ON`,
+  `tests/backend/conftest.py`), PostgreSQL gibi.
+
+## Mesaj panosu (#45)
+
+- `GET|POST /api/v1/listings/{id}/messages`, `DELETE /api/v1/listings/{id}/messages/{messageId}`.
+  Yalnızca organizatör ve onaylı katılımcılar (`BOARD_ACCESS_DENIED`).
+- Mesajlar eskiden yeniye döner; istemci `after` = son aldığı mesajın id'si ile en fazla 10
+  saniyede bir yoklar (FR-31). Yazarken ilan satırı kilitlenir ve her mesaj kesin artan bir
+  zaman alır, böylece yoklama hiçbir mesajı atlamaz.
+- Her mesaj moderasyondan geçer; işaretlenen mesajı yalnızca yazarı görür, diğerleri `body: null`.
+- Diğer üyelere `new_message` bildirimi gider; okunmamış biri varken yenisi eklenmez.
+- Yazar kendi mesajını, organizatör her mesajı silebilir (FR-32). Hesap silinince mesaj kalır,
+  `author: null` olur (FR-06).
+
+## Moderasyon paneli (#51)
+
+- `POST /api/v1/reports`: ilan, mesaj veya kullanıcı şikayeti (aynı hedefe ikinci şikayet 409).
+- `POST /api/v1/clubs`: doğrulanmış öğrenci, doğrulandığı üniversitede kulüp başvurusu yapar
+  (diğerleri `403 NOT_VERIFIED_STUDENT`); kulüp `pending` olarak kuyruğa girer.
+  `GET /clubs/{id}`: aktif kulüp herkese, bekleyen veya reddedilen kulüp yalnızca başvurana ve
+  moderatörlere görünür. Aynı üniversitede aynı adla tek açık kulüp olur (`name_key`).
+  Üyelik istekleri, üye yönetimi ve resmi etkinlikler #40'ta.
+- Moderatörlere: `GET /moderation/queue` (şikayetler, işaretlenen içerik ve kulüp başvuruları,
+  en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
+  `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
+  zorunlu, onayda başvuran ilk kulüp yöneticisi olur),
+  `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma; kullanıcı
+  hakkındaki açık şikayetler kapanır),
+  `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
+- Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
+  `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı
+  işlemde kuyruğa yazılır. Testler yalnızca Gemini'yi kapatır (`get_text_classifier` → `None`).
+- Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
+  da reddedilir; yaklaşan ilanları iptal edilir. Başkalarının etkinliği başladığında hâlâ askıda
+  olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,
+  yeniden açınca çıkar.
+- Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg://getin:getin@localhost:5432/getin` | `postgres://` / `postgresql://` otomatik olarak psycopg sürücüsüne çevrilir (Neon, Render ve docker-compose adresleri olduğu gibi kullanılabilir) |
-| `JWT_SECRET` | `change-me` | Kimlik doğrulama (issue #24) |
+| `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
+| `EMAIL_HASH_KEY` | `change-me-email-hash-key` | Okul e-postası ve yasaklı adres hash'lerinin (HMAC) anahtarı. Değişirse eski kayıtlar eşleşmez; production'da varsayılan değerle uygulama açılmaz |
+| `FRONTEND_URL` | `http://localhost:5173` | E-postadaki linklerin açılacağı istemci adresi (`/verify-student?token=…`, `/reset-password?token=…`) |
+| `BACKGROUND_JOBS_ENABLED` | `true` | Arka plan görevi (zaman aşımları, hatırlatmalar, push) |
+| `BACKGROUND_JOBS_INTERVAL_SECONDS` | `30` | Arka plan görevinin çalışma aralığı |
+| `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
+| `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
 | `ENVIRONMENT` | `development` | |
-| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu; boşsa yalnızca anahtar kelime listesi kullanılır |
+| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu ve öneriler; boşsa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır |
 | `GEMINI_MODERATION_MODEL` | `gemini-3.5-flash-lite` | Moderasyonda kullanılan Gemini modeli |
 | `MODERATION_TIMEOUT_SECONDS` | `10` | Gemini isteğinin zaman aşımı (saniye); en az 10 |
+| `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` | Önerilerde kullanılan Gemini embedding modeli |
+| `EMBEDDING_DIMENSIONS` | `768` | Embedding vektörünün boyutu |
+| `EMBEDDING_TIMEOUT_SECONDS` | `10` | Embedding isteğinin zaman aşımı (saniye); en az 10 |
 
 ## Test ve lint
 
