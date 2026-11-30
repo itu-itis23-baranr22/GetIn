@@ -70,7 +70,7 @@ jobs:
         run: npm run lint
 
       - name: Testler
-        run: npm test --if-present
+        run: npm test
 
       - name: Build
         run: npm run build
@@ -105,8 +105,8 @@ jobs:
 
       - name: Lint
         if: steps.check.outputs.exists == 'true'
-        run: npm run lint --if-present
+        run: npm run lint
 
       - name: Testler
         if: steps.check.outputs.exists == 'true'
-        run: npm test --if-present
+        run: npm test
