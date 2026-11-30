@@ -111,6 +111,7 @@ erDiagram
     users |o--o{ clubs : "applied for"
     clubs ||--o{ club_members : has
     users ||--o{ club_members : "member or admin"
+    users ||--o{ listing_parse_requests : "auto-fill uses"
 
     users {
         uuid id PK
@@ -268,6 +269,8 @@ link is pending (to show "check your inbox at …") and is set to NULL after con
 Indexes: `(status, start_time)` for discovery (WBS-8.1); `(organizer_id, created_at)` for the
 5-listings-per-day limit (FR-55) and "my listings".
 
+**`listing_parse_requests`** — daily count for filling the listing form from a description (NFR-15.2: 20 per user and Istanbul day): `id`, `user_id` (FK, CASCADE), `created_at`; index `(user_id, created_at)`. The description is not stored. The count is committed before the AI call, so a failed call counts too. Rows of earlier days are deleted on the next request, and account deletion deletes the user's rows.
+
 #### 3.3.4 Participation (#34)
 
 **`join_requests`** — join requests, participations and the waitlist (FR-22 – FR-26).
@@ -326,7 +329,6 @@ same transaction.
 - Club membership requests, official club events and the foreign key for `listings.club_id` (WBS 7.1).
 - No-show disputes in the moderation queue (WBS 11.1).
 - `listing_embeddings` and `category_embeddings` with pgvector (`vector(768)`), in review in [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) (see [Section 6.1](#61-recommendation-engine)).
-- `listing_parse_requests`, the daily count for filling the listing form from a description (NFR-15.2), in review in [PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89).
 
 ### 3.4 Privacy and data protection
 
@@ -338,7 +340,7 @@ same transaction.
 | Banned addresses | HMAC only, not linked to any account (FR-56). |
 | Email links | Only the SHA-256 of reset and verification tokens is stored; links are single-use and expire. |
 | Date of birth | Not stored; registration only requires the adult declaration (FR-58). |
-| Account deletion (FR-06) | The account row is anonymised and marked with `deleted_at`, keeping its references for listings and board messages. Deletion clears the profile bio, photo, interests and school verification data, deletes the user's notifications and push tokens, removes club memberships, cancels upcoming listings with a notification to their participants, and releases places in upcoming activities to the waitlist. Approved participations in activities that have already started are kept under "Deleted user", because attendance and ratings (FR-06.6) need them. No notification is written for a deleted account. Rating anonymisation is part of the later ratings work. `banned_emails` is independent of the user row (FR-56). |
+| Account deletion (FR-06) | The account row is anonymised and marked with `deleted_at`, keeping its references for listings and board messages. Deletion clears the profile bio, photo, interests and school verification data, deletes the user's notifications, push tokens and auto-fill counts, removes club memberships, cancels upcoming listings with a notification to their participants, and releases places in upcoming activities to the waitlist. Approved participations in activities that have already started are kept under "Deleted user", because attendance and ratings (FR-06.6) need them. No notification is written for a deleted account. Rating anonymisation is part of the later ratings work. `banned_emails` is independent of the user row (FR-56). |
 
 ### 3.5 Migrations
 
@@ -356,8 +358,9 @@ The migrations form one linear chain: each revision depends on the one above it,
 | `0008_moderation` | `clubs`, `club_members`, `moderation_cases`, `reports`, `moderation_keywords` (seeded), `moderator_actions`, suspension fields on `users` | [#78](https://github.com/itu-itis23-baranr22/GetIn/pull/78) |
 | `0009_profiles` | `user_interests` and profile fields on `users`. Reuses `categories` and its stable IDs from `0002_listings`. | [#67](https://github.com/itu-itis23-baranr22/GetIn/pull/67) |
 | `0010_notification_actor` | `notifications.actor_id`; existing notification texts are rewritten without the name | [#79](https://github.com/itu-itis23-baranr22/GetIn/pull/79) |
+| `0011_listing_parse_requests` | `listing_parse_requests` | [#89](https://github.com/itu-itis23-baranr22/GetIn/pull/89) |
 
-Revisions 0001–0010 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89) and [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) add the next two revisions.
+Revisions 0001–0011 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) adds the next revision.
 
 ---
 
@@ -1289,7 +1292,7 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | `CORS_ORIGINS` | API | The Vercel domain(s); the mobile app is not subject to CORS. |
 | `FRONTEND_URL` | API | Base URL of the links in emails (`/verify-student`, `/reset-password`). |
 | `BACKGROUND_JOBS_ENABLED`, `BACKGROUND_JOBS_INTERVAL_SECONDS` | API | Background task (timeouts, reminders, push); enabled by default, every 30 seconds. Tests disable it. |
-| `GEMINI_API_KEY` and model settings | API | Without a key, moderation uses the keyword list, recommendations the category fallback, and filling the form from a description ([PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89)) answers 503, so the form is filled in manually. |
+| `GEMINI_API_KEY` and model settings | API | Without a key, moderation uses the keyword list, recommendations the category fallback, and filling the form from a description answers 503, so the form is filled in manually. |
 | Email provider key | API | Added with the provider in WBS-1.4. |
 | `VITE_API_URL` | Web (build time) | Public URL of the API. |
 | `EXPO_PUBLIC_API_URL` | Mobile (build time) | Public URL of the API. |
@@ -1302,7 +1305,7 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | Memory (512 MB) | No local ML model in the API process; embeddings come from the Gemini API and are computed by the background task, not per request ([PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90)). | R-06 |
 | Cold starts | The free Render service sleeps after a period without traffic, and the first request then takes longer. Before the demo the service is woken up, and a free external uptime check can call `GET /health` regularly during demo days. | R-11, NFR performance |
 | Time-based rules | Waitlist offers expire and pending requests expire at the start time. These changes are applied whenever a listing is used, and `refresh_due_listings()` processes the remaining ones. An in-process background task (`app/services/jobs.py`) runs every 30 seconds while the API runs: it processes these timeouts, sends activity reminders (FR-29) and delivers pending push notifications with retries. A sleeping instance catches up when it wakes, so a separate cron service is not needed. | FR-25, US-18-S7 |
-| Concurrency | Capacity rules use row locks in PostgreSQL (`SELECT … FOR UPDATE`), so several API instances can run without double-booking a place. | FR-24, NFR-12 |
+| Concurrency | Capacity rules use row locks in PostgreSQL (`SELECT … FOR UPDATE`), so several API instances can run without double-booking a place. Changes to one account (profile edit, account deletion, auto-fill count) lock the user row with `FOR NO KEY UPDATE`: they wait for each other, but not for transactions that write a notification for that user, so account deletion cannot deadlock with a transaction that holds a listing row. | FR-24, NFR-12 |
 | External service failures | Gemini, email and push are called behind interfaces with timeouts; a failure is logged and does not fail the user's main action (keyword fallback, "request a new link"). | NFR-11, R-07 |
 | Transport security | All public endpoints use HTTPS (provided by Render and Vercel); the database connection uses TLS. | NFR-04 |
 | Health checks | `GET /health` (process) and `GET /health/db` (database, 503 if unreachable) serve different checks. Render probes `/health`. Use `/health/db` to diagnose database connectivity. | WBS-1.4 |
