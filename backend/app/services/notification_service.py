@@ -2,6 +2,8 @@
 
 * `notify()` uygulama içi bildirimi yazar; commit çağırana aittir. Böylece bildirim, onu
   doğuran değişiklikle aynı işlemde kaydedilir: değişiklik geri alınırsa bildirim de oluşmaz.
+* Başka bir kullanıcının adı metne yazılmaz, `actor_id` verilir (FR-06.1). Metin adın devamı
+  olarak yazılır (`"Yürüyüş" etkinliğine katıldı.`); ad okunurken eklenir (Notification.text).
 * Push "outbox" düzeniyle gönderilir: `deliver_pending_pushes()` bekleyen bildirimleri
   kayıtlı cihazlara yollar; hata olursa artan aralıklarla yeniden dener (US-22-S4).
   Kullanıcının kapattığı türlerde push gönderilmez, uygulama içi bildirim yine oluşur (US-38).
@@ -26,6 +28,7 @@ from app.models.notification import (
     PushToken,
 )
 from app.models.participation import JoinRequest, JoinRequestStatus
+from app.models.user import User
 from app.schemas.common import ISTANBUL
 from app.services.push import PushMessage, PushSender
 
@@ -52,11 +55,16 @@ def notify(
     listing_id: uuid.UUID | None = None,
     join_request_id: uuid.UUID | None = None,
     club_id: uuid.UUID | None = None,
+    actor_id: uuid.UUID | None = None,
     dedup_key: str | None = None,
-) -> Notification:
+) -> Notification | None:
     # Bildirimin bağlandığı ilan ve istek aynı işlemde yeni eklenmiş olabilir; ilişki tanımı
     # olmadığı için SQLAlchemy sırayı bilmez. Önce onlar yazılsın (yabancı anahtarlar).
     db.flush()
+    # FR-06.1: silinmiş hesaba bildirim yazılmaz (ör. geçmiş etkinliğin panosundaki yeni mesaj).
+    recipient = db.get(User, user_id)
+    if recipient is None or recipient.is_deleted:
+        return None
     now = clock.now()
     notification = Notification(
         id=uuid.uuid4(),
@@ -67,6 +75,7 @@ def notify(
         listing_id=listing_id,
         join_request_id=join_request_id,
         club_id=club_id,
+        actor_id=actor_id,
         dedup_key=dedup_key,
         push_status=PushStatus.PENDING.value,
         push_attempts=0,
@@ -97,18 +106,18 @@ def _for_request(db: Session, request: JoinRequest, type: NotificationType, titl
 
 
 def request_received(db: Session, listing: Listing, request: JoinRequest) -> None:
-    name = request.applicant.display_name
     approved = request.status is JoinRequestStatus.APPROVED
     notify(
         db,
         listing.organizer_id,
         T.JOIN_REQUEST_RECEIVED,
         "Yeni katılımcı" if approved else "Yeni katılım isteği",
-        f'{name} "{listing.title}" etkinliğine katıldı.'
+        f'"{listing.title}" etkinliğine katıldı.'
         if approved
-        else f'{name} "{listing.title}" etkinliğine katılmak istiyor.',
+        else f'"{listing.title}" etkinliğine katılmak istiyor.',
         listing_id=listing.id,
         join_request_id=request.id,
+        actor_id=request.applicant.id,
     )
 
 
@@ -189,9 +198,10 @@ def participant_left(db: Session, listing: Listing, request: JoinRequest) -> Non
         listing.organizer_id,
         T.PARTICIPANT_LEFT,
         "Bir katılımcı ayrıldı",
-        f'{request.applicant.display_name} "{listing.title}" etkinliğinden ayrıldı.',
+        f'"{listing.title}" etkinliğinden ayrıldı.',
         listing_id=listing.id,
         join_request_id=request.id,
+        actor_id=request.applicant.id,
     )
 
 
@@ -321,7 +331,7 @@ def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit
         message = PushMessage(
             tokens=tokens,
             title=notification.title,
-            body=notification.body,
+            body=notification.text,
             data={
                 key: str(value)
                 for key, value in (
@@ -433,7 +443,7 @@ def remove_token(db: Session, user_id: uuid.UUID, token: str) -> None:
 
 
 def new_message(
-    db: Session, listing: Listing, recipient_ids: list[uuid.UUID], author_name: str
+    db: Session, listing: Listing, recipient_ids: list[uuid.UUID], author_id: uuid.UUID
 ) -> None:
     """Panodaki diğer üyelere. Okunmamış bir `new_message` bildirimi varsa yenisi eklenmez:
     hareketli bir panoda kullanıcı her mesaj için ayrı bildirim almaz."""
@@ -452,8 +462,9 @@ def new_message(
                 user_id,
                 T.NEW_MESSAGE,
                 "Yeni mesaj",
-                f'{author_name} "{listing.title}" panosuna yazdı.',
+                f'"{listing.title}" panosuna yazdı.',
                 listing_id=listing.id,
+                actor_id=author_id,
             )
 
 

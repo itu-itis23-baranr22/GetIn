@@ -27,7 +27,7 @@ def _out(notification: Notification) -> NotificationOut:
         id=notification.id,
         type=notification.type,
         title=notification.title,
-        body=notification.body,
+        body=notification.text,
         target=NotificationTarget(
             listing_id=notification.listing_id,
             club_id=notification.club_id,

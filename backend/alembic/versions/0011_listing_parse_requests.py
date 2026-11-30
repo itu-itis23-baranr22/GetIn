@@ -2,8 +2,8 @@
 
 Yalnızca isteğin zamanı tutulur (NFR-15.2, günde 20 istek); açıklama metni saklanmaz.
 
-Revision ID: 0010_listing_parse_requests
-Revises: 0009_profiles
+Revision ID: 0011_listing_parse_requests
+Revises: 0010_notification_actor
 Create Date: 2026-11-29
 """
 
@@ -13,8 +13,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0010_listing_parse_requests"
-down_revision: str | None = "0009_profiles"
+revision: str = "0011_listing_parse_requests"
+down_revision: str | None = "0010_notification_actor"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
