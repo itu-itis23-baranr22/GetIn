@@ -73,6 +73,7 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0007_board_messages` | İlan mesaj panosu (#45) |
 | `0008_moderation` | Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı, askıya alma ve kulüpler (#51) |
 | `0009_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
+| `0010_notification_actor` | `notifications.actor_id`: bildirim metninde ad saklanmaz (#42) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -169,6 +170,7 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 
 - Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
   `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
   Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
   `POST|DELETE /users/me/push-tokens`.
@@ -212,7 +214,8 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı
   işlemde kuyruğa yazılır. Testler yalnızca Gemini'yi kapatır (`get_text_classifier` → `None`).
 - Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
-  da reddedilir; yaklaşan ilanları iptal edilir. Ban'de adresleri yasaklı listesine girer,
+  da reddedilir; yaklaşan ilanları iptal edilir. Başkalarının etkinliği başladığında hâlâ askıda
+  olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,
   yeniden açınca çıkar.
 - Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
 

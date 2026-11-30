@@ -9,7 +9,7 @@ Silmede yapılanlar:
 - Başlamamış ilanlar `listing_service.cancel_without_check` ile iptal edilir; katılımcı
   bildirimleri (#42) aynı yoldan gider (FR-06.2, US-06-S2).
 - Onaylı katılımlar ve bekleyen istekler cezasız geri çekilir, boşalan yer bekleme listesine
-  teklif edilir (FR-06.3, US-06-S4).
+  teklif edilir (FR-06.3, US-06-S4). Başlamış etkinliklerdeki onaylı katılım kaydı kalır.
 - Okul doğrulama verileri silinir: rozet, okul adresinin hash'i, bekleyen doğrulama istekleri ve
   şifre sıfırlama token'ları (FR-06.1). Hash kalsaydı aynı okul adresi yeni hesapta
   "already used" hatası verirdi.
@@ -17,7 +17,8 @@ Silmede yapılanlar:
   açık kuyruk kaydı kapanır. Silinmiş hesabın herkese açık profili 404 döner (bkz.
   profile_service.get_public_profile).
 - Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
-  cihazına push gitmez.
+  cihazına push gitmez. Başkalarının bildirimlerinde ad saklanmaz (Notification.text);
+  orada da "Deleted user" görünür.
 - Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
   moderasyon kuyruğundan çıkar (#51).
 

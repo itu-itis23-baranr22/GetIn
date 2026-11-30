@@ -127,6 +127,12 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
 
+    def is_suspended_at(self, moment: datetime) -> bool:
+        """FR-50: kullanıcı o anda banlı veya askıda mı."""
+        return self.banned_at is not None or (
+            self.suspended_until is not None and self.suspended_until > moment
+        )
+
     @property
     def is_deleted(self) -> bool:
         return self.deleted_at is not None
