@@ -12,6 +12,10 @@ from app.schemas.common import CamelModel, IstanbulDateTime
 MAX_DISPLAY_NAME_LENGTH = 60
 MAX_BIO_LENGTH = 500
 MAX_INTERESTS = 20
+# users.photo_url VARCHAR(2083).
+MAX_PHOTO_URL_LENGTH = 2083
+# strip() bunları silmez (boşluk sayılmazlar) ama ekranda hiçbir şey göstermezler.
+INVISIBLE_CHARACTERS = frozenset("\u200b\u200c\u200d\u2060\ufeff")
 
 
 class Trust(CamelModel):
@@ -163,6 +167,17 @@ class UpdateProfileRequest(CamelModel):
     def display_name_is_required(cls, value: str | None) -> str:
         if value is None:
             raise ValueError("Display name cannot be removed.")
+        if all(char.isspace() or char in INVISIBLE_CHARACTERS for char in value):
+            raise ValueError("Display name must contain visible characters.")
+        return value
+
+    @field_validator("photo_url")
+    @classmethod
+    def photo_url_fits(cls, value: HttpUrl | None) -> HttpUrl | None:
+        # HttpUrl'ün uzunluk sınırı girişe uygulanır; kaydedilen str(value) ise Türkçe karakterleri
+        # %C3%BC gibi açtığı için daha uzun olabilir.
+        if value is not None and len(str(value)) > MAX_PHOTO_URL_LENGTH:
+            raise ValueError(f"Photo URL must be at most {MAX_PHOTO_URL_LENGTH} characters.")
         return value
 
     @field_validator("interests")

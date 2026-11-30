@@ -7,6 +7,12 @@ kapasiteyi hiçbir zaman aşmaz. Her değiştiren işlem önce ilan satırını 
 Zamana bağlı değişiklikler (süresi dolan teklif, başlangıçta bekleyen isteklerin düşmesi)
 `refresh()` ile işlenir: her katılım işlemi bunu çağırır. Kimse ilana dokunmasa da ilerlemesi
 için `refresh_due_listings()` periyodik olarak çağrılmalıdır (bildirimlerle, #42).
+
+Askı ve ban (FR-50): etkinlik başladığında hâlâ askıda olacak kullanıcının isteği ve yeri
+cezasız düşer, yer bekleme listesine teklif edilir. Askısı başlangıçtan önce bitecek kullanıcı
+yerini ve sırasını korur, ama askıdayken cevap veremeyeceği için ona teklif yapılmaz. Kural
+`refresh()` içindedir; ilanın tarihi veya askının süresi değişince de geçerli olur.
+
 Her durum değişikliği ilgili kullanıcıya bildirim yazar (notification_service, FR-27); bildirim
 ilanın veritabanı oturumuna eklenir ve değişiklikle aynı işlemde kaydedilir.
 """
@@ -142,6 +148,22 @@ def _move_pending_to_waitlist_if_full(listing: Listing, now: datetime) -> None:
             notices.request_waitlisted(_db(listing), listing, request)
 
 
+def _apply_suspensions(listing: Listing, now: datetime) -> None:
+    """FR-50: askıdaki katılımcılar (kural modülün başında). Son dakika iptali yazılmaz."""
+    if listing.status not in (ListingStatus.OPEN, ListingStatus.FULL):
+        return
+    for request in listing.join_requests:
+        if request.status not in ACTIVE_STATUSES:
+            continue
+        if request.applicant.is_suspended_at(listing.start_time):
+            was_approved = request.status is S.APPROVED
+            _set_status(request, S.WITHDRAWN, now)
+            if was_approved:
+                notices.participant_left(_db(listing), listing, request)
+        elif request.status is S.OFFERED and request.applicant.is_suspended_at(now):
+            _set_status(request, S.WAITLISTED, now)  # sırasını korur; teklif sıradakine geçer
+
+
 def refresh(listing: Listing, now: datetime) -> None:
     """Zaman aşımlarını işler, boş yerleri bekleme listesine teklif eder. Commit çağırana aittir."""
     if has_started(listing, now):
@@ -155,13 +177,14 @@ def refresh(listing: Listing, now: datetime) -> None:
                 else:
                     notices.request_expired(_db(listing), listing, request)  # US-18-S7
         return
+    _apply_suspensions(listing, now)
     for request in listing.join_requests:
         if request.status is S.OFFERED and not offer_is_active(request, now):
             # US-20-S3: cevap verilmeyen teklif cezasız düşer.
             _set_status(request, S.EXPIRED, now)
             notices.offer_expired(_db(listing), listing, request)  # US-22-S5
     if listing.status in (ListingStatus.OPEN, ListingStatus.FULL):
-        waiting = _waitlist(listing)
+        waiting = [r for r in _waitlist(listing) if not r.applicant.is_suspended_at(now)]
         while waiting and free_places(listing, now) > 0:
             # US-20-S2, S6: yer, bekleme listesindeki ilk kişiye teklif edilir ve ayrılır.
             request = waiting.pop(0)
@@ -176,6 +199,7 @@ def apply_listing_change(listing: Listing, now: datetime, *, opened: bool) -> No
     """İlan düzenlendikten sonra: `open` moda geçildiyse bekleyenler sırayla onaylanır
     (FR-23, US-36-S5); kapasite arttıysa boş yerler bekleme listesine teklif edilir."""
     if opened:
+        _apply_suspensions(listing, now)
         for request in sorted(listing.join_requests, key=lambda r: r.requested_at):
             if request.status is S.PENDING and free_places(listing, now) > 0:
                 _approve(request, now, promoted=False)
@@ -185,18 +209,29 @@ def apply_listing_change(listing: Listing, now: datetime, *, opened: bool) -> No
 
 
 def refresh_due_listings(db: Session, now: datetime) -> int:
-    """Süresi dolmuş teklifi olan veya başlamış ama bekleyen isteği olan ilanları işler.
+    """Süresi dolmuş teklifi olan veya başlamış ama bekleyen isteği olan ilanları işler. Boş yeri
+    varken bekleme listesinde biri olan ilanlar da işlenir: askısı biten kullanıcıya teklif yapılır.
+    Başlangıçta askıda olacak kullanıcının yeri de düşer (askıyla aynı anda gelen istek gibi).
 
     Arka plan görevi çağırır (services/jobs.py). İşlenen ilan sayısını döner.
     """
     due = db.scalars(
         select(JoinRequest.listing_id)
         .join(Listing, Listing.id == JoinRequest.listing_id)
+        .join(User, User.id == JoinRequest.applicant_id)
         .where(
             or_(
                 (JoinRequest.status == S.OFFERED) & (JoinRequest.offer_expires_at <= now),
                 (JoinRequest.status.in_([S.PENDING, S.WAITLISTED, S.OFFERED]))
                 & (Listing.start_time <= now),
+                (JoinRequest.status == S.WAITLISTED)
+                & (Listing.status == ListingStatus.OPEN)
+                & User.banned_at.is_(None)
+                & or_(User.suspended_until.is_(None), User.suspended_until <= now),
+                JoinRequest.status.in_(ACTIVE_STATUSES)
+                & Listing.status.in_([ListingStatus.OPEN, ListingStatus.FULL])
+                & (Listing.start_time > now)
+                & or_(User.banned_at.is_not(None), User.suspended_until > Listing.start_time),
             )
         )
         .distinct()
@@ -688,13 +723,18 @@ def lock_listing(db: Session, listing_id: uuid.UUID) -> Listing | None:
 
 def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int:
     """Hesap silme (FR-06.3, US-06-S4): kullanıcının aktif istekleri ve katılımları cezasız
-    geri çekilir; boşalan yer bekleme listesindeki ilk kişiye teklif edilir.
+    geri çekilir; boşalan yer bekleme listesindeki ilk kişiye teklif edilir. Başlamış etkinlikteki
+    onaylı katılım geçmiş kaydıdır (yoklama, FR-06.6 puanlar) ve kalır.
 
     Her ilan satırı kilitlenir (FR-24). Commit çağırana aittir. Geri çekilen istek sayısını döner.
     """
     listing_ids = db.scalars(
-        select(JoinRequest.listing_id).where(
-            JoinRequest.applicant_id == user_id, JoinRequest.status.in_(ACTIVE_STATUSES)
+        select(JoinRequest.listing_id)
+        .join(Listing, Listing.id == JoinRequest.listing_id)
+        .where(
+            JoinRequest.applicant_id == user_id,
+            JoinRequest.status.in_(ACTIVE_STATUSES),
+            or_(JoinRequest.status != S.APPROVED, Listing.start_time > now),
         )
     ).all()
     for listing_id in listing_ids:
@@ -704,3 +744,22 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             _set_status(request, S.WITHDRAWN, now)  # son dakika iptali yazılmaz
         refresh(listing, now)
     return len(listing_ids)
+
+
+def refresh_listings_of(db: Session, user_id: uuid.UUID, now: datetime) -> None:
+    """Askıya almada (FR-50): kullanıcının yaklaşan etkinliklerine askı kuralını uygular.
+
+    Her ilan satırı, kilitlenme olmasın diye aynı sırayla kilitlenir. Commit çağırana aittir.
+    """
+    listing_ids = db.scalars(
+        select(JoinRequest.listing_id)
+        .join(Listing, Listing.id == JoinRequest.listing_id)
+        .where(
+            JoinRequest.applicant_id == user_id,
+            JoinRequest.status.in_(ACTIVE_STATUSES),
+            Listing.start_time > now,
+        )
+        .order_by(JoinRequest.listing_id)
+    ).all()
+    for listing_id in listing_ids:
+        refresh(_lock_listing(db, listing_id), now)

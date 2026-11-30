@@ -7,6 +7,7 @@ from app.models.category import Category
 from app.models.club import Club, ClubMember
 from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.listing import Listing
+from app.models.listing_parse import ListingParseRequest
 from app.models.message import BoardMessage
 from app.models.moderation import (
     ModerationCaseRecord,
@@ -39,6 +40,7 @@ __all__ = [
     "JoinRequest",
     "JoinRequestStatus",
     "Listing",
+    "ListingParseRequest",
     "LoginAttempt",
     "Notification",
     "PasswordResetToken",

@@ -1,4 +1,4 @@
-"""Migration 0010 (listing and category embeddings, #35) on SQLite.
+"""Migration 0012 (listing and category embeddings, #35) on SQLite.
 
 On PostgreSQL the embedding columns are pgvector `vector(768)` and the migration creates the
 extension; on SQLite they are text (JSON). Uses the database fixture of test_0009_profiles.py.
@@ -20,12 +20,15 @@ from .test_0009_profiles import add_user, database, foreign_key_problems, tables
 EMBEDDING_TABLES = {"listing_embeddings", "category_embeddings"}
 
 
-def test_0010_is_part_of_a_single_chain(database):  # noqa: F811
+def test_0012_is_part_of_a_single_chain(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
     assert len(script.get_heads()) == 1
-    assert script.get_revision("0010_recommendation_embeddings").down_revision == "0009_profiles"
+    assert (
+        script.get_revision("0012_recommendation_embeddings").down_revision
+        == "0011_listing_parse_requests"
+    )
     # One linear chain 0001, 0002, ... without gaps or branches.
     numbers = [revision.revision[:4] for revision in script.walk_revisions()]
     assert numbers == [f"{number:04}" for number in range(len(numbers), 0, -1)]
@@ -88,14 +91,15 @@ def test_tables_and_rules(database):  # noqa: F811
         assert remaining.scalar_one() == 0
 
 
-def test_downgrade_removes_only_0010(database):  # noqa: F811
+def test_downgrade_removes_only_0012(database):  # noqa: F811
     config, engine = database
     command.upgrade(config, "head")
 
-    command.downgrade(config, "0009_profiles")
+    command.downgrade(config, "0011_listing_parse_requests")
 
     assert EMBEDDING_TABLES.isdisjoint(tables(engine))
-    assert {"user_interests", "listings", "categories"} <= tables(engine)
+    # 0011 and the earlier tables stay.
+    assert {"listing_parse_requests", "user_interests", "listings", "categories"} <= tables(engine)
 
     command.upgrade(config, "head")
     assert EMBEDDING_TABLES <= tables(engine)

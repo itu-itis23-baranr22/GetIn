@@ -19,7 +19,10 @@ backend/app/
 ├── schemas/           # Pydantic istek/yanıt modelleri
 ├── models/            # SQLAlchemy ORM modelleri (Base: models/base.py)
 ├── services/          # İş kuralları
-└── repositories/      # Veritabanı sorguları
+├── repositories/      # Veritabanı sorguları
+├── moderation/        # İçerik moderasyonu (Gemini + anahtar kelime listesi)
+├── recommendations/   # Öneri motoru (embedding'ler)
+└── listing_ai/        # Açıklamadan ilan formu doldurma (Gemini)
 backend/scripts/       # Elle çalıştırılan araçlar: demo seed'i, yapay zekâ değerlendirmeleri
 ```
 
@@ -49,7 +52,7 @@ Docker ile çalışırken `alembic upgrade head` backend açılırken otomatik �
 Veritabanı imajı `pgvector/pgvector:pg16`'dır (PostgreSQL 16 + pgvector, öneriler için). Daha
 önce `postgres:16-alpine` ile oluşturulmuş yerel bir volume varsa, imaj değiştiği için
 `docker compose down -v` ile silinip yeniden kurulmalıdır (yerel veri silinir). Docker olmadan
-çalışırken PostgreSQL'e pgvector eklentisinin kurulu olması gerekir; migration 0010 onu
+çalışırken PostgreSQL'e pgvector eklentisinin kurulu olması gerekir; migration 0012 onu
 `CREATE EXTENSION IF NOT EXISTS vector` ile etkinleştirir. Neon pgvector'ü destekler, ek kurulum
 gerekmez.
 
@@ -81,7 +84,9 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0007_board_messages` | İlan mesaj panosu (#45) |
 | `0008_moderation` | Moderasyon kuyruğu, şikayetler, anahtar kelimeler, işlem kaydı, askıya alma ve kulüpler (#51) |
 | `0009_profiles` | `user_interests`; `users`'a `photo_url`, `bio`, `bio_status` (#25) |
-| `0010_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
+| `0010_notification_actor` | `notifications.actor_id`: bildirim metninde ad saklanmaz (#42) |
+| `0011_listing_parse_requests` | Açıklamadan ilan formu doldurma isteklerinin günlük sayımı (#48) |
+| `0012_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -116,6 +121,31 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `app/services/geo.py`'de İstanbul ilçe merkezlerinden en yakını seçilerek bulunur.
 - Metin her oluşturma ve metin düzenlemesinde moderasyondan geçer; işaretlenen ilan
   `under_review` olur ve yalnızca organizatör görür.
+
+## Açıklamadan ilan formu doldurma (#48, US-27)
+
+- `POST /api/v1/listings/parse-description` (`{"text": "..."}`, 10–1000 karakter, giriş gerekli)
+  Türkçe ya da İngilizce açıklamadan form değerlerini (`ListingDraft`) döner. Hiçbir şey kaydedilmez
+  veya yayımlanmaz; organizatör formu gözden geçirip `POST /api/v1/listings` ile yayımlar (FR-42).
+- Tek bir Gemini çağrısı (`app/listing_ai/`): JSON şemalı yanıt, temperature 0. Yapay zekâya yalnızca
+  açıklama metni gider (NFR-05.3); bugünün tarihi ve iki haftalık takvim İstanbul saatiyle
+  talimattadır, göreli tarihler ("bu cumartesi", "yarın") buna göre çözülür (FR-43.2).
+- Her değer elle doldurulan formun kurallarından geçer (NFR-17.1); geçmeyen ya da metinde
+  yazmayan değer `null` olur ve `unfilledFields`'ta yer alır ("sabah" saat değildir, FR-41.2).
+  `description` organizatörün kendi metnidir. Tarih ve saat ayrıca `startDate` ve `startTimeOfDay`
+  olarak döner; ikisi de belli ve başlangıç gelecekteyse `startTime` dolar.
+- Kullanıcı başına günde 20 istek (İstanbul günü, NFR-15.2): 21. istek yapay zekâya gitmeden
+  `429 DAILY_LIMIT_REACHED` ve `Retry-After` (gece yarısına kalan saniye) döner. Yapay zekâya giden
+  her istek sayılır, başarısız olanlar da. Sayım `listing_parse_requests` tablosunda tutulur (metin
+  saklanmaz); önceki günlerin satırları her yeni istekte, kullanıcının satırları hesap silmede
+  silinir.
+- API anahtarı yoksa ya da Gemini hata verirse, zaman aşımına uğrarsa, yanıtı engellerse veya
+  geçersiz JSON dönerse `503 AI_SERVICE_UNAVAILABLE` döner; form elle doldurulur (NFR-11).
+- Yapay zekâ değerlendirmesi (pytest dışında, gerçek servisle):
+  `python backend/scripts/eval_listing_extraction.py [--verbose]`. Örnekler
+  `tests/backend/listing_ai/samples.json`'da; doğru doldurulan alan oranı (FR-41.1, ≥ %80),
+  süre p90 (NFR-07, ≤ 5 sn) ve talimat gömülü örneklerde talimatsız hâlle aynı sonuç oranı
+  (NFR-17.2, ≥ %95) yazdırılır. `GEMINI_API_KEY` yoksa açıklamayla çıkar (çıkış kodu 2).
 
 - API: http://localhost:8000
 - Swagger dokümantasyonu: http://localhost:8000/docs
@@ -210,6 +240,7 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 
 - Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
   `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
   Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
   `POST|DELETE /users/me/push-tokens`.
@@ -253,7 +284,8 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı
   işlemde kuyruğa yazılır. Testler yalnızca Gemini'yi kapatır (`get_text_classifier` → `None`).
 - Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
-  da reddedilir; yaklaşan ilanları iptal edilir. Ban'de adresleri yasaklı listesine girer,
+  da reddedilir; yaklaşan ilanları iptal edilir. Başkalarının etkinliği başladığında hâlâ askıda
+  olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,
   yeniden açınca çıkar.
 - Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
 
@@ -271,12 +303,14 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 | `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
 | `ENVIRONMENT` | `development` | |
-| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu ve öneriler; boşsa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır |
+| `GEMINI_API_KEY` | (boş) | İçerik moderasyonu, öneriler ve açıklamadan ilan formu; boşsa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır, form doldurma 503 döner |
 | `GEMINI_MODERATION_MODEL` | `gemini-3.5-flash-lite` | Moderasyonda kullanılan Gemini modeli |
 | `MODERATION_TIMEOUT_SECONDS` | `10` | Gemini isteğinin zaman aşımı (saniye); en az 10 |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` | Önerilerde kullanılan Gemini embedding modeli; değişince embedding'ler arka plan görevinde yeniden hesaplanır |
 | `EMBEDDING_DIMENSIONS` | `768` | Embedding vektörünün boyutu; veritabanı sütunu `vector(768)` olduğu için 768 kalmalı |
 | `EMBEDDING_TIMEOUT_SECONDS` | `10` | Embedding isteğinin zaman aşımı (saniye); en az 10 |
+| `GEMINI_EXTRACTION_MODEL` | `gemini-3.5-flash-lite` | Açıklamadan ilan formu doldurmada kullanılan Gemini modeli |
+| `EXTRACTION_TIMEOUT_SECONDS` | `10` | Form doldurma isteğinin zaman aşımı (saniye); en az 10 (Gemini API'nin alt sınırı) |
 
 ## Test ve lint
 

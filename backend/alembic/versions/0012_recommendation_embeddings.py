@@ -3,8 +3,8 @@
 PostgreSQL'de pgvector eklentisi kurulur ve vektörler `vector(768)` olarak saklanır (Neon
 destekler). SQLite'ta (testler) aynı sütun metindir (JSON); bkz. app.models.types.EmbeddingVector.
 
-Revision ID: 0010_recommendation_embeddings
-Revises: 0009_profiles
+Revision ID: 0012_recommendation_embeddings
+Revises: 0011_listing_parse_requests
 Create Date: 2026-11-29
 """
 
@@ -14,8 +14,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0010_recommendation_embeddings"
-down_revision: str | None = "0009_profiles"
+revision: str = "0012_recommendation_embeddings"
+down_revision: str | None = "0011_listing_parse_requests"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

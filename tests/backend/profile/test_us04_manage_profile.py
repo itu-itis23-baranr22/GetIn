@@ -149,6 +149,10 @@ def test_us04_s2_limits_are_inclusive(client):
         ({"displayName": ""}, "displayName"),
         ({"displayName": "   "}, "displayName"),
         ({"displayName": "x" * 61}, "displayName"),
+        # Only invisible characters: strip() leaves them, the name would show as blank.
+        ({"displayName": "\u200b"}, "displayName"),
+        ({"displayName": "\u200c\u200d"}, "displayName"),
+        ({"displayName": " \u2060 \ufeff "}, "displayName"),
         ({"displayName": None}, "displayName"),
         ({"bio": "y" * 501}, "bio"),
         ({"photoUrl": "not a url"}, "photoUrl"),
@@ -169,6 +173,31 @@ def test_us04_s2_invalid_details_are_rejected(client, body, field):
     me = get_me(client, headers)
     assert me["displayName"] == "Deniz Yılmaz"
     assert me["email"] == "deniz@example.com"
+
+
+def test_us04_s2_photo_url_length_is_checked_after_percent_encoding(client):
+    """1000 × "ü" is 1020 characters as typed but 6020 when stored (%C3%BC each)."""
+    headers = signed_in(client)
+
+    response = patch_me(client, headers, {"photoUrl": "https://example.com/" + "ü" * 1000})
+
+    errors = field_errors(assert_problem(response, 422, "VALIDATION_FAILED"))
+    assert "photoUrl" in errors
+    assert get_me(client, headers)["photoUrl"] is None
+
+
+@pytest.mark.parametrize("tail,accepted", [(2057, True), (2058, False)])
+def test_us04_s2_photo_url_limit_is_inclusive(client, tail, accepted):
+    # Stored: "https://example.com/" (20) + "%C3%BC" (6) + tail = 2083 or 2084 characters.
+    headers = signed_in(client)
+
+    response = patch_me(client, headers, {"photoUrl": "https://example.com/ü" + "a" * tail})
+
+    if accepted:
+        assert response.status_code == 200, response.text
+        assert response.json()["photoUrl"] == "https://example.com/%C3%BC" + "a" * tail
+    else:
+        assert "photoUrl" in field_errors(assert_problem(response, 422, "VALIDATION_FAILED"))
 
 
 @pytest.mark.parametrize("level", ["expert", "Beginner", "", None, 2])
