@@ -26,8 +26,10 @@ function isSuspended(status: number, body: unknown): boolean {
 }
 
 /**
- * Oturum açıkken backend oturumun bittiğini bildirdiğinde (401 ya da 403 ACCOUNT_SUSPENDED)
- * çağrılacak işlevi kaydeder. AuthProvider bunu kullanıp kullanıcıyı çıkış yaptırır.
+ * Backend yetkisiz (401) ya da askıya alınmış hesap (403 ACCOUNT_SUSPENDED) yanıtı döndüğünde
+ * çağrılacak işlevi kaydeder. İşlev, isteğin token taşıyıp taşımadığına bakılmadan çağrılır:
+ * token'ın süresi sayfa açıkken dolmuşsa istek zaten token'sız gider. Oturum gerçekten açık
+ * mı karar vermek (ör. giriş formundaki yanlış şifre oturumu etkilemez) AuthProvider'ın işidir.
  */
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   unauthorizedHandler = handler
@@ -55,12 +57,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const data: unknown = text ? JSON.parse(text) : undefined
 
   if (!response.ok) {
-    // Oturum açıkken gelen 401 (token geçersiz ya da süresi dolmuş) ve 403 ACCOUNT_SUSPENDED
-    // (hesap askıya alınmış ya da banlanmış) "oturum bitti" demektir. Oturum yokken gelen
-    // 401 yanlış şifredir, oturumu etkilemez.
-    if (token && (response.status === 401 || isSuspended(response.status, data))) {
-      unauthorizedHandler?.()
-    }
+    if (response.status === 401 || isSuspended(response.status, data)) unauthorizedHandler?.()
     throw new ApiError(response.status, data)
   }
   return data as T

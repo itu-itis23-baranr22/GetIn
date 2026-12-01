@@ -91,7 +91,19 @@ describe('apiFetch', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
-  it('oturum yokken gelen 401’de (yanlış şifre) işleyiciyi çağırmaz', async () => {
+  it('süresi dolmuş token isteğe eklenmez ama 401 yine işleyiciye bildirilir', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    saveSession({ token: 'abc', expiresAt: '2000-01-01T00:00:00+03:00' })
+    const fetchMock = mockFetch(401, { code: 'UNAUTHENTICATED' })
+
+    await expect(apiFetch('/users/me')).rejects.toBeInstanceOf(ApiError)
+
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('oturum yokken gelen 401 de işleyiciye bildirilir (oturum olup olmadığına AuthProvider karar verir)', async () => {
     const handler = vi.fn()
     setUnauthorizedHandler(handler)
     mockFetch(401, { code: 'INVALID_CREDENTIALS' })
@@ -99,6 +111,24 @@ describe('apiFetch', () => {
     await expect(apiFetch('/auth/login', { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(
       ApiError,
     )
+
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('401 ve 403 ACCOUNT_SUSPENDED dışındaki hatalar işleyiciyi çağırmaz', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+
+    for (const [status, code] of [
+      [403, 'FORBIDDEN'],
+      [404, 'NOT_FOUND'],
+      [422, 'VALIDATION_FAILED'],
+      [429, 'TOO_MANY_LOGIN_ATTEMPTS'],
+      [500, 'INTERNAL_ERROR'],
+    ] as const) {
+      mockFetch(status, { code })
+      await expect(apiFetch('/auth/login')).rejects.toBeInstanceOf(ApiError)
+    }
 
     expect(handler).not.toHaveBeenCalled()
   })

@@ -1,9 +1,18 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
-import { SESSION_STORAGE_KEY } from '@/lib/auth-storage'
+import { describe, expect, it, vi } from 'vitest'
+import { getMe } from '@/lib/auth-api'
+import { saveSession, SESSION_STORAGE_KEY } from '@/lib/auth-storage'
 import { API_URL } from '@/lib/env'
-import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
+import {
+  jsonResponse,
+  problem,
+  renderApp,
+  startSignedIn,
+  stubApi,
+  TOKEN_RESPONSE,
+  USER,
+} from '@/test/utils'
 
 describe('routes (giriş yapmamış)', () => {
   it('ana sayfayı navbar ve footer ile birlikte gösterir', () => {
@@ -137,6 +146,99 @@ describe('routes (giriş yapmış)', () => {
 
     expect(await screen.findByText('Football · Beginner')).toBeInTheDocument()
     expect(screen.getByText('Chess · Advanced')).toBeInTheDocument()
+  })
+
+  it('sayfa açıkken süresi dolan token: istek token’sız gider, 401 oturumu kapatır ve girişe yönlendirir', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const start = Date.now()
+    saveSession({ token: 'test-token', expiresAt: new Date(start + 60 * 60_000).toISOString() })
+    let calls = 0
+    const fetchMock = stubApi({
+      'GET /users/me': () =>
+        ++calls === 1 ? jsonResponse(USER) : problem(401, 'UNAUTHENTICATED', 'Sign in to continue.'),
+    })
+    renderApp('/profile')
+    await screen.findByRole('heading', { name: 'Ada Lovelace' })
+
+    vi.setSystemTime(start + 2 * 60 * 60_000) // token sayfa açıkken doldu
+    await act(async () => {
+      await getMe().catch(() => undefined)
+    })
+
+    const init = fetchMock.mock.calls[1][1]
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false)
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('token süresi dolduğu anda, istek beklemeden oturum kapanır', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    saveSession({ token: 'test-token', expiresAt: new Date(Date.now() + 60_000).toISOString() })
+    stubApi({ 'GET /users/me': jsonResponse(USER) })
+    renderApp('/profile')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000)
+    })
+
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  })
+
+  it('localStorage yazılamıyorsa da giriş yapılır ve sonraki isteklere Authorization eklenir', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Depolama kapalı', 'QuotaExceededError')
+    })
+    const fetchMock = stubApi({
+      'POST /auth/login': jsonResponse(TOKEN_RESPONSE),
+      'POST /auth/logout': new Response(null, { status: 204 }),
+    })
+    renderApp('/login')
+
+    await userEvent.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const [url, init] = fetchMock.mock.calls[1]
+    expect(String(url)).toContain('/auth/logout')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token')
+  })
+
+  it('puan yokken (score null) profilde "null" görünmez', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse({
+        ...USER,
+        trust: { score: null, ratingCount: 0, isNewMember: false, oftenCancels: false },
+      }),
+    })
+    renderApp('/profile')
+
+    expect(await screen.findByText('New member')).toBeInTheDocument()
+    expect(screen.queryByText(/null/i)).not.toBeInTheDocument()
+  })
+
+  it('güven puanı tek ondalığa yuvarlanarak gösterilir', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse({
+        ...USER,
+        trust: { score: 4.84, ratingCount: 12, isNewMember: false, oftenCancels: false },
+      }),
+    })
+    renderApp('/profile')
+
+    expect(await screen.findByText('4.8 / 5')).toBeInTheDocument()
   })
 
   it('çıkış yapınca oturum silinir ve ana sayfaya dönülür', async () => {

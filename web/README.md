@@ -69,8 +69,9 @@ src/
 
 - `AuthProvider` (`src/auth/`) uygulamayı sarar; `useAuth()` ile `status` (`loading` | `authenticated` |
   `anonymous`), `user`, `signIn`, `signUp` ve `signOut` kullanılır.
-- Giriş/kayıt yanıtındaki token `localStorage`'da (`getin-auth`) saklanır; sayfa yenilenince
-  `GET /users/me` ile doğrulanır. Süresi dolmuş ya da geçersiz token (401) oturumu temizler.
+- Giriş/kayıt yanıtındaki token hem bellekte hem `localStorage`'da (`getin-auth`) saklanır; depolama
+  kapalıysa (gizli sekme vb.) oturum sayfa açık kaldığı sürece bellekte çalışır. Sayfa yenilenince
+  `GET /users/me` ile doğrulanır.
 - `apiFetch` kayıtlı token varsa isteğe `Authorization: Bearer` ekler. Backend hataları
   (`application/problem+json`) `@/lib/problem` ile ayrıştırılır: `errorMessage`, `fieldErrorMap`.
 - Rotalar: `/login` ve `/register` yalnızca giriş yapmamışlar içindir (`GuestRoute`), `/profile`
@@ -78,7 +79,10 @@ src/
   Yeni korumalı sayfa eklemek için rotayı `routes.tsx` içinde `ProtectedRoute` altına koyun.
 - Profil sayfası şimdilik yalnızca görüntülemedir (ilgi alanları kategori ve seviyesiyle listelenir).
   Düzenleme (`PATCH /users/me`, `GET /categories`) ve hesap silme backend'de hazırdır, ayrı işlerde eklenecek.
-- Oturum açıkken gelen `401` ve `403 ACCOUNT_SUSPENDED` oturumu temizler ve kullanıcıyı girişe yönlendirir.
+- Oturum, token'ın süresi dolduğu anda (istek beklemeden) kapanır. Ayrıca herhangi bir istek `401` ya da
+  `403 ACCOUNT_SUSPENDED` alırsa, istekte token olsun olmasın, kullanıcı oturum açıkken çıkış yapmış
+  sayılır ve girişe yönlendirilir; oturum yokken gelen `401` (ör. giriş formunda yanlış şifre) durumu
+  değiştirmez. Karar `AuthProvider`'da oturum durumuna göre verilir (`setUnauthorizedHandler`).
 - Testlerde `@/test/utils`: `renderApp('/yol')` uygulamayı rotalarıyla çizer, `stubApi({ 'POST /auth/login': … })`
   sahte backend kurar, `startSignedIn()` kayıtlı oturum varmış gibi başlatır.
 

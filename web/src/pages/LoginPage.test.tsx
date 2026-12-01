@@ -11,6 +11,14 @@ async function fillForm() {
 
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
+/** Giriş hatasından sonra kullanıcı hâlâ anonim: oturum yok, navbar'da Sign up, form yerinde. */
+function expectStillSignedOut() {
+  expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
+  expect(screen.getByRole('link', { name: 'Sign up' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+}
+
 describe('LoginPage', () => {
   it('boş formda alan hatalarını gösterir ve istek göndermez', async () => {
     const fetchMock = stubApi({})
@@ -65,8 +73,7 @@ describe('LoginPage', () => {
     await submit()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Email address or password is wrong')
-    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    expectStillSignedOut()
   })
 
   it('çok fazla denemede (429) kilit mesajını gösterir', async () => {
@@ -83,6 +90,7 @@ describe('LoginPage', () => {
     await submit()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts')
+    expectStillSignedOut()
   })
 
   it('askıya alınmış hesapta (403) mesajı gösterir', async () => {
@@ -95,5 +103,6 @@ describe('LoginPage', () => {
     await submit()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your account has been banned.')
+    expectStillSignedOut()
   })
 })

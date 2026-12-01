@@ -7,8 +7,17 @@ export interface StoredSession {
   expiresAt: string
 }
 
-/** Kayıtlı oturumu döner; yoksa, bozuksa ya da süresi dolmuşsa null (ve kaydı siler). */
-export function loadSession(): StoredSession | null {
+/**
+ * Oturumun bellekteki kopyası. localStorage kapalıysa (gizli sekme, çerez/depolama engeli)
+ * oturum sayfa açık kaldığı sürece yine de çalışsın diye token önce buradan okunur.
+ */
+let memorySession: StoredSession | null = null
+
+function isExpired(session: StoredSession): boolean {
+  return !(Date.parse(session.expiresAt) > Date.now())
+}
+
+function readStored(): StoredSession | null {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY)
     if (!raw) return null
@@ -19,27 +28,49 @@ export function loadSession(): StoredSession | null {
       'token' in parsed &&
       'expiresAt' in parsed &&
       typeof parsed.token === 'string' &&
-      typeof parsed.expiresAt === 'string' &&
-      Date.parse(parsed.expiresAt) > Date.now()
+      typeof parsed.expiresAt === 'string'
     ) {
       return { token: parsed.token, expiresAt: parsed.expiresAt }
     }
-    localStorage.removeItem(SESSION_STORAGE_KEY)
+    removeStored() // Beklenen biçimde değil: kalıntıyı temizle.
   } catch {
-    // Depolama kapalıysa ya da kayıt bozuksa oturum yokmuş gibi davranılır.
+    // Depolama kapalıysa ya da kayıt bozuksa kayıtlı oturum yokmuş gibi davranılır.
+    removeStored()
   }
   return null
 }
 
+/**
+ * Geçerli oturumu döner: önce bellekteki, yoksa localStorage'daki kayıt. Yoksa, bozuksa ya da
+ * süresi dolmuşsa null döner ve kalıntıyı iki yerden de siler.
+ */
+export function loadSession(): StoredSession | null {
+  const session = memorySession ?? readStored()
+  if (!session) return null
+  if (isExpired(session)) {
+    clearSession()
+    return null
+  }
+  return session
+}
+
+/** Oturumu hem belleğe hem (mümkünse) localStorage'a yazar. */
 export function saveSession(session: StoredSession) {
+  memorySession = session
   try {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
   } catch {
-    // Depolama kapalıysa (gizli sekme vb.) oturum yalnızca sayfa açıkken geçerli olur.
+    // Depolama kapalıysa oturum yalnızca sayfa açıkken (bellekte) geçerli olur.
   }
 }
 
+/** Oturumu hem bellekten hem localStorage'dan siler. */
 export function clearSession() {
+  memorySession = null
+  removeStored()
+}
+
+function removeStored() {
   try {
     localStorage.removeItem(SESSION_STORAGE_KEY)
   } catch {

@@ -26,6 +26,12 @@ const LEVEL_LABEL: Record<ExperienceLevel, string> = {
   advanced: 'Advanced',
 }
 
+/** Puan henüz yoksa (null) ya da kullanıcı yeni üyeyse "New member"; aksi hâlde tek ondalıkla "4.8 / 5". */
+function trustLabel(trust: { score: number | null; isNewMember: boolean }): string {
+  if (trust.isNewMember || trust.score === null) return 'New member'
+  return `${Math.round(trust.score * 10) / 10} / 5`
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1 border-b py-4 last:border-b-0 sm:grid-cols-[10rem_1fr]">
@@ -75,7 +81,7 @@ export default function ProfilePage() {
               ? `Verification link sent to ${user.pendingStudentVerification.email}. Check your inbox.`
               : 'Not verified yet'}
         </Row>
-        <Row label="Trust">{user.trust.isNewMember ? 'New member' : `${user.trust.score} / 5`}</Row>
+        <Row label="Trust">{trustLabel(user.trust)}</Row>
         <Row label="About">{user.bio ?? <span className="text-muted-foreground">No bio yet.</span>}</Row>
         <Row label="Interests">
           {user.interests.length === 0 ? (
