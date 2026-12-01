@@ -4,6 +4,7 @@ import ComingSoonPage from '@/pages/ComingSoonPage'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import PublicProfilePage from '@/pages/PublicProfilePage'
 import ProfileEditPage from '@/pages/ProfileEditPage'
 import ProfilePage from '@/pages/ProfilePage'
 import RegisterPage from '@/pages/RegisterPage'
@@ -32,6 +33,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/edit', element: <ProfileEditPage /> },
+          { path: 'users/:userId', element: <PublicProfilePage /> },
         ],
       },
       { path: 'forgot-password', element: <ComingSoonPage title="Reset your password" /> },

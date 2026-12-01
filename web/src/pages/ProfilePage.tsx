@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
+import Avatar from '@/components/Avatar'
 import { Button } from '@/components/ui/button'
-import { formatDate, initials, LEVEL_LABEL, trustLabel } from '@/lib/profile'
+import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -26,12 +27,7 @@ export default function ProfilePage() {
   return (
     <section className="mx-auto grid w-full max-w-2xl gap-8 py-12 md:py-20">
       <div className="flex items-center gap-5">
-        <div
-          aria-hidden
-          className="grid size-20 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-secondary font-display text-2xl font-bold text-primary-foreground"
-        >
-          {initials(user.displayName)}
-        </div>
+        <Avatar name={user.displayName} photoUrl={user.photoUrl} />
         <div className="grid gap-1">
           <h1 className="font-display text-4xl font-bold tracking-tight">{user.displayName}</h1>
           <p className="text-muted-foreground">{user.email}</p>
