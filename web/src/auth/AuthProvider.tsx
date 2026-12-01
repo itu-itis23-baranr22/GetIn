@@ -103,6 +103,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     commit(ANONYMOUS)
   }, [commit])
 
+  const discardSession = useCallback(() => {
+    clearSession()
+    commit(ANONYMOUS)
+  }, [commit])
+
   const updateUser = useCallback(
     (user: authApi.CurrentUser) => {
       // Oturum bu arada kapandıysa (ör. 401) eski yanıt kullanıcıyı geri getirmesin.
@@ -113,8 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, signIn, signUp, signOut, updateUser }),
-    [state, signIn, signUp, signOut, updateUser],
+    () => ({ ...state, signIn, signUp, signOut, updateUser, discardSession }),
+    [state, signIn, signUp, signOut, updateUser, discardSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

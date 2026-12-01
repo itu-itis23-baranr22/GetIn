@@ -63,7 +63,7 @@ src/
 - Başlıklarda Fraunces (serif), gövdede Inter kullanılır (`@fontsource-variable`).
 - Yeni shadcn/ui bileşeni eklemek için `components.json` hazırdır: `npx shadcn@latest add <bileşen>`
   (bileşenler `src/components/ui/` altına gelir).
-- Arayüz metinleri İngilizcedir. `/forgot-password` şimdilik yer tutucudur; şifre sıfırlama ekranları ayrı bir işte gelecek.
+- Arayüz metinleri İngilizcedir.
 
 ## Kimlik doğrulama
 
@@ -74,11 +74,22 @@ src/
   `GET /users/me` ile doğrulanır.
 - `apiFetch` kayıtlı token varsa isteğe `Authorization: Bearer` ekler. Backend hataları
   (`application/problem+json`) `@/lib/problem` ile ayrıştırılır: `errorMessage`, `fieldErrorMap`.
-- Rotalar: `/login` ve `/register` yalnızca giriş yapmamışlar içindir (`GuestRoute`), `/profile`
-  yalnızca girişliler içindir (`ProtectedRoute`; girişten sonra istenen sayfaya dönülür).
+- Rotalar:
+  - `/login`, `/register`, `/forgot-password`: yalnızca giriş yapmamışlar için (`GuestRoute`).
+  - `/profile` (kendi profilin), `/profile/edit` (profil düzenleme) ve `/users/:userId` (başkasının
+    herkese açık profili): yalnızca girişliler için (`ProtectedRoute`; girişten sonra istenen sayfaya
+    dönülür). Kendi kimliğinle `/users/:userId` açarsan `/profile`'a yönlendirilirsin.
+  - `/reset-password?token=…`: e-postadaki şifre sıfırlama bağlantısı (backend `FRONTEND_URL` + bu yol);
+    oturum açık olsun olmasın açılır. `/privacy`: kayıt ekranından bağlanan gizlilik bildirimi (herkese açık).
   Yeni korumalı sayfa eklemek için rotayı `routes.tsx` içinde `ProtectedRoute` altına koyun.
-- Profil sayfası şimdilik yalnızca görüntülemedir (ilgi alanları kategori ve seviyesiyle listelenir).
-  Düzenleme (`PATCH /users/me`, `GET /categories`) ve hesap silme backend'de hazırdır, ayrı işlerde eklenecek.
+- Profil düzenleme: `PATCH /users/me` ile yalnızca değişen alanlar gider; `interests` gönderilirse listenin
+  tamamı değişir. Kategoriler `GET /categories`'den gelir, aynı kategori iki kez seçilemez (en fazla 20).
+  Yanıttaki kullanıcı `useAuth().updateUser` ile oturuma yazılır. İncelemedeki bio (`bioStatus: under_review`)
+  sahibine gösterilir, başkalarına gösterilmez.
+- Şifre sıfırlama: `/forgot-password` adres kayıtlı olsun olmasın aynı onay mesajını gösterir. Başarılı
+  `POST /auth/password-reset/confirm` sonrası bu cihazdaki oturum `useAuth().discardSession` ile temizlenir
+  ve kullanıcı `/login`'e mesajla yönlendirilir; `RESET_TOKEN_INVALID` için yeni bağlantı istenir.
+- Hesap silme backend'de hazırdır (`DELETE /users/me`), web'de henüz yok; ayrı bir işte eklenecek.
 - Oturum, token'ın süresi dolduğu anda (istek beklemeden) kapanır. Ayrıca herhangi bir istek `401` ya da
   `403 ACCOUNT_SUSPENDED` alırsa, istekte token olsun olmasın, kullanıcı oturum açıkken çıkış yapmış
   sayılır ve girişe yönlendirilir; oturum yokken gelen `401` (ör. giriş formunda yanlış şifre) durumu

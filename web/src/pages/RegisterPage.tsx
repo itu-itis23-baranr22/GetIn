@@ -99,7 +99,15 @@ export default function RegisterPage() {
           onChange={(event) => update('privacyNoticeAccepted', event.target.checked)}
           error={errors.privacyNoticeAccepted}
         >
-          I have read and accept the privacy notice
+          I have read and accept the{' '}
+          <Link
+            to="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium underline underline-offset-4"
+          >
+            privacy notice
+          </Link>
         </CheckboxField>
         <Button type="submit" size="lg" disabled={submitting}>
           {submitting ? 'Creating account…' : 'Sign up'}
