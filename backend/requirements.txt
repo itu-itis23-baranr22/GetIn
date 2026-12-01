@@ -3,3 +3,9 @@ uvicorn[standard]
 sqlalchemy>=2.0
 psycopg[binary]>=3.2
 pydantic-settings>=2.4
+google-genai>=1.0
+alembic
+bcrypt>=4.1
+PyJWT>=2.8
+email-validator
+pgvector>=0.4
