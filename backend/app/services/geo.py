@@ -15,6 +15,7 @@ import math
 from dataclasses import dataclass
 
 ISTANBUL = "İstanbul"
+EARTH_RADIUS_KM = 6371.0
 # En yakın ilçe merkezi bundan uzaktaysa nokta İstanbul dışında sayılır.
 MAX_DISTRICT_DISTANCE_KM = 25.0
 # İstanbul dışında bölge, yaklaşık 11 km'lik ızgara hücresidir.
@@ -102,12 +103,34 @@ _CENTERS: dict[str, tuple[float, float]] = {
 
 def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """İki nokta arasındaki büyük daire mesafesi (haversine)."""
-    radius = 6371.0
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     d_phi = math.radians(lat2 - lat1)
     d_lambda = math.radians(lng2 - lng1)
     a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
-    return 2 * radius * math.asin(math.sqrt(a))
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+
+
+@dataclass(frozen=True)
+class BoundingBox:
+    min_lat: float
+    max_lat: float
+    # Kutu kutba ya da ±180° boylamına ulaşıyorsa None: boylam sınırı yok.
+    lng_range: tuple[float, float] | None
+
+
+def bounding_box(lat: float, lng: float, radius_km: float) -> BoundingBox:
+    """Dairenin tamamını içeren enlem/boylam kutusu; aramada haversine'den önce daraltır."""
+    # Kayan nokta hatası dairenin kenarını kesmesin diye kutu çok az büyütülür.
+    angle = radius_km / EARTH_RADIUS_KM * 1.000001
+    d_lat = math.degrees(angle)
+    min_lat, max_lat = lat - d_lat, lat + d_lat
+    if min_lat <= -90 or max_lat >= 90:
+        return BoundingBox(min_lat, max_lat, None)
+    d_lng = math.degrees(math.asin(min(math.sin(angle) / math.cos(math.radians(lat)), 1.0)))
+    lng_range = (lng - d_lng, lng + d_lng)
+    if lng_range[0] < -180 or lng_range[1] > 180:
+        return BoundingBox(min_lat, max_lat, None)
+    return BoundingBox(min_lat, max_lat, lng_range)
 
 
 def _grid_center(value: float) -> float:
