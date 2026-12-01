@@ -20,6 +20,7 @@ from app.schemas.listing import (
 )
 from app.schemas.user import VerifiedStudentBadge
 from app.services import listing_service, participation_service
+from app.services.geo import distance_km
 
 
 def _summary_values(listing: Listing, status: ListingStatus) -> dict:
@@ -57,10 +58,18 @@ def _summary_values(listing: Listing, status: ListingStatus) -> dict:
     }
 
 
-def listing_summary(listing: Listing, club: ClubBadge | None = None) -> ListingSummary:
-    """Keşif, arama ve önerilerdeki görünüm; `club` resmi kulüp etkinliğinin rozeti."""
+def listing_summary(
+    listing: Listing,
+    club: ClubBadge | None = None,
+    point: tuple[float, float] | None = None,
+) -> ListingSummary:
+    """Keşif, arama ve önerilerdeki görünüm; `club` resmi kulüp etkinliğinin rozeti. `point`
+    (enlem, boylam) verilirse ilçe merkezine tam km olarak mesafe de döner (FR-13.2)."""
     status = listing_service.effective_status(listing, clock.now())
-    return ListingSummary(**_summary_values(listing, status), club=club)
+    distance = None
+    if point is not None:
+        distance = round(distance_km(*point, listing.area_center_lat, listing.area_center_lng))
+    return ListingSummary(**_summary_values(listing, status), club=club, distance_km=distance)
 
 
 def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
