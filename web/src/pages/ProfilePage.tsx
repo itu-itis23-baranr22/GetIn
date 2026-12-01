@@ -1,36 +1,7 @@
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import { Button } from '@/components/ui/button'
-import type { ExperienceLevel } from '@/lib/auth-api'
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join('')
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
-}
-
-const LEVEL_LABEL: Record<ExperienceLevel, string> = {
-  beginner: 'Beginner',
-  intermediate: 'Intermediate',
-  advanced: 'Advanced',
-}
-
-/** Puan henüz yoksa (null) ya da kullanıcı yeni üyeyse "New member"; aksi hâlde tek ondalıkla "4.8 / 5". */
-function trustLabel(trust: { score: number | null; isNewMember: boolean }): string {
-  if (trust.isNewMember || trust.score === null) return 'New member'
-  return `${Math.round(trust.score * 10) / 10} / 5`
-}
+import { formatDate, initials, LEVEL_LABEL, trustLabel } from '@/lib/profile'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -41,7 +12,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-/** Giriş yapmış kullanıcının kendi profili (görüntüleme). Düzenleme ayrı bir işte eklenecek. */
+/** Giriş yapmış kullanıcının kendi profili. Düzenleme `/profile/edit` sayfasındadır. */
 export default function ProfilePage() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
@@ -82,7 +53,20 @@ export default function ProfilePage() {
               : 'Not verified yet'}
         </Row>
         <Row label="Trust">{trustLabel(user.trust)}</Row>
-        <Row label="About">{user.bio ?? <span className="text-muted-foreground">No bio yet.</span>}</Row>
+        <Row label="About">
+          {user.bio ? (
+            <>
+              <p>{user.bio}</p>
+              {user.bioStatus === 'under_review' && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Your bio is under review and is not shown to other members for now.
+                </p>
+              )}
+            </>
+          ) : (
+            <span className="text-muted-foreground">No bio yet.</span>
+          )}
+        </Row>
         <Row label="Interests">
           {user.interests.length === 0 ? (
             <span className="text-muted-foreground">No interests added yet.</span>
@@ -101,7 +85,10 @@ export default function ProfilePage() {
         </Row>
       </dl>
 
-      <div>
+      <div className="flex flex-wrap gap-3">
+        <Button asChild>
+          <Link to="/profile/edit">Edit profile</Link>
+        </Button>
         <Button variant="outline" onClick={handleSignOut}>
           Sign out
         </Button>
