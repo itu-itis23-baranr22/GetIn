@@ -14,7 +14,9 @@ info:
     * **Authentication.** `Authorization: Bearer <JWT>`. Only an access token is issued; it expires
       after 24 hours and is invalidated on the server at sign-out (NFR-03). There is no refresh token.
       Operations marked `security: []` are public; operations with an empty alternative (`{}`) accept
-      both signed-in and anonymous callers and may return more data to signed-in callers.
+      both signed-in and anonymous callers and may return more data to signed-in callers; a token that
+      is sent there must still be valid. Every operation that reads the token answers 403
+      `ACCOUNT_SUSPENDED` if its account is suspended or banned (FR-50).
     * **Errors.** Every error response is `application/problem+json` (RFC 9457) with an additional
       machine-readable `code` (see `ErrorCode`) and, for validation errors, a list of field errors.
     * **Pagination.** List endpoints take `page` (from 1) and `pageSize` (default 20, max 100) and
@@ -355,14 +357,55 @@ paths:
 
         Removes personal data, cancels the user's upcoming listings (participants are notified),
         removes the user from joined activities without a penalty and offers the places to the
-        waitlist. Earlier messages are shown as written by a deleted user. The client asks for
-        confirmation before calling this (NFR-09).
-      x-requirements: [FR-06]
+        waitlist. Earlier messages are shown as written by a deleted user. The user confirms with
+        their current password (NFR-09). If the password is missing or wrong the answer is 422
+        `VALIDATION_FAILED` with a field error on `password` (`missing`, `string_too_short` or
+        `wrong_password`) and nothing is deleted.
+      x-requirements: [FR-06, NFR-09]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
       responses:
         '204':
           description: Account deleted; the token is no longer valid.
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: The password is missing or wrong (`VALIDATION_FAILED`, field `password`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                wrongPassword:
+                  summary: Wrong password
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me
+                    errors:
+                      - field: password
+                        code: wrong_password
+                        message: The password is wrong
+                missingPassword:
+                  summary: Missing password
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me
+                    errors:
+                      - field: password
+                        code: missing
+                        message: Field required
 
   /users/{userId}:
     parameters:
@@ -457,6 +500,10 @@ paths:
                 $ref: '#/components/schemas/StudentVerification'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /users/me/blocks:
     get:
@@ -861,7 +908,7 @@ paths:
 
         Accepts Turkish and English; relative dates are resolved against the current date in Istanbul
         time. Values that are not stated are returned as `null` and listed in `unfilledFields`; nothing
-        is invented (e.g. no start time for "morning"). **Nothing is published**: the client shows the
+        is invented (e.g. “Saturday morning” fills `startDate` but not `startTimeOfDay` and `startTime`). **Nothing is published**: the client shows the
         form, and the organizer confirms it with `POST /listings`. Limited to 20 calls per user per day.
         When the AI service is unavailable the server answers 503 and the client falls back to the
         manual form.
@@ -879,6 +926,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ListingDraft'
+              examples:
+                dateOnly:
+                  summary: Date without a time (US-27-S6)
+                  value:
+                    title: Belgrad Ormanı yürüyüşü
+                    categoryId: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
+                    description: "Cumartesi sabah Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."
+                    startDate: '2026-11-28'
+                    startTimeOfDay: null
+                    startTime: null
+                    durationMinutes: null
+                    locationQuery: Belgrad Ormanı
+                    capacity: 8
+                    difficulty: beginner
+                    cost:
+                      type: free
+                      amountPerPerson: null
+                      currency: null
+                    unfilledFields: [startTimeOfDay, startTime, durationMinutes]
+                dateAndTime:
+                  summary: Date and time
+                  value:
+                    title: Belgrad Ormanı yürüyüşü
+                    categoryId: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
+                    description: "Cumartesi sabah 9'da Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."
+                    startDate: '2026-11-28'
+                    startTimeOfDay: '09:00'
+                    startTime: '2026-11-28T09:00:00+03:00'
+                    durationMinutes: null
+                    locationQuery: Belgrad Ormanı
+                    capacity: 8
+                    difficulty: beginner
+                    cost:
+                      type: free
+                      amountPerPerson: null
+                      currency: null
+                    unfilledFields: [durationMinutes]
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
@@ -900,7 +984,8 @@ paths:
 
         `exactLocation` is present only for the organizer and approved participants; for everyone else
         it is `null` and only `publicArea` is available. A listing under review is visible only to its
-        organizer and, if it already had participants, to them (FR-45).
+        organizer and, if it already had participants, to them (FR-45). The token is optional, but if
+        one is sent it must be valid (401) and its account must not be suspended (403).
       x-requirements: [FR-13, FR-08, FR-16, FR-45]
       security:
         - {}
@@ -917,6 +1002,10 @@ paths:
                   $ref: '#/components/examples/ListingDetailParticipant'
                 asVisitor:
                   $ref: '#/components/examples/ListingDetailVisitor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountSuspended'
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
@@ -1382,6 +1471,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -1408,6 +1499,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Club'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountSuspended'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1650,15 +1745,28 @@ paths:
       description: |
         **FR:** FR-30, FR-31, FR-06. **Detaylandırılacak.**
 
-        Organizer and approved participants only (`BOARD_ACCESS_DENIED`). Oldest first. Poll with
-        `after` set to the last received id (proposed interval ≤ 10 s, FR-31).
+        Organizer and approved participants only (`BOARD_ACCESS_DENIED`). Two kinds of polling
+        (interval ≤ 10 s, FR-31):
+
+        * **New messages:** `after` = the last received id. Oldest first; deleted messages are not
+          returned.
+        * **Changes:** `changedSince` = the `syncedAt` of the previous answer. Returns only messages
+          that were deleted (`deleted: true`, `body: null`) or whose moderation status changed at or
+          after that time, oldest change first. `after` is ignored and `nextCursor` is `null`.
       x-requirements: [FR-30, FR-31, FR-06]
       parameters:
         - name: after
           in: query
-          description: Return only messages after this message id.
+          description: Return only messages after this message id. Unknown ids get 422 (`unknown_message`).
           schema:
             $ref: '#/components/schemas/Uuid'
+        - name: changedSince
+          in: query
+          description: |
+            Return messages that were deleted or whose moderation status changed at or after this
+            time, instead of new messages. Must have an offset (encode `+` as `%2B`).
+          schema:
+            $ref: '#/components/schemas/DateTime'
         - name: limit
           in: query
           schema:
@@ -1679,6 +1787,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags: [message-board]
       operationId: postMessage
@@ -1995,6 +2105,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -2074,6 +2186,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /moderation/club-requests/{clubId}/decision:
     parameters:
@@ -2105,6 +2219,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /moderation/disputes/{disputeId}/decision:
     parameters:
@@ -2173,6 +2289,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
     delete:
@@ -2238,6 +2356,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -2476,6 +2596,18 @@ components:
             status: 403
             code: FORBIDDEN
             detail: You do not have permission to do this.
+    AccountSuspended:
+      description: The account of the token is suspended or banned (`ACCOUNT_SUSPENDED`, FR-50).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Account suspended
+            status: 403
+            code: ACCOUNT_SUSPENDED
+            detail: Your account is suspended until 2026-12-05T00:00:00+03:00.
     NotFound:
       description: The resource does not exist or is not visible to the caller.
       content:
@@ -2557,7 +2689,7 @@ components:
         id: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
         title: Belgrad Ormanı sabah yürüyüşü
         category:
-          id: e4d3c2b1-a0f9-4e8d-b7c6-5a4b3c2d1e0f
+          id: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
           name: Hiking
         description: 'Kolay tempolu 8 km yürüyüş, ardından kahvaltı. Yeni başlayanlar da gelebilir.'
         startTime: '2026-11-28T09:00:00+03:00'
@@ -2612,7 +2744,7 @@ components:
         id: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
         title: Belgrad Ormanı sabah yürüyüşü
         category:
-          id: e4d3c2b1-a0f9-4e8d-b7c6-5a4b3c2d1e0f
+          id: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
           name: Hiking
         description: 'Kolay tempolu 8 km yürüyüş, ardından kahvaltı. Yeni başlayanlar da gelebilir.'
         startTime: '2026-11-28T09:00:00+03:00'
@@ -2833,7 +2965,8 @@ components:
           type: string
           description: |
             Pydantic error type, e.g. `missing`, `string_too_short` or `value_error` (rules of
-            GetIn such as the password length or the age declaration).
+            GetIn such as the password length or the age declaration), or a code of a business
+            rule, e.g. `wrong_password`, `start_time_in_past` or `unknown_category`.
           examples: [value_error]
         message:
           type: string
@@ -2876,7 +3009,7 @@ components:
       type: object
       properties:
         reason:
-          type: string
+          type: [string, 'null']
           maxLength: 300
           examples: [Hava durumu nedeniyle iptal.]
 
@@ -2946,6 +3079,7 @@ components:
         password:
           type: string
           format: password
+          minLength: 1
           writeOnly: true
           examples: [s3cure-pass]
 
@@ -2971,7 +3105,9 @@ components:
       properties:
         email:
           type: string
-          format: email
+          description: Not validated as an email address on purpose; a malformed address also gets 202 (FR-05).
+          minLength: 1
+          maxLength: 254
           examples: [deniz@example.com]
 
     PasswordResetConfirm:
@@ -2980,6 +3116,8 @@ components:
       properties:
         token:
           type: string
+          minLength: 1
+          maxLength: 200
           examples: [b7f3c9d2e1a04f5e8c6d]
         newPassword:
           type: string
@@ -2998,6 +3136,8 @@ components:
       properties:
         token:
           type: string
+          minLength: 1
+          maxLength: 200
           examples: [4e1d8a7b9c2f4d6e8a1b]
 
     # ───────── users ─────────
@@ -3173,6 +3313,7 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
+          maxLength: 2083
           description: Photo upload is decided in the Software Design Report; for now a URL.
           examples: [https://cdn.example.com/avatars/deniz-2.jpg]
         bio:
@@ -3191,6 +3332,19 @@ components:
                 $ref: '#/components/schemas/Uuid'
               experienceLevel:
                 $ref: '#/components/schemas/Level'
+
+    DeleteAccountRequest:
+      type: object
+      description: Confirmation of an account deletion (FR-06, NFR-09).
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+          description: The user's current password.
+          minLength: 1
+          writeOnly: true
+          examples: [s3cure-pass]
 
     UserSummaryPage:
       allOf:
@@ -3236,16 +3390,25 @@ components:
     # ───────── reference ─────────
     Category:
       type: object
-      required: [id, name]
+      description: |
+        `id` is derived from `key` (`uuid5`, fixed namespace), so it is the same in every environment.
+      required: [id, name, description]
       properties:
         id:
-          $ref: '#/components/schemas/Uuid'
+          type: string
+          format: uuid
+          examples: [acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1]
+        key:
+          type: string
+          maxLength: 40
+          description: Stable, unique key of the category, also used by the recommendation engine.
+          examples: [hiking]
         name:
           type: string
           examples: [Hiking]
         description:
           type: string
-          examples: [Nature walks and trekking]
+          examples: ["walking on nature trails, in forests and mountains"]
 
     University:
       type: object
@@ -3521,6 +3684,7 @@ components:
           examples: [28.985]
         address:
           type: string
+          minLength: 1
           maxLength: 200
           examples: ["Neşet Suyu girişi, Bahçeköy, Sarıyer/İstanbul"]
 
@@ -3678,7 +3842,12 @@ components:
         Form values filled from a description (FR-41). Unstated values are `null` and listed in
         `unfilledFields`. The location is returned as a place name to search on the map; the client
         lets the organizer pick the exact point.
-      required: [title, categoryId, description, startTime, durationMinutes, locationQuery, capacity, difficulty, cost, unfilledFields]
+
+        The date and the time are also returned separately. `startTime` is filled only when both
+        `startDate` and `startTimeOfDay` are known (and together they are in the future). If only one
+        is known, the other one and `startTime` are `null` and listed in `unfilledFields`: “Saturday
+        morning” fills the date and leaves the time empty (US-27-S6).
+      required: [title, categoryId, description, startDate, startTimeOfDay, startTime, durationMinutes, locationQuery, capacity, difficulty, cost, unfilledFields]
       properties:
         title:
           type: [string, 'null']
@@ -3689,8 +3858,23 @@ components:
             - type: 'null'
         description:
           type: [string, 'null']
-          examples: [Kolay tempolu yürüyüş.]
+          description: The organizer's own text.
+          examples: ["Cumartesi sabah Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."]
+        startDate:
+          type: [string, 'null']
+          format: date
+          description: Date in Istanbul time, today or later. `null` if it is not stated.
+          examples: ['2026-11-28']
+        startTimeOfDay:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: Time of day in Istanbul time, `HH:MM` (24 hours). `null` if no exact time is stated.
+          examples: [null]
         startTime:
+          description: |
+            Start in `+03:00`. `null` unless both `startDate` and `startTimeOfDay` are known and the
+            start is in the future.
+          examples: [null]
           oneOf:
             - $ref: '#/components/schemas/DateTime'
             - type: 'null'
@@ -3715,8 +3899,8 @@ components:
           type: array
           items:
             type: string
-            enum: [title, categoryId, description, startTime, durationMinutes, locationQuery, capacity, difficulty, cost]
-          examples: [[durationMinutes]]
+            enum: [title, categoryId, description, startDate, startTimeOfDay, startTime, durationMinutes, locationQuery, capacity, difficulty, cost]
+          examples: [[startTimeOfDay, startTime, durationMinutes]]
 
     # ───────── participation ─────────
     JoinRequestStatus:
@@ -3976,12 +4160,12 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
-          examples: [Otoparkta 8:45'te buluşalım mı?]
+          examples: ["Otoparkta 8:45'te buluşalım mı?"]
 
     Message:
       type: object
       description: '**Detaylandırılacak.** `author` is `null` for a deleted user (FR-06).'
-      required: [id, author, body, moderationStatus, createdAt]
+      required: [id, author, body, moderationStatus, createdAt, updatedAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -3991,25 +4175,37 @@ components:
             - type: 'null'
         body:
           type: [string, 'null']
-          description: '`null` if hidden for the caller (under review or removed).'
-          examples: [Otoparkta 8:45'te buluşalım mı?]
+          description: '`null` if the message was deleted or is hidden for the caller (under review or removed).'
+          examples: ["Otoparkta 8:45'te buluşalım mı?"]
         moderationStatus:
           $ref: '#/components/schemas/ModerationStatus'
+        deleted:
+          type: boolean
+          default: false
+          description: '`true` only in the answers to `changedSince` (FR-32).'
+          examples: [false]
         createdAt:
+          $ref: '#/components/schemas/DateTime'
+        updatedAt:
           $ref: '#/components/schemas/DateTime'
 
     MessageList:
       type: object
-      required: [items, nextCursor]
+      required: [items, nextCursor, syncedAt]
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/Message'
         nextCursor:
+          description: Next `after` value; `null` if there are no more messages or with `changedSince`.
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
+        syncedAt:
+          description: Server time of this answer; the next `changedSince`.
+          allOf:
+            - $ref: '#/components/schemas/DateTime'
 
     # ───────── ratings (Detaylandırılacak) ─────────
     AttendanceStatus:
@@ -4154,7 +4350,7 @@ components:
     # ───────── notifications (Detaylandırılacak) ─────────
     NotificationType:
       type: string
-      description: Event types of FR-27.
+      description: Event types of FR-27, and `participant_left` (US-21-S1).
       enum:
         - join_request_received
         - membership_request_received
@@ -4165,6 +4361,7 @@ components:
         - waitlist_offer
         - waitlist_offer_expired
         - participant_removed
+        - participant_left
         - listing_changed
         - listing_cancelled
         - listing_removed
@@ -4202,11 +4399,17 @@ components:
           description: What the client opens when the notification is tapped.
           properties:
             listingId:
-              $ref: '#/components/schemas/Uuid'
+              oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
             clubId:
-              $ref: '#/components/schemas/Uuid'
+              oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
             joinRequestId:
-              $ref: '#/components/schemas/Uuid'
+              oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
         readAt:
           oneOf:
             - $ref: '#/components/schemas/DateTime'
@@ -4231,7 +4434,9 @@ components:
 
     NotificationPreferences:
       type: object
-      description: '**Detaylandırılacak.** Types that are not listed keep push enabled.'
+      description: |
+        **Detaylandırılacak.** In requests, types that are not listed keep push enabled. Responses
+        list every `NotificationType`.
       required: [push]
       properties:
         push:
@@ -4252,6 +4457,8 @@ components:
       properties:
         token:
           type: string
+          minLength: 1
+          maxLength: 200
           examples: ["ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"]
         platform:
           type: string
@@ -4300,7 +4507,7 @@ components:
     QueueItem:
       type: object
       description: '**Detaylandırılacak.** Flagged-content categories follow the moderation service (FR-44).'
-      required: [id, kind, status, subject, concernedUser, reason, availableActions, createdAt]
+      required: [id, kind, status, subject, concernedUser, reason, reportCount, availableActions, createdAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4324,17 +4531,32 @@ components:
               type: string
               examples: ["Ucuz iPhone satılık, DM at"]
         concernedUser:
-          $ref: '#/components/schemas/UserSummary'
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
         reason:
           type: string
           description: Report reason, moderation category (safe, spam, harassment_or_hate, sexual, dangerous) or dispute text.
           examples: [spam]
+        reportCount:
+          type: integer
+          minimum: 0
+          description: Number of reports about the same target (only for `report`).
+          examples: [0]
         availableActions:
           type: array
           items:
             type: string
             enum: [restore, remove, approve, reject, accept, suspend, ban]
           examples: [[restore, remove, suspend, ban]]
+        decision:
+          type: [string, 'null']
+          description: '`null` while the item is open.'
+          enum: [restore, remove, approve, reject, suspend, ban, null]
+          examples: [null]
+        decisionReason:
+          type: [string, 'null']
+          examples: [null]
         createdAt:
           $ref: '#/components/schemas/DateTime'
 
@@ -4359,6 +4581,7 @@ components:
           examples: [remove]
         reason:
           type: string
+          minLength: 1
           maxLength: 500
           examples: [Spam içerik.]
 
@@ -4403,6 +4626,7 @@ components:
             - type: 'null'
         reason:
           type: string
+          minLength: 1
           maxLength: 500
           examples: [Tekrarlanan taciz şikâyetleri.]
 
@@ -4440,14 +4664,26 @@ components:
 
     UniversityDomainCreate:
       type: object
-      required: [domain, universityId]
+      description: |
+        Exactly one of `universityId` (existing university) and `universityName` (first domain of a
+        new university, US-41-S1) is sent.
+      required: [domain]
+      oneOf:
+        - required: [universityId]
+        - required: [universityName]
       properties:
         domain:
           type: string
+          maxLength: 253
           pattern: '^[a-z0-9.-]+\.[a-z]{2,}$'
           examples: [boun.edu.tr]
         universityId:
           $ref: '#/components/schemas/Uuid'
+        universityName:
+          type: string
+          minLength: 2
+          maxLength: 120
+          examples: [Boğaziçi Üniversitesi]
 
     Keyword:
       type: object
@@ -4497,7 +4733,9 @@ components:
         id:
           $ref: '#/components/schemas/Uuid'
         moderator:
-          $ref: '#/components/schemas/UserSummary'
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
         action:
           type: string
           enum: [restore, remove, suspend, ban, reinstate, club_approve, club_reject, dispute_accept, dispute_reject, domain_add, domain_remove, keyword_add, keyword_remove]
