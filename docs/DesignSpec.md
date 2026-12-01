@@ -46,19 +46,115 @@ Working notes for the team. Delete this comment and every "Owner" comment before
 
 ### 2.1 Architectural style and rationale
 
-<!-- The chosen style (e.g. client-server, modular layered monolith, REST) and why; the alternative that was considered (e.g. microservices) in a short comparison. -->
+GetIn is a client-server system: a web and a mobile client call one backend over HTTPS with a REST/JSON API (Section 4). The backend is a **modular layered monolith**: one FastAPI application, split into domain modules (Section 2.2) and layers (Section 2.3), with one PostgreSQL database. The alternative considered was **event-driven microservices**.
+
+| Aspect | Modular layered monolith (chosen) | Event-driven microservices |
+|---|---|---|
+| Decomposition | One deployable unit with module boundaries inside | One deployable unit and database per capability |
+| Communication | REST from the clients; in-process calls between modules | API gateway; events over a message bus |
+| Consistency | Database transactions and row locks keep capacity exact | Eventual; a place could be given twice until compensated |
+| Operation | One container, one database on free hosting (Section 7) | Several services, broker, distributed tracing |
+| Fit | One student team, nine weeks, load of NFR-06 | Elastic scaling that GetIn does not need |
+
+The decisive reason is consistency: a place must never be given to two people (FR-24, NFR-12). The module boundaries keep the option open to extract a module, such as notifications, later.
 
 ### 2.2 Component view
 
-<!-- One diagram: web client, mobile client, backend modules (auth, profiles, listings, participation, notifications, message board, moderation, recommendations, natural-language extraction), database and external services. One line per component. -->
+Dashed lines are not on `develop` yet: in review (pull request number) or planned.
+
+```mermaid
+flowchart TB
+    Web["Web client<br/>React + TypeScript"]
+    Mobile["Mobile client<br/>React Native / Expo"]
+
+    subgraph API["Backend API (FastAPI, one process)"]
+        direction LR
+        subgraph Core[" "]
+            direction TB
+            Auth["Auth and sessions"]
+            Users["Profiles and<br/>student verification"]
+            Listings["Listings and categories"]
+            Search["Discovery and search<br/>(in review, #97)"]
+            Participation["Participation and waitlist"]
+            Clubs["Clubs"]
+        end
+        subgraph Social[" "]
+            direction TB
+            Board["Message board"]
+            Notify["Notifications"]
+            Jobs["Background jobs"]
+            Ratings["Ratings and blocking<br/>(planned)"]
+        end
+        subgraph AI[" "]
+            direction TB
+            Moderation["Content moderation and<br/>moderator tools"]
+            Recs["Recommendations"]
+            NLX["Natural-language<br/>listing extraction"]
+        end
+    end
+
+    DB[("PostgreSQL<br/>+ pgvector")]
+    Gemini["Gemini API"]
+    Push["Expo Push Service"]
+    Mail["Brevo email API"]
+    Map["OpenStreetMap tiles"]
+
+    Web -->|"HTTPS, REST /api/v1"| API
+    Mobile -->|"HTTPS, REST /api/v1"| API
+    API -->|"SQL"| DB
+    API -->|"moderation, embeddings,<br/>extraction"| Gemini
+    API -.->|"push (in review, #86)"| Push
+    API -.->|"links (in review, #96)"| Mail
+    Web -.->|"planned"| Map
+    Mobile -.->|"planned"| Map
+
+    classDef pending stroke-dasharray: 5 5
+    class Search,Ratings pending
+```
+
+| Component | Responsibility | Requirements |
+|---|---|---|
+| Web client | Browser interface for all roles | — |
+| Mobile client | Participant and organizer flows on the phone | — |
+| Auth and sessions | Sign-up, sign-in, sign-out, password reset, roles | FR-01–FR-03, FR-05, FR-58 |
+| Profiles and student verification | Profile, account deletion, school email, university domains | FR-04, FR-06–FR-08, FR-52, FR-53, FR-56 |
+| Listings and categories | Create, view, edit, cancel; audience; public area | FR-09–FR-13, FR-55 |
+| Discovery and search | Filters, keyword, distance to the area centre | FR-18–FR-21 |
+| Participation and waitlist | Requests, approval, offers, leaving, limits | FR-22–FR-26, FR-55 |
+| Clubs | Club requests and club page; members and official events in review ([PR #95](https://github.com/itu-itis23-baranr22/GetIn/pull/95)) | FR-14–FR-17, FR-51 |
+| Message board | Messages of organizer and approved participants | FR-30–FR-32 |
+| Notifications | In-app notifications, push queue, preferences, reminders | FR-27–FR-29 |
+| Background jobs | Time-based work in the API process (Section 7.4) | FR-25, FR-28, FR-29 |
+| Ratings and blocking | Attendance, ratings, trust score, blocking | FR-33–FR-38, FR-54, FR-57 |
+| Content moderation and moderator tools | Checks of listings, messages and bios; reports, queue, suspensions | FR-44–FR-50 |
+| Recommendations | Ranking by stored pgvector embeddings | FR-39, FR-40 |
+| Natural-language listing extraction | Fills the listing form from a description | FR-41–FR-43 |
+
+External services are described in Section 7.1. Until #86 and #96 are merged, push messages and emails are only written to the log.
 
 ### 2.3 Backend layers
 
-<!-- Router, service and repository layers: what each layer does and which layer may call which. -->
+| Layer | Package in `backend/app/` | Responsibility |
+|---|---|---|
+| Routers | `api/routers/`, `api/deps.py`, `api/*_views.py` | HTTP, authentication dependencies, conversion of models to responses |
+| Schemas | `schemas/` | Request validation and response format |
+| Services | `services/` | Business rules, queries and transactions; raise `ApiError` |
+| AI packages | `moderation/`, `recommendations/`, `listing_ai/` | AI logic behind interfaces; the first two have no database access |
+| Repositories | `repositories/` | Queries shared by several modules |
+| Models | `models/` | SQLAlchemy models (Section 3) |
+| Core | `core/` | Settings, database session, security, errors, clock |
+
+Calls go downwards: routers → services → repositories → models. Schemas and core are used by several layers. Most services also query the models directly. Two exceptions exist: some routers read simple data (categories, universities, moderator names) through a repository, and the recommendation service uses the listing view to build its response.
 
 ### 2.4 Cross-cutting concerns
 
-<!-- Authentication and sessions, error format, background jobs, behaviour when an external service is unavailable (NFR-11). -->
+- **Authentication and sessions:** a signed JWT (HS256) is valid for 24 hours (NFR-03) and carries the user ID and a `jti`, not the role; user and role are read on every request (FR-03). Sign-out adds the `jti` to a denylist. Password reset and suspension set `sessions_valid_from`, which rejects older tokens. Tokens of deleted accounts are refused.
+- **Errors:** one handler set produces every error body (Section 4.1). Unexpected errors return 500 without internal details.
+- **Concurrency:** listing and user rows are locked as described in Sections 3.3.4 and 7.4; deciding a club request locks the club row.
+- **Time:** stored in UTC, returned in Istanbul time. Application code reads the time from `core/clock.py`, so tests can move it.
+- **Background jobs:** one loop handles due offers, reminders, pushes and embeddings (Section 7.4); a failing job does not stop the others.
+- **Unavailable services (NFR-11):** moderation falls back to keywords, auto-fill answers 503, and recommendations rank by stored vectors without calling Gemini. Emails are sent after the response; pushes are retried.
+- **Logging:** standard Python loggers per module; unexpected errors and failed jobs are logged with a traceback. There is no central log configuration or request tracing.
 
 ---
 
@@ -368,13 +464,75 @@ Revisions 0001–0011 were checked on PostgreSQL 16 (`upgrade head`, `downgrade 
 
 <!-- Owner: Elif Işıl Özhan. The full contract stays in docs/api/openapi.yaml; here only the conventions and an overview. -->
 
+The full contract is the OpenAPI 3.1 file `docs/api/openapi.yaml` (in review, [PR #62](https://github.com/itu-itis23-baranr22/GetIn/pull/62)); schemas are not repeated here.
+
 ### 4.1 Conventions
 
-<!-- Base path, authentication, error body and codes, pagination, ids and timestamps. -->
+| Topic | Convention |
+|---|---|
+| Base path | `/api/v1`; only `/health` and `/health/db` are at the root |
+| Style | Resource-oriented REST with JSON; other actions use a verb sub-path, e.g. `POST /join-requests/{id}/approve` |
+| Authentication | `Authorization: Bearer <token>`. Missing or invalid token: 401; wrong role: 403 (FR-03); suspended account: 403 `ACCOUNT_SUSPENDED` (FR-50). Where the token is optional, an invalid one is still refused |
+| Errors | Problem Details (RFC 9457, `application/problem+json`) with a machine-readable `code`; validation errors add `errors` with `field`, `code` and `message` |
+| Pagination | `page` (from 1) and `pageSize` (default 20, max 100); response `items`, `page`, `pageSize`, `totalItems` |
+| Message board polling | `after` returns newer messages. `changedSince` returns deleted or re-moderated ones; its next value is `syncedAt` of the last response (FR-31) |
+| Identifiers and names | UUIDs; camelCase fields |
+| Timestamps | ISO 8601 with offset; responses use `+03:00` |
+| Privacy | Exact meeting point only for organizer and approved participants; others get the public area, with distances to its centre in whole kilometres (FR-13) |
+
+```json
+{
+  "type": "about:blank",
+  "title": "Listing full",
+  "status": 409,
+  "code": "LISTING_FULL",
+  "detail": "There are no free places. The request has been moved to the waitlist.",
+  "instance": "/api/v1/join-requests/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/approve"
+}
+```
+
+| Status | Main codes |
+|---|---|
+| 400 | `RESET_TOKEN_INVALID`, `VERIFICATION_TOKEN_INVALID` |
+| 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` |
+| 403 | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `RESTRICTED_LISTING`, `BOARD_ACCESS_DENIED`, `NOT_VERIFIED_STUDENT` |
+| 404 | `NOT_FOUND` |
+| 409 | `ALREADY_EXISTS`, `ALREADY_REQUESTED`, `LISTING_FULL`, `LISTING_NOT_EDITABLE`, `OFFER_EXPIRED`, `INVALID_REQUEST_STATE` |
+| 422 | `VALIDATION_FAILED`, `UNRECOGNISED_DOMAIN` |
+| 429 | `TOO_MANY_LOGIN_ATTEMPTS`, `RATE_LIMITED`, `DAILY_LIMIT_REACHED` |
+| 503 | `AI_SERVICE_UNAVAILABLE` |
 
 ### 4.2 Endpoint overview
 
-<!-- One table: resource, method and path, requirement IDs. -->
+Roles: P = public, U = signed-in user, O = organizer, A = approved participant, C = club administrator, M = moderator. Status on 2026-12-01: implemented = on `develop`; in review = open pull request.
+
+| Resource | Endpoints | Role | Requirements | Status |
+|---|---|---|---|---|
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/logout` | P, U | FR-01, FR-02, FR-58 | implemented |
+| Password reset | `POST /auth/password-reset/request`, `/confirm` | P | FR-05 | implemented |
+| Own account | `GET`, `PATCH`, `DELETE /users/me` | U | FR-04, FR-06 | implemented |
+| Public profile | `GET /users/{id}` | U | FR-53 | implemented |
+| Student verification | `POST /users/me/student-verification`, `/student-verification/confirm` | U, P | FR-07, FR-08, FR-56 | implemented |
+| Blocking | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` | U | FR-38 | planned |
+| Reference data | `GET /categories`, `/universities` | P | FR-04, FR-07 | implemented |
+| Listings | `POST /listings`; `GET`, `PATCH /listings/{id}`; `POST /listings/{id}/cancel` | U, P, O | FR-09–FR-13 | implemented |
+| Discovery and search | `GET /listings` | P | FR-13, FR-17–FR-21 | in review (#97) |
+| Listing auto-fill | `POST /listings/parse-description` | U | FR-41–FR-43 | implemented |
+| Join requests | `POST`, `GET /listings/{id}/join-requests`; `GET /users/me/join-requests` | U, O | FR-22–FR-25 | implemented |
+| Request actions | `POST /join-requests/{id}/approve`, `/reject`, `/remove`, `/withdraw`, `/offer/accept`, `/offer/decline` | O, U | FR-23–FR-26 | implemented |
+| Participants | `GET /listings/{id}/participants` | O, A | FR-30, FR-53 | implemented |
+| Clubs | `POST /clubs`; `GET /clubs/{id}` | U, P | FR-14, FR-17 | implemented |
+| Club list and members | `GET /clubs`; `/clubs/{id}/membership-requests` and `/members` operations | P, U, C | FR-15, FR-17 | in review (#95) |
+| Message board | `GET`, `POST /listings/{id}/messages`; `DELETE /listings/{id}/messages/{messageId}` | O, A | FR-30–FR-32 | implemented |
+| Attendance and ratings | `GET`, `PUT /listings/{id}/attendance`; `GET /listings/{id}/ratings/mine`; `POST /listings/{id}/ratings`, `/no-show-dispute` | O, A | FR-33–FR-36, FR-57 | planned |
+| Recommendations | `GET /recommendations` | U | FR-39, FR-40 | implemented |
+| Notifications | `GET /notifications`; `POST /notifications/{id}/read`, `/notifications/read-all` | U | FR-27, FR-29 | implemented |
+| Push settings | `GET`, `PUT /users/me/notification-preferences`; `POST /users/me/push-tokens`; `DELETE /users/me/push-tokens/{token}` | U | FR-28 | implemented |
+| Reports | `POST /reports` | U | FR-47 | implemented |
+| Moderation | `GET /moderation/queue`, `/moderation/audit-log`; `POST /moderation/cases/{id}/decision`, `/moderation/club-requests/{id}/decision` | M | FR-45, FR-48, FR-49, FR-51, NFR-20 | implemented |
+| Suspension | `PUT`, `DELETE /moderation/users/{id}/suspension` | M | FR-50, FR-56 | implemented |
+| Moderation lists | `GET`, `POST`, `DELETE` on `/moderation/university-domains` and `/moderation/keywords` | M | FR-46, FR-52 | implemented |
+| Dispute decision | `POST /moderation/disputes/{id}/decision` | M | FR-57 | planned |
 
 ---
 
