@@ -1,6 +1,6 @@
 # GetIn
 
-**Live demo:** <VERCEL_URL> · **API docs:** https://getin-api.onrender.com/docs
+**Live demo:** https://get-in-orpin.vercel.app · **API docs:** https://getin-api.onrender.com/docs
 
 > The API runs on Render's free tier and sleeps when idle; the first request can take up to a minute.
 
