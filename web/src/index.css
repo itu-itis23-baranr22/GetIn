@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+/* Açık tema, <html> üzerindeki `light` sınıfıyla etkinleşir (varsayılan koyu). */
+@custom-variant light (&:where(.light, .light *));
+
+/* Tasarım token'ları: renkleri buradan değiştirin, bileşenler `bg-primary` gibi
+   anlamsal sınıflarla bunlara bağlanır. */
+:root {
+  color-scheme: dark;
+  --background: #14181c;
+  --foreground: #e8edf1;
+  --card: #1c2228;
+  --card-foreground: #e8edf1;
+  --muted: #242c34;
+  --muted-foreground: #8a99a8;
+  --border: #2c353e;
+  --primary: #ff6b4a;
+  --primary-foreground: #1a0e0a;
+  --secondary: #40d6a1;
+  --secondary-foreground: #06231a;
+  --ring: #ff6b4a;
+  --radius: 1.125rem;
+}
+
+:root.light {
+  color-scheme: light;
+  --background: #fbf8f4;
+  --foreground: #201a17;
+  --card: #ffffff;
+  --card-foreground: #201a17;
+  --muted: #f3eee7;
+  --muted-foreground: #6f655d;
+  --border: #e8e1d8;
+  --primary: #ff5a3c;
+  --primary-foreground: #ffffff;
+  --secondary: #0e9f72;
+  --secondary-foreground: #ffffff;
+  --ring: #ff5a3c;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-ring: var(--ring);
+  --radius-card: var(--radius);
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+}

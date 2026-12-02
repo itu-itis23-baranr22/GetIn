@@ -1,0 +1,50 @@
+import { Link, useNavigate } from 'react-router'
+import { useAuth } from '@/auth/useAuth'
+import ThemeToggle from '@/components/ThemeToggle'
+import { Button } from '@/components/ui/button'
+
+export default function Navbar() {
+  const { status, signOut } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/', { replace: true })
+  }
+
+  return (
+    <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
+      <nav
+        aria-label="Main navigation"
+        className="mx-auto flex max-w-6xl items-center gap-2 px-6 py-3"
+      >
+        <Link to="/" className="font-display text-2xl font-bold tracking-tight">
+          Get<span className="text-primary">In</span>
+        </Link>
+        <span className="flex-1" />
+        <ThemeToggle />
+        {/* Oturum doğrulanırken (loading) yanlış düğmeler görünmesin diye hiçbiri gösterilmez. */}
+        {status === 'anonymous' && (
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/login">Sign in</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/register">Sign up</Link>
+            </Button>
+          </>
+        )}
+        {status === 'authenticated' && (
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/profile">Profile</Link>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+              Sign out
+            </Button>
+          </>
+        )}
+      </nav>
+    </header>
+  )
+}
