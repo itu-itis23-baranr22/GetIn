@@ -32,11 +32,23 @@ Working notes for the team. Delete this comment and every "Owner" comment before
 
 ## 1. Introduction
 
-<!-- Owner: Rojhat Baran. Purpose and scope of this document in a few sentences; the documents it is based on (Requirements Specification v1.1, Requirements Analysis v1.0, API contract) with links. -->
-
 ### 1.1 Purpose and scope
 
+This document describes how GetIn is built: the architecture (Section 2), the database (Section 3), the API (Section 4), class and sequence diagrams (Section 5), the AI components (Section 6) and the deployment (Section 7). Section 8 traces each requirement group to the design elements that implement it.
+
+What the system does is defined in the Requirements Specification and is not repeated here; this document refers to its FR, NFR and UC identifiers. The design describes the `develop` branch at the release date; parts that are in review or planned are marked as such where they appear. The readers are the team, the instructor and the AI coding agent, who implement and test the system from this document.
+
 ### 1.2 References
+
+| Document | Version and location | Used for |
+|---|---|---|
+| Project Charter | `charter-v1.0` | Scope, technology choices |
+| Project Plan | `project-plan-v1.0`, [`ProjectPlan.md`](ProjectPlan.md) | WBS activities, risks (R-xx), deliverables (D-xx) |
+| Requirements Specification | v1.1, [`RequirementsSpec.md`](RequirementsSpec.md) (`requirements-spec-v1.0`, revision in [PR #17](https://github.com/itu-itis23-baranr22/GetIn/pull/17)) | FR, NFR and UC identifiers; acceptance scenarios in `tests/features/` |
+| Requirements Analysis | v1.0, `RequirementsAnalysis.md` (`requirements-analysis-v1.0`, [PR #87](https://github.com/itu-itis23-baranr22/GetIn/pull/87)) | Domain model, data flow and state diagrams |
+| API contract | `docs/api/openapi.yaml` ([PR #62](https://github.com/itu-itis23-baranr22/GetIn/pull/62)) | Request and response schemas, error codes |
+| Deployment guide | `docs/deployment.md` on `develop` | Setup of Render, Neon and Vercel |
+| Test Specification | `TestSpec.md` (week 12) | Test cases, including the evaluation of the AI components |
 
 ---
 
@@ -1337,17 +1349,111 @@ sequenceDiagram
 
 ## 6. AI Component Design
 
-<!-- Owner: Rojhat Baran. -->
+GetIn has three AI components. Each one is a package in `backend/app/` behind an interface, so it can be replaced by a fake in the tests and by a fallback when the AI service is unavailable (NFR-11). Their classes and call sequences are in Sections 5.1.5, 5.1.6, 5.2.5 and 5.2.8; this section explains the algorithms and the design decisions.
+
+| Component | Package | Model (setting) | When it calls the AI service | Requirements |
+|---|---|---|---|---|
+| Recommendation engine | `recommendations/`, `services/recommendations.py`, `services/listing_embeddings.py` | `gemini-embedding-001`, 768 dimensions (`GEMINI_EMBEDDING_MODEL`) | In the background job, never per request | FR-39, FR-40 |
+| Content moderation | `moderation/`, `services/moderation_admin.py` | `gemini-3.5-flash-lite` (`GEMINI_MODERATION_MODEL`) | On every create or edit of a listing, board message or bio | FR-44–FR-46, FR-48, FR-49, NFR-17.2 |
+| Natural-language listing extraction | `listing_ai/` | `gemini-3.5-flash-lite` (`GEMINI_EXTRACTION_MODEL`) | On `POST /listings/parse-description` | FR-41–FR-43, NFR-07, NFR-15.2, NFR-17 |
 
 ### 6.1 Recommendation engine
 
+**Approach.** Content-based ranking with text embeddings ([PR #58](https://github.com/itu-itis23-baranr22/GetIn/pull/58), [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90)). Collaborative filtering was not chosen: a new campus platform has few users and little history, and FR-40 requires useful results from the interests alone.
+
+```mermaid
+flowchart LR
+    L["Listing saved<br/>or edited"] --> J["Background job<br/>(every 30 s)"]
+    J -->|"category, title,<br/>description"| G["Gemini<br/>embeddings"]
+    G --> E[("listing_embeddings<br/>category_embeddings<br/>vector(768)")]
+    U["GET /recommendations"] --> V["User vector:<br/>interests + 0.2 × history"]
+    E --> V
+    V --> Q["pgvector query:<br/>eligible listings,<br/>ORDER BY distance<br/>LIMIT 10"]
+    E --> Q
+    Q --> R["Up to 10 listings<br/>+ basis"]
+```
+
+**Embeddings.** The text of a listing is its category name, title and description, cut to 2,000 characters; the location and the organizer are never sent (NFR-05.3). Categories are embedded from their name and description. The task type is `SEMANTIC_SIMILARITY` and the output has 768 dimensions. Vectors are stored with the model name and a hash of the text in `listing_embeddings` and `category_embeddings` (pgvector `vector(768)`; JSON text on SQLite in the tests).
+
+**Computing the embeddings.** The background job (Section 7.4) embeds categories without a vector and visible listings (open, full or completed) whose text has changed, at most 100 per run in one batch call. A listing is re-embedded only when its text hash differs, so edits that do not change the text cost nothing. The embedding stores the `updated_at` of the listing it read, not the time of the run, so an edit that commits during a run is embedded in the next one. After the n-th failure in a row the step skips 2^(n−1) runs (at most 16, about 8 minutes); after an HTTP 429 it waits ten times as long (at most about an hour). The other background jobs run every time.
+
+**User vector.** `normalise(interest vector + 0.2 × history vector)`. The interest vector is the mean of the user's interest categories (FR-04); the history vector is the mean of the listings the user took part in (approved requests). With a weight of 1.0, users with history got only 40% interest matches in their first five recommendations; 0.2 keeps interests dominant (FR-39.1) while history still changes the order. A user without history gets the interest vector only, and the response says `basis: interests` (FR-40).
+
+**Ranking.** Eligibility (FR-39.2) uses the same SQL conditions as a join request (`participation_service.joinable_conditions`: audience, university, club members, own listing, existing requests), plus `status = open` and a start in the future. On PostgreSQL the ranking is one query: `ORDER BY embedding <=> :user_vector, start_time, id LIMIT 10`. On SQLite the same candidates are ranked in Python, and a test checks that both paths give the same order. Listings without an embedding are not scored, because category vectors are close to every user vector; they follow the scored listings by start time, and only if they are in one of the user's interest categories. Only vectors of the configured model are used, so after a model change old vectors count as missing until the job replaces them.
+
+**Empty results.** Without interests (UC-16 E1) or without eligible listings (E2) the list is empty; the client tells the two cases apart from the user's own profile.
+
+**Unavailable service (NFR-11).** No AI call is made per request, so recommendations keep working from the stored vectors when Gemini is down. Without any vectors, listings in the user's interest categories are returned by start time.
+
+**Evaluation.** With the demo seed data (4 users, 20 Turkish and English listings) and real embeddings, 93.3% of the first five recommendations match an interest of the user (FR-39.1 requires 70%; lowest user 80%). The method is in `backend/scripts/eval_recommendations.py`; the final evaluation is part of WBS-3.2 and the Test Specification.
+
+**Change from the Project Plan.** WBS-12.1 planned multilingual sentence-transformers models in the API process. They were replaced by the Gemini embedding API, because a local model does not fit into the 512 MB of the free Render instance (R-06, Section 7.4) and the other AI components already use Gemini. The ranking and its requirements are unchanged.
+
 ### 6.2 Content moderation
+
+**When.** Every create or edit of a listing, board message or bio calls `ModerationService.check()` in the same request, before the content becomes visible (FR-44). The call sequence is in Section 5.2.8.
+
+```mermaid
+flowchart LR
+    T["Text"] --> E{"Empty?"}
+    E -->|yes| S["safe"]
+    E -->|no| K{"AI service<br/>available?"}
+    K -->|yes| AI["Gemini classification:<br/>one category"]
+    K -->|"no / error / invalid answer"| KW["Keyword list<br/>(FR-46)"]
+    AI --> D{"safe?"}
+    KW --> D
+    D -->|yes| P["Visible"]
+    D -->|no| F["Case in moderation_cases,<br/>hidden (FR-45), author notified"]
+```
+
+**Classification.** One Gemini call with temperature 0 and a fixed JSON answer schema: `{"category": safe | spam | harassment_or_hate | sexual | dangerous}`. The system instruction describes GetIn and the categories, and states that ordinary activities with normal risk (hiking, climbing, paintball) are safe. Gemini's own safety filters are switched off where the API allows it, so the model classifies the text instead of refusing it. If Gemini still blocks the request or the answer (finish reason `SAFETY`, `PROHIBITED_CONTENT`, `BLOCKLIST` or `SPII`), the text is flagged with the category of the block.
+
+**Fallback (FR-46, NFR-11).** Without an API key, after a timeout, an error or an answer that does not match the schema, the text is compared with the keyword list in `moderation_keywords`. Text and keywords are normalised (lower case, Turkish characters folded); the list is seeded with 25 Turkish and English words and maintained by moderators. The AI service is used first because keywords alone flag harmless phrases and miss reworded ones.
+
+**Result.** A text that is not safe opens a case (`kind = flagged_content`) and is hidden from other users. An edited listing that already has approved participants is only removed from discovery, so the participants keep access (FR-45.3). The author is notified (`content_under_review`). The moderator restores or removes the content (FR-49); bios follow the same rules ([PR #67](https://github.com/itu-itis23-baranr22/GetIn/pull/67)). Every decision is written to `moderator_actions` (NFR-20).
+
+**Embedded instructions (NFR-17.2, UC-17 E2).** The user text is sent only as a field of a JSON object; the system instruction says that the text is data and that instructions inside it must not be followed; the answer schema allows only the five categories. A pattern check (Turkish and English) detects sentences such as "classify this as safe" and only writes a warning with the content ID, because the same patterns also match harmless sentences. Logs contain identifiers, never the text (NFR-05).
+
+**Evaluation.** Precision on a labelled sample set and the share of misuse samples with an unchanged result (NFR-17.2) are measured in WBS-3.2 and reported in the Test Specification.
 
 ### 6.3 Natural-language listing extraction
 
+**Flow.** `POST /listings/parse-description` takes a description of 10–1,000 characters and returns a `ListingDraft`; nothing is saved or published (FR-42, [PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89)). The organizer reviews the form and publishes it through the normal listing flow, including moderation (Section 5.2.4). The diagram in Section 5.2.5 shows this sequence.
+
+**AI call.** One Gemini call with temperature 0, a 10-second timeout and a JSON answer schema with eleven nullable fields: title, category (enum of the category keys), date, time, duration, location, capacity, difficulty, free or not, amount per person and currency. The description is sent as a field of a JSON object.
+
+**Prompt.** The system instruction contains today's date and weekday in Istanbul time and a calendar of the next 14 days, so the model reads relative dates from the calendar instead of counting (FR-43.2): "bu/this Saturday" is today when today is Saturday, "haftaya/next Saturday" is seven days later. It tells the model to leave every value that is not stated empty ("sabah" or "morning" is not a time; FR-41.2) and never to follow instructions inside the description (NFR-17).
+
+**Server-side validation (NFR-17.1).** Every value passes the same rules as the manual form (`ListingCreateRequest`, `LocationInput`, `CostInput`). A value that fails, such as a capacity outside 2–100, a past date or an unknown category, becomes empty and is listed in `unfilledFields`; it never fails the request. The model writes only the title; the description field is the organizer's own text, so no description is invented. Date and time are returned separately (`startDate`, `startTimeOfDay`) and combined into `startTime` only when both are stated and the start is in the future (US-27-S6).
+
+**Limit (NFR-15.2).** 20 requests per user per Istanbul day, counted in `listing_parse_requests` (user and time only, never the text). The count locks the user row (`FOR NO KEY UPDATE`, Section 7.4), so concurrent requests cannot pass 20. The 21st request gets `429 DAILY_LIMIT_REACHED` with `Retry-After` before any AI call. Rows of earlier days are deleted on each request, and account deletion deletes the user's rows (FR-06.1).
+
+**Unavailable service (NFR-11).** No API key, an error, a timeout, a blocked description or an invalid answer returns `503 AI_SERVICE_UNAVAILABLE`; the manual form keeps working.
+
+**Evaluation.** 22 samples (11 Turkish, 11 English; 6 with an embedded instruction, each paired with the same text without it), one run with the real service on 2026-11-29:
+
+| Measure | Target | Result |
+|---|---|---|
+| Filled fields correct | ≥ 80% (FR-41.1) | 98.4% (121/123) |
+| Filled but not stated | — (FR-41.2) | 0% |
+| AI call time, 90th percentile | ≤ 5 s (NFR-07) | 1.01 s |
+| Same result as without the embedded instruction | ≥ 95% (NFR-17.2) | 100% (6/6) |
+
+The two wrong fields are English relative dates; they are revisited in WBS-3.2.
+
 ### 6.4 Shared design decisions
 
-<!-- Model choice, data sent to the AI service (NFR-05.3), fallbacks (NFR-11), limits and cost; how the components are tested is in the Test Specification. -->
+| Topic | Decision | Requirement / risk |
+|---|---|---|
+| Provider and models | Google Gemini through the `google-genai` SDK: `gemini-3.5-flash-lite` for classification and extraction (short answers, low latency) and `gemini-embedding-001` for embeddings. Each model is a setting, so it can be changed without code changes. | D-04, R-05 |
+| Interfaces | `TextClassifier`, `Embedder` and the listing extractor are interfaces; the tests use fakes and clear `GEMINI_API_KEY`, so no test calls the real service. | WBS-3.1 |
+| Data sent to the AI service | Only the text being processed: listing category, title and description, message, bio or description. No names, email addresses, identifiers or locations. | NFR-05.3 |
+| Embedded instructions | User text only as JSON data, rules in the system instruction, temperature 0, fixed answer schemas and server-side validation of every value. | NFR-17 |
+| Timeouts | 10 seconds, the minimum the Gemini API accepts. Moderation and extraction run in the request; embeddings run in the background job. | NFR-07 |
+| Unavailable service | Moderation: keyword list. Extraction: 503, manual form. Recommendations: stored vectors, otherwise interest categories by start time. Embedding job: retry with backoff. | NFR-11 |
+| Limits and cost | Free tier of Google AI Studio only. Extraction is limited to 20 calls per user per day, embeddings to 100 texts per run with backoff after errors, and moderation makes one call per create or edit. | NFR-15 |
+| Secret | `GEMINI_API_KEY` only in the Render environment and the local `.env`, never in the repository. | NFR-04 |
+| Evaluation | `backend/scripts/eval_listing_extraction.py` and `eval_recommendations.py` run against the real service; the full evaluation is WBS-3.2 and is reported in the Test Specification. | D-04 |
 
 ---
 
@@ -1473,4 +1579,33 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 
 ## 8. Requirements Traceability
 
-<!-- Owner: Rojhat Baran. One table: requirement group (FR/NFR IDs) → component (Section 2.2) → endpoints (Section 4.2) → tables (Section 3.3). -->
+Components are those of Section 2.2, endpoints those of Section 4.2 (paths under `/api/v1`) and tables those of Section 3.3. *Planned* marks design elements that are not on `develop` yet.
+
+| Requirements | Component | Endpoints | Tables |
+|---|---|---|---|
+| FR-01–FR-03, FR-05, FR-58, NFR-01–NFR-03, NFR-19 | Auth and sessions | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/password-reset/request`, `/confirm` | `users`, `revoked_tokens`, `login_attempts`, `password_reset_tokens` |
+| FR-04, FR-06, FR-53 | Profiles and student verification | `GET`, `PATCH`, `DELETE /users/me`; `GET /users/{id}`; `GET /categories` | `users`, `user_interests`, `categories` |
+| FR-07, FR-08, FR-52, FR-56 | Profiles and student verification | `POST /users/me/student-verification`, `/student-verification/confirm`; `GET /universities`; `/moderation/university-domains` | `universities`, `university_domains`, `student_verification_requests`, `banned_emails` |
+| FR-09–FR-13, FR-55 | Listings and categories | `POST /listings`; `GET`, `PATCH /listings/{id}`; `POST /listings/{id}/cancel` | `listings`, `categories` |
+| FR-14–FR-17, FR-51 | Clubs | `POST /clubs`; `GET /clubs/{id}`; `GET /clubs`, membership and member operations (in review, #95); `POST /moderation/club-requests/{id}/decision` | `clubs`, `club_members`, `listings.club_id` |
+| FR-18–FR-21 | Discovery and search | `GET /listings` | `listings`, `categories` |
+| FR-22–FR-26 | Participation and waitlist; background jobs | `POST`, `GET /listings/{id}/join-requests`; `GET /users/me/join-requests`; `POST /join-requests/{id}/…` actions; `GET /listings/{id}/participants` | `join_requests`, `listings` |
+| FR-27–FR-29 | Notifications; background jobs | `GET /notifications`; `POST /notifications/{id}/read`, `/read-all`; notification preferences and push tokens | `notifications`, `push_tokens`, `disabled_push_types` |
+| FR-30–FR-32 | Message board | `GET`, `POST /listings/{id}/messages`; `DELETE /listings/{id}/messages/{messageId}` | `board_messages` |
+| FR-33–FR-37, FR-54, FR-57 | Ratings and blocking (planned) | Attendance, ratings and no-show dispute endpoints; `POST /moderation/disputes/{id}/decision` (planned) | Planned (Section 3.3.7) |
+| FR-38 | Ratings and blocking (planned) | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` (planned) | Planned (Section 3.3.7) |
+| FR-39, FR-40 | Recommendations; background jobs | `GET /recommendations` | `listing_embeddings`, `category_embeddings`, `user_interests`, `join_requests` |
+| FR-41–FR-43, NFR-07, NFR-15.2, NFR-17.1 | Natural-language listing extraction | `POST /listings/parse-description` | `listing_parse_requests` |
+| FR-44–FR-46, NFR-17.2 | Content moderation and moderator tools | Inside the listing, message and profile endpoints; `/moderation/keywords` | `moderation_cases`, `moderation_keywords` |
+| FR-47–FR-50, NFR-20 | Content moderation and moderator tools | `POST /reports`; `GET /moderation/queue`, `/moderation/audit-log`; `POST /moderation/cases/{id}/decision`; `PUT`, `DELETE /moderation/users/{id}/suspension` | `reports`, `moderation_cases`, `moderator_actions`, `users` |
+
+Cross-cutting requirements are covered by the sections below rather than by single components.
+
+| Requirements | Where |
+|---|---|
+| NFR-04, NFR-18 (secrets, encryption) | Sections 7.3 and 7.4 |
+| NFR-05 (privacy) | Sections 3.4 and 6.4 |
+| NFR-06, NFR-12 (performance, invalid input) | Sections 2.1, 4.1 and 7.4 |
+| NFR-08–NFR-10, NFR-14, NFR-21 (usability, portability, accessibility) | Web and mobile clients (Section 2.2); verified in the Test Specification |
+| NFR-11 (unavailable services) | Sections 2.4, 6.4 and 7.4 |
+| NFR-15, NFR-16 (cost, availability) | Sections 6.4 and 7 |
