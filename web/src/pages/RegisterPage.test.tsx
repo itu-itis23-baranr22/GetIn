@@ -121,3 +121,22 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('button', { name: 'Sign up' })).toBeEnabled()
   })
 })
+
+describe('RegisterPage privacy notice', () => {
+  it('onay kutusundaki "privacy notice" bağlantısı yeni sekmede bildirimi açar', () => {
+    renderApp('/register')
+
+    const link = screen.getByRole('link', { name: 'privacy notice' })
+
+    expect(link).toHaveAttribute('href', '/privacy')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+  })
+
+  it('/privacy sayfası giriş yapmadan açılır', () => {
+    renderApp('/privacy')
+
+    expect(screen.getByRole('heading', { name: 'Privacy notice' })).toBeInTheDocument()
+    expect(screen.getByText(/do not store your date of birth/)).toBeInTheDocument()
+  })
+})
