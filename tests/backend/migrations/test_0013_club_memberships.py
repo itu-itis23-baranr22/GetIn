@@ -1,4 +1,4 @@
-"""Migration 0012 (club membership requests and the listings.club_id index, #40) on SQLite.
+"""Migration 0013 (club membership requests and the listings.club_id index, #40) on SQLite.
 
 Uses the database fixture of test_0009_profiles.py: migrations run with SQLite's foreign key
 checks switched on. The foreign key of listings.club_id exists only on PostgreSQL (see the
@@ -46,13 +46,13 @@ def add_request(connection, club_id: str, user_id: str, status: str = "pending")
     )
 
 
-def test_0012_is_part_of_a_single_chain(database):  # noqa: F811
+def test_0013_is_part_of_a_single_chain(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
     assert len(script.get_heads()) == 1
-    down = script.get_revision("0012_club_memberships").down_revision
-    assert down == "0011_listing_parse_requests"
+    down = script.get_revision("0013_club_memberships").down_revision
+    assert down == "0012_recommendation_embeddings"
     # One linear chain 0001, 0002, ... without gaps or branches.
     numbers = [revision.revision[:4] for revision in script.walk_revisions()]
     assert numbers == [f"{number:04}" for number in range(len(numbers), 0, -1)]
@@ -79,14 +79,14 @@ def test_one_pending_request_per_user_and_club(database):  # noqa: F811
             add_request(connection, *bad)
 
 
-def test_downgrade_removes_only_0012(database):  # noqa: F811
+def test_downgrade_removes_only_0013(database):  # noqa: F811
     config, engine = database
     command.upgrade(config, "head")
     with engine.begin() as connection:
         user_id, club_id = add_user(connection), add_club(connection)
         add_request(connection, club_id, user_id)
 
-    command.downgrade(config, "0011_listing_parse_requests")
+    command.downgrade(config, "0012_recommendation_embeddings")
 
     assert TABLE not in tables(engine)
     assert {"clubs", "club_members", "listings", "listing_parse_requests"} <= tables(engine)

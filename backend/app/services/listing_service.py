@@ -8,6 +8,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from sqlalchemy import ColumnElement, and_, case, literal
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -79,6 +80,20 @@ def effective_status(listing: Listing, now: datetime) -> ListingStatus:
     if listing.status in (ListingStatus.OPEN, ListingStatus.FULL) and now >= listing.start_time:
         return ListingStatus.STARTED
     return listing.status
+
+
+def effective_status_sql(now: datetime) -> ColumnElement[ListingStatus]:
+    """effective_status'un SQL biçimi; ikisi birlikte değişmeli."""
+    status = Listing.status
+    final = status.in_((ListingStatus.CANCELLED, ListingStatus.COMPLETED))
+    hidden = Listing.moderation_status != ModerationStatus.VISIBLE
+    started = and_(status.in_((ListingStatus.OPEN, ListingStatus.FULL)), Listing.start_time <= now)
+    return case(
+        (final, status),
+        (hidden, literal(ListingStatus.UNDER_REVIEW, status.type)),
+        (started, literal(ListingStatus.STARTED, status.type)),
+        else_=status,
+    )
 
 
 def is_organizer(listing: Listing, user: User | None) -> bool:
@@ -428,14 +443,3 @@ def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: s
 def can_view(listing: Listing, viewer: User | None) -> bool:
     """İlan bu kullanıcıya gösterilebilir mi (moderasyon ve taslak kuralları, FR-45)."""
     return _is_visible_to(listing, viewer)
-
-
-# ───────── kulüp sayfası (FR-17.1, US-15-S3) ─────────
-
-
-def club_events(
-    db: Session, club_id: uuid.UUID, page: int, page_size: int
-) -> tuple[list[Listing], int]:
-    """Kulübün yaklaşan resmi etkinlikleri, başlangıca göre. İncelemedeki, iptal edilen ve başlamış
-    ilanlar görünmez. Yalnızca üyelere açık etkinlikler de listelenir; katılım ayrıca denetlenir."""
-    return repo.upcoming_club_events(db, club_id, clock.now(), page, page_size)

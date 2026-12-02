@@ -27,7 +27,15 @@ TASK_TYPE = "SEMANTIC_SIMILARITY"
 
 
 class EmbeddingUnavailable(Exception):
-    """The embedding service could not return valid vectors (error, timeout, quota, bad output)."""
+    """The embedding service could not return valid vectors (error, timeout, quota, bad output).
+
+    `status` is the HTTP status of an API error, e.g. 429 when the quota is used up; None for
+    other failures. The background job waits longer after a 429 (services/listing_embeddings.py).
+    """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class Embedder(Protocol):
@@ -102,7 +110,9 @@ class GeminiEmbedder:
                 type(exc).__name__,
                 f" (HTTP {status})" if status else "",
             )
-            raise EmbeddingUnavailable(type(exc).__name__) from exc
+            raise EmbeddingUnavailable(
+                type(exc).__name__, status=status if isinstance(status, int) else None
+            ) from exc
         return self._parse(response, len(batch))
 
     def _parse(self, response: Any, expected: int) -> list[Vector]:

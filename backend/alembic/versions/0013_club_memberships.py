@@ -4,8 +4,8 @@
 anahtar mevcut veriyi etkilemez. SQLite'ta (yalnızca testler) yabancı anahtar eklenmez: tabloyu
 yeniden kurmak gerekir ve bu, ilana bağlı satırları (CASCADE) siler.
 
-Revision ID: 0012_club_memberships
-Revises: 0011_listing_parse_requests
+Revision ID: 0013_club_memberships
+Revises: 0012_recommendation_embeddings
 Create Date: 2026-11-30
 """
 
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0012_club_memberships"
-down_revision: str | None = "0011_listing_parse_requests"
+revision: str = "0013_club_memberships"
+down_revision: str | None = "0012_recommendation_embeddings"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

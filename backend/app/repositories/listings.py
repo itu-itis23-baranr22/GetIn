@@ -1,19 +1,36 @@
 """İlan, kategori ve üniversite sorguları."""
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.models.category import Category
-from app.models.listing import Listing, ListingStatus, ModerationStatus
+from app.models.listing import Listing, ListingStatus
 from app.models.university import University
 
 
 def get(db: Session, listing_id: uuid.UUID) -> Listing | None:
     return db.get(Listing, listing_id)
+
+
+def search(
+    db: Session,
+    conditions: Sequence[ColumnElement[bool]],
+    order_by: Sequence[ColumnElement],
+    offset: int,
+    limit: int,
+) -> tuple[list[Listing], int]:
+    """Koşullara uyan ilanların bir sayfası ve toplam sayısı."""
+    total = db.scalar(select(func.count()).select_from(Listing).where(*conditions))
+    if offset >= total:
+        return [], total
+    items = db.scalars(
+        select(Listing).where(*conditions).order_by(*order_by).offset(offset).limit(limit)
+    )
+    return list(items), total
 
 
 def count_created_since(db: Session, organizer_id: uuid.UUID, since: datetime) -> int:
@@ -36,26 +53,6 @@ def upcoming_for_organizer(db: Session, organizer_id: uuid.UUID, now: datetime) 
             )
         )
     )
-
-
-def upcoming_club_events(
-    db: Session, club_id: uuid.UUID, now: datetime, page: int, page_size: int
-) -> tuple[list[Listing], int]:
-    conditions = (
-        Listing.club_id == club_id,
-        Listing.moderation_status == ModerationStatus.VISIBLE,
-        Listing.status.in_((ListingStatus.OPEN, ListingStatus.FULL)),
-        Listing.start_time > now,
-    )
-    total = db.scalar(select(func.count()).select_from(Listing).where(*conditions))
-    items = db.scalars(
-        select(Listing)
-        .where(*conditions)
-        .order_by(Listing.start_time, Listing.id)
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )
-    return list(items), total
 
 
 def get_category(db: Session, category_id: uuid.UUID) -> Category | None:

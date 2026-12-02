@@ -8,3 +8,4 @@ alembic
 bcrypt>=4.1
 PyJWT>=2.8
 email-validator
+pgvector>=0.4

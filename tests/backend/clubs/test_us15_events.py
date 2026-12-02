@@ -118,8 +118,7 @@ def test_us15_s3_full_event_stays_listed_and_pages_work(client, people, ayse, cl
     assert second["items"][0]["waitlistOnly"] is False
 
 
-def test_events_need_a_club_id_until_discovery_exists(client):
-    assert list(field_errors(client.get(LISTINGS))) == ["clubId"]
+def test_unknown_club_has_no_events(client):
     assert events_of(client, uuid.uuid4())["items"] == []
 
 

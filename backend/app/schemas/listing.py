@@ -1,6 +1,6 @@
 """İlan istek ve yanıt şemaları (API sözleşmesi: ListingCreateRequest, ListingUpdateRequest,
-ListingDetail, CancelListingResponse, ParseDescriptionRequest, ListingDraft; FR-10 – FR-13,
-FR-41)."""
+ListingDetail, ListingPage, CancelListingResponse, ParseDescriptionRequest, ListingDraft;
+FR-10 – FR-13, FR-18, FR-41)."""
 
 import uuid
 from datetime import date, time
@@ -215,7 +215,7 @@ class ListingSummary(CamelModel):
     start_time: IstanbulDateTime
     duration_minutes: int
     public_area: PublicAreaOut
-    # Kullanıcının konumu verilmediği için null; keşifte (#30, WBS-8.1) doldurulur.
+    # İlçe merkezine, tam km (FR-13.2); istekte nokta verilmediyse null.
     distance_km: int | None = None
     capacity: int
     places_left: int

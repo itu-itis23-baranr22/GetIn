@@ -1,25 +1,26 @@
 """İlan uç noktaları: oluşturma, görüntüleme, düzenleme ve iptal (WBS-6.1, #28); açıklamadan
-form doldurma (WBS-13.1, #48).
-
-`GET /listings` şimdilik yalnızca `clubId` ile kulüp sayfasındaki etkinlikleri döner (FR-17.1,
-#40); keşif ve arama filtreleri WBS-8.1'de (#33) eklenecek.
+form doldurma (WBS-13.1, #48); keşif ve arama (WBS-8.1, #33). Katılım: routers/participation.py.
 """
 
 import uuid
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, Query, Request, Response, status
+from pydantic import AwareDatetime
 from sqlalchemy.orm import Session
 
+from app.api.club_views import club_badges
 from app.api.deps import (
     get_current_user,
     get_listing_extractor,
     get_moderation_service,
     get_optional_user,
 )
-from app.api.listing_views import club_badge, listing_detail, listing_summary
+from app.api.listing_views import listing_detail, listing_summary
 from app.core.database import get_db
 from app.listing_ai import ListingExtractor
 from app.listing_ai import service as listing_ai_service
+from app.models.listing import Difficulty, ListingStatus
 from app.models.user import User
 from app.moderation import ModerationService
 from app.schemas.listing import (
@@ -32,27 +33,65 @@ from app.schemas.listing import (
     ListingUpdateRequest,
     ParseDescriptionRequest,
 )
-from app.services import listing_service
+from app.services import listing_search, listing_service
 
 router = APIRouter(prefix="/listings", tags=["listings"])
 
 
+def listing_filters(
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    category: Annotated[list[uuid.UUID] | None, Query()] = None,
+    start_from: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    start_to: Annotated[AwareDatetime | None, Query(alias="to")] = None,
+    difficulty: Annotated[list[Difficulty] | None, Query()] = None,
+    free_only: Annotated[bool, Query(alias="freeOnly")] = False,
+    max_cost: Annotated[float | None, Query(alias="maxCost", ge=0, allow_inf_nan=False)] = None,
+    lat: Annotated[float | None, Query(ge=-90, le=90, allow_inf_nan=False)] = None,
+    lng: Annotated[float | None, Query(ge=-180, le=180, allow_inf_nan=False)] = None,
+    radius_km: Annotated[
+        float | None, Query(alias="radiusKm", ge=1, le=100, allow_inf_nan=False)
+    ] = None,
+    club_id: Annotated[uuid.UUID | None, Query(alias="clubId")] = None,
+    organizer: Annotated[Literal["me"] | None, Query()] = None,
+    statuses: Annotated[list[ListingStatus] | None, Query(alias="status")] = None,
+) -> listing_search.ListingFilters:
+    return listing_search.ListingFilters(
+        q=q,
+        categories=category or (),
+        start_from=start_from,
+        start_to=start_to,
+        difficulties=difficulty or (),
+        free_only=free_only,
+        max_cost=max_cost,
+        lat=lat,
+        lng=lng,
+        radius_km=radius_km,
+        club_id=club_id,
+        own_only=organizer == "me",
+        statuses=statuses or (),
+    )
+
+
 @router.get("", response_model=ListingPage)
-def list_club_events(
-    club_id: uuid.UUID = Query(alias="clubId"),
+def list_listings(
+    filters: listing_search.ListingFilters = Depends(listing_filters),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
-    _viewer: User | None = Depends(get_optional_user),
+    viewer: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ) -> ListingPage:
-    """Kulübün yaklaşan resmi etkinlikleri (FR-17.1, US-15-S3). Keşif (#33) gelene kadar `clubId`
-    zorunludur."""
-    items, total = listing_service.club_events(db, club_id, page, page_size)
+    """Yaklaşan açık ve dolu ilanlar, başlangıca göre (FR-18 – FR-21); `organizer=me` ile çağıranın
+    her durumdaki ilanları, en yenisi önce. Mesafeler ilçe merkezinedir (FR-13)."""
+    listings, total = listing_search.search(db, viewer, filters, page, page_size)
+    clubs = club_badges(db, (listing.club_id for listing in listings))
     return ListingPage(
         page=page,
         page_size=page_size,
         total_items=total,
-        items=[listing_summary(listing, club_badge(listing)) for listing in items],
+        items=[
+            listing_summary(listing, clubs.get(listing.club_id), filters.point)
+            for listing in listings
+        ],
     )
 
 
