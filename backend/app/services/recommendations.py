@@ -18,16 +18,15 @@ yokmuş gibi sayılır (services/listing_embeddings.py, #90 review).
 """
 
 import uuid
-from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import ColumnElement, Float, and_, bindparam, cast, select
 from sqlalchemy.orm import Session
 
+from app.api.club_views import club_badges
 from app.api.listing_views import listing_summary
 from app.core.config import get_settings
 from app.models.category import Category
-from app.models.club import Club
 from app.models.embedding import EMBEDDING_DIMENSIONS, CategoryEmbedding, ListingEmbedding
 from app.models.listing import Listing, ListingStatus
 from app.models.participation import JoinRequest, JoinRequestStatus
@@ -40,7 +39,6 @@ from app.recommendations import (
     UserContext,
     Vector,
 )
-from app.schemas.listing import ClubBadge
 from app.schemas.recommendation import Recommendations
 from app.services import participation_service
 
@@ -81,7 +79,7 @@ def recommend_for(
     listings = {
         listing.id: listing for listing in db.scalars(select(Listing).where(Listing.id.in_(ranked)))
     }
-    clubs = _club_badges(db, (listing.club_id for listing in listings.values()))
+    clubs = club_badges(db, (listing.club_id for listing in listings.values()))
     return Recommendations(
         basis=basis,
         items=[
@@ -197,13 +195,3 @@ def _rank_in_postgres(
         unscored.order_by(Listing.start_time, Listing.id).limit(MAX_RECOMMENDATIONS - len(ranked))
     )
     return ranked
-
-
-def _club_badges(db: Session, club_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, ClubBadge]:
-    wanted = {club_id for club_id in club_ids if club_id is not None}
-    if not wanted:
-        return {}
-    return {
-        club.id: ClubBadge(id=club.id, name=club.name, logo_url=club.logo_url)
-        for club in db.scalars(select(Club).where(Club.id.in_(wanted)))
-    }

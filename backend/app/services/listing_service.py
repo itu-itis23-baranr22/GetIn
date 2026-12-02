@@ -8,6 +8,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from sqlalchemy import ColumnElement, and_, case, literal
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -79,6 +80,20 @@ def effective_status(listing: Listing, now: datetime) -> ListingStatus:
     if listing.status in (ListingStatus.OPEN, ListingStatus.FULL) and now >= listing.start_time:
         return ListingStatus.STARTED
     return listing.status
+
+
+def effective_status_sql(now: datetime) -> ColumnElement[ListingStatus]:
+    """effective_status'un SQL biçimi; ikisi birlikte değişmeli."""
+    status = Listing.status
+    final = status.in_((ListingStatus.CANCELLED, ListingStatus.COMPLETED))
+    hidden = Listing.moderation_status != ModerationStatus.VISIBLE
+    started = and_(status.in_((ListingStatus.OPEN, ListingStatus.FULL)), Listing.start_time <= now)
+    return case(
+        (final, status),
+        (hidden, literal(ListingStatus.UNDER_REVIEW, status.type)),
+        (started, literal(ListingStatus.STARTED, status.type)),
+        else_=status,
+    )
 
 
 def is_organizer(listing: Listing, user: User | None) -> bool:
