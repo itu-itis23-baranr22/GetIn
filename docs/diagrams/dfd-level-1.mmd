@@ -1,0 +1,65 @@
+---
+config:
+  layout: elk
+---
+flowchart LR
+    U["User"]
+    M["Moderator"]
+    AI["AI Language Service"]
+    EM["Email Service"]
+    PS["Push Notification Service"]
+    MP["Map Service"]
+    P1(("1.0<br/>Manage<br/>accounts"))
+    P2(("2.0<br/>Manage<br/>listings"))
+    P3(("3.0<br/>Discover and<br/>recommend"))
+    P4(("4.0<br/>Manage<br/>participation"))
+    P5(("5.0<br/>Notify and<br/>communicate"))
+    P6(("6.0<br/>Moderate<br/>content"))
+    P7(("7.0<br/>Rate and<br/>score"))
+    P8(("8.0<br/>Manage<br/>clubs"))
+    D1[("D1 Users")]
+    D2[("D2 Listings")]
+    D3[("D3 Join requests")]
+    D4[("D4 Messages")]
+    D5[("D5 Notifications")]
+    D6[("D6 Ratings")]
+    D7[("D7 Moderation cases")]
+    D8[("D8 Clubs and memberships")]
+
+    U -->|"registration, profile"| P1
+    P1 <--> D1
+    P1 -->|"links"| EM
+    U -->|"listing data"| P2
+    P2 <-->|"description, fields"| AI
+    P2 <-->|"address"| MP
+    P2 <--> D2
+    D8 -->|"club rights"| P2
+    U -->|"filters"| P3
+    D2 -->|"listings"| P3
+    D1 -->|"interests"| P3
+    D3 -->|"joined activities"| P3
+    P3 <-->|"embeddings"| AI
+    P3 -->|"listings, recommendations"| U
+    U -->|"join actions"| P4
+    D2 -->|"capacity, mode"| P4
+    P4 <--> D3
+    P2 -->|"changes"| P5
+    P4 -->|"status events"| P5
+    U -->|"messages"| P5
+    P5 <--> D4
+    P5 <--> D5
+    P5 -->|"notifications"| U
+    P5 -->|"push"| PS
+    P2 -->|"listing text"| P6
+    P5 -->|"message text"| P6
+    U -->|"reports"| P6
+    P6 <-->|"text, class"| AI
+    P6 <--> D7
+    P6 <-->|"queue, decisions"| M
+    P6 -->|"suspension"| D1
+    U -->|"attendance, ratings"| P7
+    D3 -->|"attendees"| P7
+    P7 <--> D6
+    P7 -->|"trust score"| D1
+    U -->|"club requests"| P8
+    P8 <--> D8

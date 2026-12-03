@@ -1,0 +1,20 @@
+flowchart LR
+    UT02["UT-02<br/>Participant"]
+    UT03["UT-03<br/>Organizer"]
+    subgraph S["Activity listings & natural-language creation"]
+        UC04(["UC-04: Create Activity Listing"])
+        UC05(["UC-05: Create Listing from a Description"])
+        UC06(["UC-06: Edit or Cancel Listing"])
+        UC17(["UC-17: Check Content Automatically"])
+    end
+    UT09["UT-09<br/>AI Language Service"]
+    UT10["UT-10<br/>Map Service"]
+    UT02 --- UC04
+    UT02 --- UC05
+    UT03 --- UC06
+    UC05 --- UT09
+    UC17 --- UT09
+    UC04 --- UT10
+    UC05 -.->|«extend»| UC04
+    UC04 -.->|«include»| UC17
+    UC06 -.->|«include»| UC17

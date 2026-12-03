@@ -1,0 +1,45 @@
+flowchart TB
+    subgraph PA["Participant"]
+        A1(["Send join request"])
+        A4(["Refused, reason shown"])
+        A2{"Confirm offer<br/>in time?"}
+        A5["Leave activity<br/>(FR-26)"]
+        A3(["Status shown: approved, pending,<br/>waitlisted or rejected"])
+    end
+    subgraph SY["System"]
+        S1{"Eligible?<br/>(FR-09, FR-22, FR-55)"}
+        S2{"Free place?<br/>(FR-24.1)"}
+        S3{"Join mode?"}
+        S4["Store as pending"]
+        S5["Approve"]
+        S6["Add to waitlist<br/>(FIFO, FR-24.2)"]
+        S10["Reject"]
+        S9["Notify (FR-27)"]
+        S7["Place freed: offer to<br/>first in line (FR-25.1)"]
+        S8["Offer expires or is declined;<br/>next in line (FR-25.3)"]
+    end
+    subgraph OR["Organizer"]
+        O2["Remove participant<br/>(FR-23.5)"]
+        O1{"Approve?<br/>(FR-23.1)"}
+    end
+    A1 --> S1
+    S1 -->|no| A4
+    S1 -->|yes| S2
+    S2 -->|no| S6
+    S2 -->|yes| S3
+    S3 -->|open| S5
+    S3 -->|approval required| S4
+    S4 --> O1
+    O1 -->|yes| S2
+    O1 -->|no| S10
+    S4 --> S9
+    S5 --> S9
+    S6 --> S9
+    S10 --> S9
+    S9 --> A3
+    A5 --> S7
+    O2 --> S7
+    S7 --> A2
+    A2 -->|yes| S5
+    A2 -->|no| S8
+    S8 --> S7
