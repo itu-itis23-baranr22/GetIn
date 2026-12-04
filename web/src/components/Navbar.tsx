@@ -36,6 +36,9 @@ export default function Navbar() {
         )}
         {status === 'authenticated' && (
           <>
+            <Button asChild size="sm">
+              <Link to="/listings/new">Create listing</Link>
+            </Button>
             <Button asChild variant="outline" size="sm">
               <Link to="/profile">Profile</Link>
             </Button>
