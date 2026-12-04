@@ -105,3 +105,76 @@ def test_us06_s4_pending_requests_are_withdrawn(client, clock):
 
     requests = client.get(f"{LISTINGS}/{item['id']}/join-requests", headers=organizer).json()
     assert [r["status"] for r in requests["items"]] == ["withdrawn"]
+
+
+def _join(client, headers, item) -> None:
+    response = client.post(f"{LISTINGS}/{item['id']}/join-requests", headers=headers)
+    assert response.status_code == 201, response.text
+
+
+def _statuses(session_factory, item) -> list[str]:
+    with session_factory() as db:
+        return sorted(
+            db.execute(
+                text("SELECT status FROM join_requests WHERE listing_id = :id"),
+                {"id": uuid.UUID(item["id"]).hex},
+            ).scalars()
+        )
+
+
+def test_fr06_past_participation_is_kept(client, clock, session_factory):
+    """FR-06.3 yalnızca yaklaşan etkinlikler içindir: geçmiş katılım kaydı (yoklama, puanlar)
+    silinmiş kullanıcıyla kalır (FR-06.6)."""
+    organizer = sign_up(client, "ece@example.com", "Ece")
+    ali = sign_up(client, "ali@example.com", "Ali")
+    soon = (clock.current + timedelta(hours=10)).astimezone(ISTANBUL).isoformat()
+    later = (clock.current + timedelta(hours=30)).astimezone(ISTANBUL).isoformat()
+    past = _new_listing(client, organizer, joinMode="open", startTime=soon)
+    upcoming = _new_listing(client, organizer, joinMode="open", startTime=later)
+    _join(client, ali, past)
+    _join(client, ali, upcoming)
+    clock.advance(hours=12)
+
+    delete_account(client, ali)
+
+    assert _statuses(session_factory, past) == ["approved"]
+    assert _statuses(session_factory, upcoming) == ["withdrawn"]
+
+
+def test_fr06_unanswered_request_of_a_started_activity_is_withdrawn(client, clock, session_factory):
+    organizer = sign_up(client, "ece@example.com", "Ece")
+    ali = sign_up(client, "ali@example.com", "Ali")
+    soon = (clock.current + timedelta(hours=10)).astimezone(ISTANBUL).isoformat()
+    item = _new_listing(client, organizer, startTime=soon)
+    _join(client, ali, item)
+    clock.advance(hours=12)
+
+    delete_account(client, ali)
+
+    assert _statuses(session_factory, item) == ["withdrawn"]
+
+
+def test_fr06_deleted_account_gets_no_new_notifications(client, clock, session_factory):
+    """Geçmiş etkinliğin panosunda üye olarak kalır, ama ona bildirim yazılmaz."""
+    organizer = sign_up(client, "ece@example.com", "Ece")
+    ali = sign_up(client, "ali@example.com", "Ali")
+    veli = sign_up(client, "veli@example.com", "Veli")
+    soon = (clock.current + timedelta(hours=10)).astimezone(ISTANBUL).isoformat()
+    item = _new_listing(client, organizer, joinMode="open", startTime=soon)
+    ali_id = client.get(f"{API}/users/me", headers=ali).json()["id"]
+    _join(client, ali, item)
+    _join(client, veli, item)
+    clock.advance(hours=12)
+    delete_account(client, ali)
+
+    response = client.post(
+        f"{LISTINGS}/{item['id']}/messages", json={"body": "Teşekkürler!"}, headers=organizer
+    )
+
+    assert response.status_code == 201, response.text
+    with session_factory() as db:
+        recipients = db.execute(
+            text("SELECT user_id FROM notifications WHERE type = 'new_message'")
+        ).scalars()
+        found = set(recipients)
+    assert uuid.UUID(ali_id).hex not in found and len(found) == 1  # yalnızca Veli

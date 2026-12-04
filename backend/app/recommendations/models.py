@@ -85,8 +85,8 @@ class UserContext:
 
 class ResultStatus(StrEnum):
     OK = "ok"
-    NO_INTERESTS = "no_interests"  # UC-16 E2: ask the user to select interests
-    NO_LISTINGS = "no_listings"  # UC-16 E1: show "No recommendations yet"
+    NO_INTERESTS = "no_interests"  # UC-16 E1: ask the user to select interests
+    NO_LISTINGS = "no_listings"  # UC-16 E2: link to "Discover"
 
 
 @dataclass(frozen=True)

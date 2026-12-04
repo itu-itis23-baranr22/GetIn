@@ -7,6 +7,7 @@ arka plan görevi (services/jobs.py) bekleyenleri gönderir ve hata olursa yenid
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
@@ -18,11 +19,14 @@ from sqlalchemy import (
     Uuid,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core import clock
 from app.models.base import Base
 from app.models.types import UtcDateTime
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class NotificationType(StrEnum):
@@ -76,6 +80,7 @@ class Notification(Base):
         # Aynı hatırlatma iki kez gönderilmesin (FR-29).
         UniqueConstraint("dedup_key", name="uq_notifications_dedup_key"),
         Index("ix_notifications_user_id_created_at", "user_id", "created_at"),
+        Index("ix_notifications_actor_id", "actor_id"),
         Index("ix_notifications_push_status_next_attempt", "push_status", "push_next_attempt_at"),
     )
 
@@ -85,7 +90,11 @@ class Notification(Base):
     )
     type: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(120))
+    # `actor_id` doluysa metin kişinin adı olmadan saklanır; kullanıcıya `text` gösterilir.
     body: Mapped[str] = mapped_column(String(500))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL", name="fk_notifications_actor_id")
+    )
     # Bildirime dokununca açılacak yer (API: target). İlan silinirse bağlantı kalkar.
     listing_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("listings.id", ondelete="SET NULL", name="fk_notifications_listing_id")
@@ -105,6 +114,14 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, default=lambda: clock.now(), server_default=func.now()
     )
+
+    actor: Mapped["User | None"] = relationship(foreign_keys=[actor_id], lazy="selectin")
+
+    @property
+    def text(self) -> str:
+        """Gösterilen metin. Ad saklanmaz, okunurken eklenir: hesap silinince "Deleted user"
+        olur (FR-06.1)."""
+        return f"{self.actor.display_name} {self.body}" if self.actor else self.body
 
 
 class PushToken(Base):

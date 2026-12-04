@@ -50,6 +50,18 @@ class ApiError(Exception):
         self.headers = headers
 
 
+def unauthenticated() -> ApiError:
+    """Oturum yok ya da geçersiz: token'ı olmayan, süresi dolmuş, iptal edilmiş ya da silinmiş
+    hesaba ait istek (bkz. api/deps.py)."""
+    return ApiError(
+        401,
+        "UNAUTHENTICATED",
+        "Sign-in required",
+        "Sign in to continue.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 def validation_failed(field: str, message: str) -> ApiError:
     """Veritabanına bakmayı gerektiren bir doğrulama hatası (ör. bilinmeyen kategori).
 

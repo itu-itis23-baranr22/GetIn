@@ -16,9 +16,10 @@ from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core import clock
-from app.core.errors import ApiError, validation_failed
+from app.core.errors import ApiError, unauthenticated, validation_failed
 from app.models.category import Category
 from app.models.moderation import ModerationCaseRecord
 from app.models.notification import NotificationType
@@ -40,6 +41,10 @@ def update_profile(
 
     Önce her şey denetlenir (bilinmeyen kategori, bio moderasyonu), sonra kaydedilir: 422 alan
     bir istekten hiçbir alan kaydedilmez. İşaretlenen bio aynı işlemde kuyruğa yazılır (#51).
+
+    Moderasyon (yapay zekâ çağrısı saniyeler sürebilir) kilitsiz yapılır; alanlar yazılmadan önce
+    kullanıcı satırı kilitlenip tazelenir. Böylece arada gelen istekler (aynı kullanıcının başka
+    bir PATCH'i, hesap silme, moderatör kararı) ezilmez ve kararlar güncel değerle verilir.
     """
     # displayName ve interests için null'ı şema reddeder; None "gönderilmedi" demektir.
     # photoUrl ve bio null ile silinebildiği için onlarda model_fields_set'e bakılır.
@@ -49,16 +54,27 @@ def update_profile(
     if data.interests is not None:
         known = _known_categories(db, data.interests)
 
-    new_bio_status = None
-    if "bio" in sent and data.bio != user.bio:
-        new_bio_status = _check_bio(user, data.bio, moderation)
+    # Bio yalnızca bu istekte denetlendiyse yazılır: denetlenmemiş bir metin hiç kaydedilmez.
+    bio_changed = "bio" in sent and data.bio != user.bio
+    bio_flagged = bio_changed and _bio_flagged(user, data.bio, moderation)
+
+    # `key_share`: PostgreSQL'de FOR NO KEY UPDATE. Aynı kilidi alan hesap silme ve başka bir
+    # PATCH bekler; bu kullanıcıya bildirim yazan işlemlerin yabancı anahtar kontrolü (FOR KEY
+    # SHARE) beklemez. `key_share` olmadan (FOR UPDATE) onları da bekletir: ilanı kilitleyip
+    # bildirim yazan bir işlemle hesap silme ters sırada kilitlenip deadlock olur (#83 review).
+    # `of`: verified_university outer join ile yüklendiği için PostgreSQL `of` olmadan kilidi
+    # reddeder. refresh ilgi alanlarını da yeniden yükler.
+    db.refresh(user, with_for_update={"of": User, "key_share": True})
+    # FR-06.1: moderasyonu beklerken silinen hesaba kişisel veri geri yazılmaz.
+    if user.is_deleted:
+        raise unauthenticated()
 
     if data.display_name is not None:
         user.display_name = data.display_name
     if "photo_url" in sent:
         user.photo_url = str(data.photo_url) if data.photo_url is not None else None
-    if new_bio_status is not None:
-        _set_bio(db, user, data.bio, new_bio_status)
+    if bio_changed:
+        _set_bio(db, user, data.bio, flagged=bio_flagged)
     if data.interests is not None:
         _replace_interests(user, data.interests, known)
 
@@ -99,22 +115,30 @@ def _known_categories(db: Session, interests: list[InterestInput]) -> dict[uuid.
     return known
 
 
-def _check_bio(user: User, bio: str | None, moderation: ModerationService) -> BioStatus:
-    """Yeni ya da değişen bio moderasyondan geçer (FR-44); işaretlenirse incelemeye alınır ve
-    moderatör karar verene kadar diğer kullanıcılardan gizlenir (FR-45, UC-02 E2). İncelemedeki
-    bio değişse de incelemede kalır."""
+def _bio_flagged(user: User, bio: str | None, moderation: ModerationService) -> bool:
+    """Yeni ya da değişen bio moderasyondan geçer (FR-44); işaretlenen bio aynı işlemde kuyruğa
+    yazılır. Silinen bio (None) denetlenmez."""
     if bio is None:
-        return BioStatus.VISIBLE
+        return False
     # Yapay zekâ servisine yalnızca bio metni gider (NFR-05.3); kimlik sadece kuyruk kaydında.
     result = moderation.check(
         ContentRef(ContentType.BIO, str(user.id), bio, is_edit=user.bio is not None)
     )
-    if result.under_review or user.bio_status is BioStatus.UNDER_REVIEW:
-        return BioStatus.UNDER_REVIEW
-    return BioStatus.VISIBLE
+    return result.under_review
 
 
-def _set_bio(db: Session, user: User, bio: str | None, status: BioStatus) -> None:
+def _set_bio(db: Session, user: User, bio: str | None, *, flagged: bool) -> None:
+    """`user` kilitli ve tazelenmiş olmalı: yeni durum güncel `bio_status`'a göre verilir.
+
+    İşaretlenen bio incelemeye alınır ve moderatör karar verene kadar diğer kullanıcılardan
+    gizlenir (FR-45, UC-02 E2); incelemedeki bio değişse de incelemede kalır.
+    """
+    if bio is None:
+        status = BioStatus.VISIBLE
+    elif flagged or user.bio_status is BioStatus.UNDER_REVIEW:
+        status = BioStatus.UNDER_REVIEW
+    else:
+        status = BioStatus.VISIBLE
     if status is BioStatus.UNDER_REVIEW and user.bio_status is not BioStatus.UNDER_REVIEW:
         # FR-45.1, FR-27.3: incelemeye alındığı anda (visible ya da removed'dan); incelemedeyken
         # yapılan düzenlemeler yeni bildirim doğurmaz.
@@ -129,6 +153,9 @@ def _set_bio(db: Session, user: User, bio: str | None, status: BioStatus) -> Non
         close_bio_cases(db, user.id, BIO_DELETED_REASON, clock.now())
     user.bio = bio
     user.bio_status = status
+    # Değer yüklenenle aynı olsa da UPDATE'e girsin: SQLAlchemy değişmeyen sütunu yazmaz, o
+    # zaman başka bir işlemin yazdığı durum yeni bio'nun yanında kalırdı (FR-45.1).
+    flag_modified(user, "bio_status")
 
 
 def _replace_interests(
