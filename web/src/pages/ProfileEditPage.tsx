@@ -172,6 +172,11 @@ export default function ProfileEditPage() {
             {current.bio.trim().length} / {MAX_BIO_LENGTH} characters. Optional.
           </p>
           {errors.bio && <p className="text-xs text-primary">{errors.bio}</p>}
+          {user.bioStatus === 'removed' && (
+            <p className="text-xs text-muted-foreground">
+              Your previous bio was removed by a moderator. You can write a new one.
+            </p>
+          )}
           {user.bioStatus === 'under_review' && (
             <p className="text-xs text-muted-foreground">
               Your current bio is under review and is not shown to other members for now.
