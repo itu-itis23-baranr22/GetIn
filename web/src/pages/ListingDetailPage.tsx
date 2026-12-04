@@ -1,6 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import AttendancePanel from '@/components/AttendancePanel'
 import PageLoader from '@/components/PageLoader'
+import RatingPanel from '@/components/RatingPanel'
+import TrustBadge from '@/components/TrustBadge'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,7 +15,6 @@ import {
 } from '@/lib/listing-form'
 import { cancelListing, getListing, type ListingDetail, type ListingStatus } from '@/lib/listings-api'
 import { errorMessage, toProblem } from '@/lib/problem'
-import { trustLabel } from '@/lib/profile'
 
 type Result =
   | { listingId: string; kind: 'ok'; listing: ListingDetail }
@@ -213,6 +215,12 @@ export default function ListingDetailPage() {
         </div>
       )}
 
+      {/* Etkinlik bittikten sonra: yoklama (organizatör) ve puanlama / itiraz (US-24, US-39, US-45). */}
+      {listing.status === 'completed' && isOrganizer && <AttendancePanel listingId={listing.id} />}
+      {listing.status === 'completed' && (isOrganizer || listing.viewer.role === 'participant') && (
+        <RatingPanel listing={listing} />
+      )}
+
       <p className="whitespace-pre-line">{listing.description}</p>
 
       <dl className="rounded-card border bg-card px-6 text-card-foreground">
@@ -275,12 +283,9 @@ export default function ListingDetailPage() {
             >
               {organizer.displayName}
             </Link>
-            <span className="text-muted-foreground">{trustLabel(organizer.trust)}</span>
-            {organizer.trust.oftenCancels && (
-              <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
-                Often cancels
-              </span>
-            )}
+            <span className="text-muted-foreground">
+              <TrustBadge trust={organizer.trust} />
+            </span>
           </span>
         </Row>
       </dl>

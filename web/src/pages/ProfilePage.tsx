@@ -1,8 +1,14 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
+import TrustBadge from '@/components/TrustBadge'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
+import type { UserSummary } from '@/lib/listings-api'
+import { errorMessage } from '@/lib/problem'
+import { formatDate, LEVEL_LABEL } from '@/lib/profile'
+import { getMyBlocks, unblockUser } from '@/lib/ratings-api'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -48,7 +54,9 @@ export default function ProfilePage() {
               ? `Verification link sent to ${user.pendingStudentVerification.email}. Check your inbox.`
               : 'Not verified yet'}
         </Row>
-        <Row label="Trust">{trustLabel(user.trust)}</Row>
+        <Row label="Trust">
+          <TrustBadge trust={user.trust} />
+        </Row>
         <Row label="About">
           {user.bio ? (
             <>
@@ -81,6 +89,8 @@ export default function ProfilePage() {
         </Row>
       </dl>
 
+      <BlockedPeople />
+
       <div className="flex flex-wrap gap-3">
         <Button asChild>
           <Link to="/profile/edit">Edit profile</Link>
@@ -89,6 +99,74 @@ export default function ProfilePage() {
           Sign out
         </Button>
       </div>
+    </section>
+  )
+}
+
+/** Engellediğim kişiler (US-40; FR-38). Liste istenince yüklenir. */
+function BlockedPeople() {
+  const [people, setPeople] = useState<UserSummary[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function load() {
+    setLoading(true)
+    setError(null)
+    try {
+      setPeople((await getMyBlocks()).items)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function unblock(person: UserSummary) {
+    setError(null)
+    try {
+      await unblockUser(person.id)
+      setPeople((current) => (current ?? []).filter((item) => item.id !== person.id))
+    } catch (caught) {
+      setError(errorMessage(caught))
+    }
+  }
+
+  return (
+    <section className="grid justify-items-start gap-3">
+      <h2 className="font-display text-2xl font-bold tracking-tight">Blocked people</h2>
+      {error && <Alert>{error}</Alert>}
+      {people === null ? (
+        <Button type="button" variant="outline" size="sm" onClick={load} disabled={loading}>
+          {loading ? 'Loading…' : 'Show blocked people'}
+        </Button>
+      ) : people.length === 0 ? (
+        <p className="text-sm text-muted-foreground">You have not blocked anyone.</p>
+      ) : (
+        <ul className="grid w-full gap-2">
+          {people.map((person) => (
+            <li
+              key={person.id}
+              className="flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm"
+            >
+              <Link
+                to={`/users/${person.id}`}
+                className="font-medium underline-offset-4 hover:underline"
+              >
+                {person.displayName}
+              </Link>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => unblock(person)}
+                aria-label={`Unblock ${person.displayName}`}
+              >
+                Unblock
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

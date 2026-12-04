@@ -3,11 +3,13 @@ import { Link, Navigate, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
 import PageLoader from '@/components/PageLoader'
+import TrustBadge from '@/components/TrustBadge'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { getPublicProfile, type PublicProfile } from '@/lib/auth-api'
 import { errorMessage, toProblem } from '@/lib/problem'
-import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
+import { formatDate, LEVEL_LABEL } from '@/lib/profile'
+import { blockUser, unblockUser } from '@/lib/ratings-api'
 
 type Result =
   | { userId: string; kind: 'ok'; profile: PublicProfile }
@@ -90,13 +92,8 @@ export default function PublicProfilePage() {
         </div>
         <div className="grid gap-1 border-b py-4 sm:grid-cols-[10rem_1fr]">
           <dt className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">Trust</dt>
-          <dd className="flex flex-wrap items-center gap-2 text-sm">
-            {trustLabel(profile.trust)}
-            {profile.trust.oftenCancels && (
-              <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
-                Often cancels
-              </span>
-            )}
+          <dd className="text-sm">
+            <TrustBadge trust={profile.trust} />
           </dd>
         </div>
         {profile.bio && (
@@ -127,6 +124,84 @@ export default function PublicProfilePage() {
           </dd>
         </div>
       </dl>
+
+      <BlockControl
+        profile={profile}
+        onChange={(isBlockedByMe) =>
+          setResult({ userId, kind: 'ok', profile: { ...profile, isBlockedByMe } })
+        }
+      />
     </section>
+  )
+}
+
+/**
+ * Engelleme (US-40; FR-38): engellenen, engelleyenin ilanlarını keşifte görmez ve iki taraf da
+ * birbirinin etkinliğine istek gönderemez. Zaten ortak olunan etkinlikler etkilenmez.
+ */
+function BlockControl({
+  profile,
+  onChange,
+}: {
+  profile: PublicProfile
+  onChange: (isBlockedByMe: boolean) => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function run(block: boolean) {
+    setBusy(true)
+    setError(null)
+    try {
+      await (block ? blockUser(profile.id) : unblockUser(profile.id))
+      setConfirming(false)
+      onChange(block)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="grid justify-items-start gap-3">
+      {error && <Alert>{error}</Alert>}
+      {profile.isBlockedByMe ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            You blocked {profile.displayName}. They cannot see your listings, and neither of you
+            can join the other's activities.
+          </p>
+          <Button type="button" variant="outline" onClick={() => run(false)} disabled={busy}>
+            Unblock
+          </Button>
+        </>
+      ) : confirming ? (
+        <div className="grid gap-3 rounded-card border p-4">
+          <p className="text-sm">
+            Block {profile.displayName}? They will not see your listings, and neither of you will be
+            able to join the other's activities. Activities you already share are not affected.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" onClick={() => run(true)} disabled={busy}>
+              {busy ? 'Blocking…' : 'Confirm block'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setConfirming(false)}
+              disabled={busy}
+            >
+              Keep
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button type="button" variant="outline" onClick={() => setConfirming(true)}>
+          Block {profile.displayName}
+        </Button>
+      )}
+    </div>
   )
 }

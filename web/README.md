@@ -117,3 +117,18 @@ src/
   Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
 - Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
   ilan örnekleri `@/test/listings`'te.
+
+## Yoklama, puanlama, güven puanı ve engelleme (#47)
+
+- Uçlar `@/lib/ratings-api`'de (backend #49). Zaman çizelgesi (E = başlangıç + süre): E'den E+24 saate kadar
+  organizatör yoklamayı işaretler, E+24'ten E+72 saate kadar katılımcılar birbirini puanlar; no-show itirazı
+  E+72 saate kadar.
+- İlan detayında (`status: completed`): organizatöre `AttendancePanel` (işaretlenmeyen gelmiş sayılır; yalnızca
+  değişen işaretler gönderilir), organizatöre ve onaylı katılımcılara `RatingPanel` (kişi başına bir kez 1–5
+  yıldız). Onaylı katılımcıya `GET …/ratings/mine` `403 NOT_AN_ATTENDEE` dönerse gelmedi işaretlenmiştir:
+  panel yerine itiraz formu çıkar. Yoklama kesinleşmeden (ilk 24 saat) web no-show'u bilemez; bildirim gider.
+- `TrustBadge` güven puanını, puan sayısını ve "Often cancels" uyarısını gösterir (profiller, ilan organizatörü,
+  puanlama listesi). En az 3 puan sayılana kadar "New member" görünür.
+- Engelleme: başkasının profilinde "Block …" (onaylı) ve "Unblock"; kendi profilinde "Blocked people" listesi
+  istenince yüklenir.
+- Mobil ekranlar mobil oturum (#27) gelince eklenecek.

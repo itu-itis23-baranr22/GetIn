@@ -19,6 +19,7 @@ const PROFILE: PublicProfile = {
   verifiedStudent: { universityId: 'u1', universityName: 'Istanbul Technical University' },
   trust: { score: 4.76, ratingCount: 12, isNewMember: false, oftenCancels: true },
   memberSince: '2026-10-05T10:00:00+03:00',
+  isBlockedByMe: false,
 }
 
 function setup(extra: Parameters<typeof stubApi>[0]) {
@@ -130,5 +131,83 @@ describe('PublicProfilePage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Grace Hopper' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe(`/users/${OTHER_ID}`)
+  })
+})
+
+describe('Engelleme (US-40)', () => {
+  it('onaydan sonra engeller, sonra engeli kaldırır', async () => {
+    const fetchMock = setup({
+      [`GET /users/${OTHER_ID}`]: jsonResponse(PROFILE),
+      [`PUT /users/${OTHER_ID}/block`]: new Response(null, { status: 204 }),
+      [`DELETE /users/${OTHER_ID}/block`]: new Response(null, { status: 204 }),
+    })
+    renderApp(`/users/${OTHER_ID}`)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Block Grace Hopper' }))
+    expect(screen.getByText(/Activities you already share are not affected/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm block' }))
+
+    expect(await screen.findByText(/You blocked Grace Hopper/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Unblock' }))
+    expect(await screen.findByRole('button', { name: 'Block Grace Hopper' })).toBeInTheDocument()
+
+    const methods = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith('/block'))
+      .map(([, init]) => init?.method)
+    expect(methods).toEqual(['PUT', 'DELETE'])
+  })
+
+  it('"Keep" engellemeden vazgeçer', async () => {
+    setup({ [`GET /users/${OTHER_ID}`]: jsonResponse(PROFILE) })
+    renderApp(`/users/${OTHER_ID}`)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Block Grace Hopper' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(screen.getByRole('button', { name: 'Block Grace Hopper' })).toBeInTheDocument()
+  })
+
+  it('engellenmiş profilde engeli kaldırma düğmesi görünür', async () => {
+    setup({ [`GET /users/${OTHER_ID}`]: jsonResponse({ ...PROFILE, isBlockedByMe: true }) })
+    renderApp(`/users/${OTHER_ID}`)
+
+    expect(await screen.findByRole('button', { name: 'Unblock' })).toBeInTheDocument()
+  })
+
+  it('profilde güven puanı ve puan sayısı görünür (US-25)', async () => {
+    setup({ [`GET /users/${OTHER_ID}`]: jsonResponse(PROFILE) })
+    renderApp(`/users/${OTHER_ID}`)
+
+    expect(await screen.findByText('(12 ratings)')).toBeInTheDocument()
+  })
+
+  it('kendi profilinde engellediklerini görür ve engeli kaldırır', async () => {
+    const fetchMock = setup({
+      'GET /users/me/blocks?pageSize=100': jsonResponse({
+        page: 1,
+        pageSize: 100,
+        totalItems: 1,
+        items: [
+          {
+            id: OTHER_ID,
+            displayName: 'Grace Hopper',
+            photoUrl: null,
+            verifiedStudent: null,
+            trust: PROFILE.trust,
+          },
+        ],
+      }),
+      [`DELETE /users/${OTHER_ID}/block`]: new Response(null, { status: 204 }),
+    })
+    renderApp('/profile')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Show blocked people' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Unblock Grace Hopper' }))
+
+    expect(await screen.findByText('You have not blocked anyone.')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => init?.method === 'DELETE' && String(url).endsWith(`/users/${OTHER_ID}/block`),
+      ),
+    ).toBe(true)
   })
 })
