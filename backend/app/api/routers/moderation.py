@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.club_views import club_out
 from app.api.deps import get_current_user, require_role
 from app.api.participation_views import user_summary
+from app.api.routers.ratings import dispute_out
 from app.core.database import get_db
 from app.models.user import User, UserRole
 from app.repositories import users
@@ -32,6 +33,7 @@ from app.schemas.moderation import (
     SuspensionOut,
     SuspensionRequest,
 )
+from app.schemas.rating import DisputeDecision, DisputeOut
 from app.services import moderation_admin as service
 
 reports_router = APIRouter(tags=["reports"])
@@ -110,6 +112,19 @@ def decide_club_request(
     reddederken gerekçe zorunlu. İki durumda da başvurana bildirim gider (FR-27.3)."""
     club = service.decide_club_request(db, moderator, club_id, data.decision, data.reason)
     return club_out(db, club, moderator)
+
+
+@router.post("/disputes/{dispute_id}/decision", response_model=DisputeOut)
+def decide_dispute(
+    dispute_id: uuid.UUID,
+    data: DisputeDecision,
+    moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
+) -> DisputeOut:
+    """FR-57.3, FR-57.4, US-45: kabul no-show'u kaldırır ve güven puanı yeniden hesaplanır
+    (FR-36.3), pencere kapanmış olsa da. İki durumda da kullanıcıya bildirim gider (FR-27.3)."""
+    dispute = service.decide_dispute(db, moderator, dispute_id, data.decision, data.reason)
+    return dispute_out(dispute)
 
 
 @router.put("/users/{user_id}/suspension", response_model=SuspensionOut)
