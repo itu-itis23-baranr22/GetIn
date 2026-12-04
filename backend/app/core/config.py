@@ -4,7 +4,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    EmailStr,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # .env yolları çalışma klasörüne göre değil, bu dosyanın konumuna göre çözülür (#60).
@@ -33,6 +40,13 @@ class Settings(BaseSettings):
     # eşleşmez; production'da bir kez belirlenip sabit kalmalı.
     email_hash_key: str = DEFAULT_EMAIL_HASH_KEY
 
+    # E-posta gönderimi (#37): anahtar varsa Brevo, yoksa ConsoleEmailSender. `email_from` Brevo'da
+    # doğrulanmış gönderen adresidir; anahtarla birlikte zorunludur.
+    brevo_api_key: SecretStr | None = None
+    email_from: EmailStr | None = None
+    email_from_name: str = "GetIn"
+    email_timeout_seconds: float = Field(default=10.0, gt=0, allow_inf_nan=False)
+
     # Arka plan görevi (#42): zaman aşımları, hatırlatmalar ve push gönderimi. Testler kapatır.
     background_jobs_enabled: bool = True
     background_jobs_interval_seconds: float = 30.0
@@ -43,8 +57,9 @@ class Settings(BaseSettings):
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
-    # Gemini API anahtarı moderasyon (issue #36) ve öneriler (issue #35) için ortaktır. Anahtar
-    # yoksa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır.
+    # Gemini API anahtarı moderasyon (issue #36), öneriler (issue #35) ve açıklamadan ilan formu
+    # (issue #48) için ortaktır. Anahtar yoksa moderasyon yalnızca anahtar kelime listesini,
+    # öneriler kategori yedeğini kullanır; form doldurma 503 döner ve form elle doldurulur.
     gemini_api_key: str | None = None
 
     # İçerik moderasyonu. Varsayılanlar app/moderation/classifier.py'deki DEFAULT_MODEL ve
@@ -58,11 +73,18 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 768
     embedding_timeout_seconds: float = 10.0
 
+    # Açıklamadan ilan formu doldurma (#48). Varsayılanlar app/listing_ai/extractor.py'deki
+    # DEFAULT_MODEL ve DEFAULT_TIMEOUT_SECONDS ile aynıdır; zaman aşımı API'nin alt sınırıdır.
+    gemini_extraction_model: str = "gemini-3.5-flash-lite"
+    extraction_timeout_seconds: float = 10.0
+
     # Önce repo kökündeki .env, sonra backend/.env (sonraki dosya öncekini ezer).
     model_config = SettingsConfigDict(
         env_file=(REPO_ROOT / ".env", BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        # Ayar hatalarının metnine değerler (anahtarlar, veritabanı adresi) yazılmasın.
+        hide_input_in_errors=True,
     )
 
     @field_validator("database_url")
@@ -76,12 +98,18 @@ class Settings(BaseSettings):
 
     @field_validator(
         "expo_push_access_token",
+        "brevo_api_key",
+        "email_from",
+        "email_from_name",
+        "email_timeout_seconds",
         "gemini_api_key",
         "gemini_moderation_model",
         "moderation_timeout_seconds",
         "gemini_embedding_model",
         "embedding_dimensions",
         "embedding_timeout_seconds",
+        "gemini_extraction_model",
+        "extraction_timeout_seconds",
         mode="before",
     )
     @classmethod
@@ -106,6 +134,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "EMAIL_HASH_KEY must be set to a real secret when ENVIRONMENT=production"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def require_sender_with_brevo_key(self) -> "Settings":
+        """Anahtar olup gönderen adresi olmazsa hiçbir e-posta gitmez; açılışta fark edilsin."""
+        if self.brevo_api_key is not None and self.email_from is None:
+            raise ValueError("EMAIL_FROM must be set when BREVO_API_KEY is set")
         return self
 
     @property

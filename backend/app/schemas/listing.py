@@ -1,11 +1,13 @@
 """İlan istek ve yanıt şemaları (API sözleşmesi: ListingCreateRequest, ListingUpdateRequest,
-ListingDetail, CancelListingResponse; FR-10 – FR-13)."""
+ListingDetail, ListingPage, CancelListingResponse, ParseDescriptionRequest, ListingDraft;
+FR-10 – FR-13, FR-18, FR-41)."""
 
 import uuid
+from datetime import date, time
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, Field, field_validator, model_validator
+from pydantic import AwareDatetime, Field, PlainSerializer, field_validator, model_validator
 
 from app.models.listing import Audience, CostType, Difficulty, JoinMode, ListingStatus
 from app.models.listing import ModerationStatus as ModerationStatusEnum
@@ -195,14 +197,25 @@ class ViewerRelation(CamelModel):
     join_request_status: str | None = None
 
 
-class ListingDetail(CamelModel):
+class ClubBadge(CamelModel):
+    """Resmi kulüp etkinliklerinde gösterilir (FR-16)."""
+
+    id: uuid.UUID
+    name: str
+    logo_url: str | None
+
+
+class ListingSummary(CamelModel):
+    """İlanın keşif, arama, harita ve önerilerdeki görünümü (sözleşme: ListingSummary). Tam
+    buluşma noktası yoktur (FR-13)."""
+
     id: uuid.UUID
     title: str
     category: CategoryRef
     start_time: IstanbulDateTime
     duration_minutes: int
     public_area: PublicAreaOut
-    # Kullanıcının konumu verilmediği için null; keşifte (#30, WBS-8.1) doldurulur.
+    # İlçe merkezine, tam km (FR-13.2); istekte nokta verilmediyse null.
     distance_km: int | None = None
     capacity: int
     places_left: int
@@ -213,7 +226,19 @@ class ListingDetail(CamelModel):
     audience: Audience
     status: ListingStatus
     organizer: UserSummary
-    club: dict | None = None
+    club: ClubBadge | None = None
+
+
+class ListingPage(CamelModel):
+    page: int
+    page_size: int
+    total_items: int
+    items: list[ListingSummary]
+
+
+class ListingDetail(ListingSummary):
+    """Sözleşmede ListingSummary + ayrıntılar (allOf)."""
+
     description: str
     exact_location: ExactLocationOut | None
     requirements: str | None
@@ -239,3 +264,61 @@ class CategoryOut(CamelModel):
 
 class CategoryList(CamelModel):
     items: list[CategoryOut]
+
+
+# ───────── açıklamadan form doldurma (#48, US-27) ─────────
+
+PARSE_TEXT_MIN, PARSE_TEXT_MAX = 10, 1000
+
+
+class ParseDescriptionRequest(CamelModel):
+    text: str = Field(min_length=PARSE_TEXT_MIN, max_length=PARSE_TEXT_MAX)
+
+    _strip_text = field_validator("text", mode="before")(_strip)
+
+
+def _clock_time(value: time) -> str:
+    return value.strftime("%H:%M")
+
+
+# Yanıtta "09:00" (saniyesiz).
+ClockTime = Annotated[time, PlainSerializer(_clock_time, return_type=str)]
+
+DraftField = Literal[
+    "title",
+    "categoryId",
+    "description",
+    "startDate",
+    "startTimeOfDay",
+    "startTime",
+    "durationMinutes",
+    "locationQuery",
+    "capacity",
+    "difficulty",
+    "cost",
+]
+
+
+class ListingDraft(CamelModel):
+    """Açıklamadan doldurulan form (FR-41). Belirtilmeyen ya da form kurallarından geçmeyen değer
+    null'dır ve `unfilledFields`'ta yer alır. Hiçbir şey kaydedilmez (FR-42).
+
+    Sözleşmeye (#62) ek, PO kararı: `startDate` ve `startTimeOfDay` tarihi ve saati ayrı verir.
+    İkisi de belli ve başlangıç gelecekteyse `startTime` da dolar; yalnızca biri belliyse
+    `startTime` boş kalır (US-27-S6: "Cumartesi sabah" → tarih var, saat yok).
+    """
+
+    title: str | None
+    category_id: uuid.UUID | None
+    # Organizatörün kendi metni (PO kararı): açıklama uydurulmaz.
+    description: str | None
+    start_date: date | None
+    start_time_of_day: ClockTime | None
+    start_time: IstanbulDateTime | None
+    duration_minutes: int | None
+    # Haritada aranacak yer adı; koordinat yok, nokta istemcide seçilir.
+    location_query: str | None
+    capacity: int | None
+    difficulty: Difficulty | None
+    cost: CostOut | None
+    unfilled_fields: list[DraftField]

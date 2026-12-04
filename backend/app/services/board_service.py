@@ -142,7 +142,7 @@ def post_message(
         notices.message_under_review(db, listing, user.id)
     else:
         others = [m for m in members(listing) if m != user.id]
-        notices.new_message(db, listing, others, user.display_name)
+        notices.new_message(db, listing, others, user.id)
     db.commit()
     db.refresh(message)
     return message

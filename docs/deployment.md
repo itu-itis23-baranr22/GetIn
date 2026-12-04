@@ -62,17 +62,42 @@ Sıra önemli: Render'a veritabanı adresi, Vercel'e API adresi, Render'a da Ver
 
 EAS build'de `EXPO_PUBLIC_API_URL` = Render adresi. Android build: `eas build -p android`.
 
-### 6. E-posta sağlayıcısı (yapılacak — demodan önce şart)
+### 6. E-posta (Brevo)
 
-Okul e-postası doğrulama (FR-07) ve şifre sıfırlama (FR-05) e-posta ile çalışır ve ikisi de
-Must. Şu an `app/services/email.py` yalnızca `ConsoleEmailSender` içeriyor: geliştirmede linki
-loga yazar, production'da **e-posta göndermez** ve linkteki token'ı loglarda gizler. Bu yüzden
-sağlayıcı bağlanana kadar bu iki özellik canlıda çalışmaz.
+Okul e-postası doğrulama (FR-07) ve şifre sıfırlama (FR-05) e-posta ile çalışır ve ikisi de Must.
+Anahtar girilene kadar production'da **e-posta gönderilmez**. Render'ın ücretsiz katmanı SMTP
+portlarını kapattığı için Brevo'nun HTTP API'si kullanılır.
 
-1. Ücretsiz katmanı olan bir sağlayıcı seç (ör. Resend veya Brevo) ve gönderen adresi/alan adını doğrula.
-2. `EmailSender` arayüzünü uygulayan bir sınıf ekle; `build_email_sender()` production'da onu dönsün.
-3. Sağlayıcının API anahtarını Render → `getin-api` → **Environment**'a ekle (repoya yazılmaz).
-4. Canlıda okul doğrulaması ve şifre sıfırlama e-postasının geldiğini dene.
+1. https://www.brevo.com → ücretsiz hesap aç. Hesap onayı veya telefon doğrulaması isterse tamamla
+   (onaysız hesapta gönderim reddedilir).
+2. **Senders, Domains & Dedicated IPs → Senders**: gönderen adresini ekle ve gelen e-postadaki linkle
+   doğrula. Gmail gibi ücretsiz bir adres `@brevosend.com` adresine çevrilerek gönderilir; kendi alan
+   adınız varsa **Domains**'den doğrulamak spam riskini azaltır.
+3. **SMTP & API → API Keys**: yeni anahtar oluştur. Repoya, issue'ya veya mesaja yazılmaz.
+4. **Security → Authorized IPs**: bilinmeyen IP'leri engelleme (*Block unknown IP addresses*) **kapalı**
+   olsun. Render'ın çıkış IP'si değişebilir; açık olursa istekler reddedilir.
+5. Transactional ayarlarında **tıklama takibini (click tracking) kapat**. Açıksa doğrulama ve şifre
+   sıfırlama linkleri Brevo'nun adresinden geçebilir; linkteki token üçüncü tarafa gitmesin.
+6. Önce yerelde dene (anahtar yalnızca `.env`'de): önce `--sandbox` (gönderilmez, yalnızca istek
+   doğrulanır), sonra İTÜ adresine gerçek gönderim. Spam klasörüne ve linkin
+   `FRONTEND_URL` ile başladığına (Brevo adresiyle değil) bak.
+   ```bash
+   python backend/scripts/send_test_email.py --to adres@itu.edu.tr --sandbox
+   python backend/scripts/send_test_email.py --to adres@itu.edu.tr
+   ```
+7. Render → `getin-api` → **Environment**: `BREVO_API_KEY` ve `EMAIL_FROM` (doğrulanan adres). **İkisini
+   birlikte** kaydet: anahtar olup adres olmazsa uygulama bilerek açılmaz.
+8. Canlıda okul doğrulaması ve şifre sıfırlama e-postasının geldiğini dene.
+
+Hata olursa Render logunda `Brevo refused the email (HTTP …, kod)` görünür:
+
+| Durum | Anlamı |
+|---|---|
+| 401 `unauthorized` | Anahtar yanlış veya silinmiş ya da IP engeli açık |
+| 400 | İstek reddedildi; gönderen adresi doğrulanmamış olabilir |
+| 402 / `not_enough_credits` | Günlük sınır doldu veya hesap onay bekliyor |
+| 429 | Çok sık istek |
+| `Brevo unavailable` | Ağ hatası veya zaman aşımı |
 
 ## Günlük kullanım
 
@@ -84,9 +109,9 @@ sağlayıcı bağlanana kadar bu iki özellik canlıda çalışmaz.
 - **Geri alma:** Render → Deploys → önceki başarılı deploy → **Rollback**. Vercel → Deployments →
   önceki sürüm → **Promote to Production**. Migration geri alınacaksa önce yerelde
   `alembic downgrade -1` denenir.
-- **Loglar:** Render → `getin-api` → Logs. E-posta sağlayıcısı bağlanana kadar production'da
-  e-posta gönderilmez; loga "no email provider configured" uyarısı düşer ve linkteki token
-  gizlenir (bkz. adım 6).
+- **Loglar:** Render → `getin-api` → Logs. `BREVO_API_KEY` girilene kadar production'da e-posta
+  gönderilmez; loga "no email provider configured" uyarısı düşer ve linkteki token gizlenir
+  (bkz. adım 6).
 
 ## Ücretsiz katman sınırları
 
