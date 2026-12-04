@@ -188,8 +188,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - `GET /api/v1/universities` herkese açık; `/api/v1/moderation/university-domains` moderatörlere.
 - Linklerdeki token'ların yalnızca SHA-256 hash'i, okul adreslerinin ve yasaklı adreslerin
   yalnızca HMAC'i saklanır (`security.email_fingerprint`).
-- E-postalar `app/services/email.py`'deki `EmailSender` üzerinden gider. Geliştirmede
-  `ConsoleEmailSender` linki loga yazar; gerçek sağlayıcı deploy aşamasında (#37) eklenecek.
+- E-postalar `app/services/email.py`'deki `EmailSender` üzerinden gider. `BREVO_API_KEY` varsa
+  Brevo'nun HTTP API'siyle gönderilir; yoksa `ConsoleEmailSender` linki loga yazar (production'da
+  token gizlenir). Hata isteği bozmaz; loga yalnızca HTTP durumu ve Brevo'nun hata kodu düşer.
+  Deneme: `python backend/scripts/send_test_email.py --to adres [--sandbox]`.
 - Kullanıcı banlama #51'de gelecek; o, `services.bans.ban_addresses(db, user)` çağırır.
 
 ## Katılım ve bekleme listesi (#34)
@@ -330,6 +332,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 | `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
 | `EMAIL_HASH_KEY` | `change-me-email-hash-key` | Okul e-postası ve yasaklı adres hash'lerinin (HMAC) anahtarı. Değişirse eski kayıtlar eşleşmez; production'da varsayılan değerle uygulama açılmaz |
 | `FRONTEND_URL` | `http://localhost:5173` | E-postadaki linklerin açılacağı istemci adresi (`/verify-student?token=…`, `/reset-password?token=…`) |
+| `BREVO_API_KEY` | (boş) | Brevo API anahtarı; boşsa e-posta gönderilmez (bkz. yukarısı) |
+| `EMAIL_FROM` | (boş) | Brevo'da doğrulanmış gönderen adresi. Anahtar varken boşsa uygulama açılmaz |
+| `EMAIL_FROM_NAME` | `GetIn` | Gönderen adı |
+| `EMAIL_TIMEOUT_SECONDS` | `10` | Brevo isteğinin zaman aşımı (saniye) |
 | `BACKGROUND_JOBS_ENABLED` | `true` | Arka plan görevi (zaman aşımları, hatırlatmalar, push) |
 | `BACKGROUND_JOBS_INTERVAL_SECONDS` | `30` | Arka plan görevinin çalışma aralığı |
 | `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
