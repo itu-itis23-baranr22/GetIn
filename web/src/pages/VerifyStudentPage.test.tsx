@@ -1,4 +1,5 @@
 import { act, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
@@ -129,5 +130,64 @@ describe('VerifyStudentPage', () => {
       await screen.findByText('✓ Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Not verified yet')).not.toBeInTheDocument()
+  })
+
+  it('sayfa yeniden açılınca (geri tuşu) aynı token ikinci kez gönderilmez', async () => {
+    let calls = 0
+    const fetchMock = stubApi({
+      // Gerçek backend gibi: token yalnızca bir kez kabul edilir.
+      [CONFIRM]: () => {
+        calls += 1
+        return calls === 1
+          ? OK.clone()
+          : problem(400, 'VERIFICATION_TOKEN_INVALID', 'This link has expired or was already used.')
+      },
+    })
+    const router = renderApp('/verify-student?token=tok-1')
+    expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
+
+    await router.navigate('/')
+    // Onay sayfası gerçekten kapanmış olsun (yoksa eski DOM'u yeniden açılmış sanırız).
+    await screen.findByRole('heading', { level: 1, name: /together/ })
+    await router.navigate('/verify-student?token=tok-1')
+
+    expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Link invalid' })).not.toBeInTheDocument()
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(posts).toHaveLength(1)
+  })
+
+  it('profil yenilemesi takılsa bile onay mesajı hemen görünür', async () => {
+    startSignedIn()
+    let calls = 0
+    stubApi({
+      'GET /users/me': () => {
+        calls += 1
+        // 1. istek açılış doğrulaması; 2. istek (onaydan sonraki yenileme) hiç dönmez.
+        return calls === 1 ? jsonResponse(USER) : new Promise<Response>(() => undefined)
+      },
+      [CONFIRM]: OK,
+    })
+    renderApp('/verify-student?token=tok-1')
+
+    expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
+    expect(screen.getByText(/verified student of Istanbul Technical University/)).toBeInTheDocument()
+  })
+
+  it('geçici hatada "Try again" ile yeniden dener', async () => {
+    let calls = 0
+    const fetchMock = stubApi({
+      [CONFIRM]: () => {
+        calls += 1
+        return calls === 1 ? problem(500, 'INTERNAL_ERROR', 'Something broke.') : OK.clone()
+      },
+    })
+    renderApp('/verify-student?token=tok-1')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something broke.')
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2)
   })
 })

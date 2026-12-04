@@ -1,58 +1,52 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  confirmStudentVerification,
-  getMe,
-  type StudentVerificationResult,
-} from '@/lib/auth-api'
+import { confirmStudentVerification, getMe } from '@/lib/auth-api'
 import { loadSession } from '@/lib/auth-storage'
 import { errorMessage, toProblem } from '@/lib/problem'
+import { confirmOnce } from '@/lib/student-verification-cache'
 
-type Result =
-  | { token: string; kind: 'ok'; university: string }
-  | { token: string; kind: 'invalid' }
-  | { token: string; kind: 'error'; message: string }
+type Outcome =
+  | { kind: 'ok'; university: string }
+  | { kind: 'invalid' }
+  | { kind: 'error'; message: string }
+
+type Result = Outcome & { token: string }
 
 /** E-postadaki `/verify-student?token=…` bağlantısının açtığı sayfa (US-07-S1, S3, S5). Giriş gerektirmez. */
 export default function VerifyStudentPage() {
   const token = useSearchParams()[0].get('token')
   const { status, updateUser } = useAuth()
   const [result, setResult] = useState<Result | null>(null)
-  // Token tek kullanımlıktır: geliştirmede (StrictMode) efekt iki kez çalışsa da istek bir kez atılır.
-  const started = useRef<{ token: string; promise: Promise<Result> } | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!token) return
-    if (started.current?.token !== token) {
-      const promise = confirmStudentVerification(token)
-        .then(async (done: StudentVerificationResult): Promise<Result> => {
-          // Giriş yapılmışsa profildeki rozet hemen güncel görünsün.
-          if (loadSession()) {
-            try {
-              updateUser(await getMe())
-            } catch {
-              // Rozet bir sonraki açılışta zaten gelir.
-            }
-          }
-          return { token, kind: 'ok', university: done.verifiedStudent.universityName }
-        })
-        .catch((error: unknown): Result =>
-          toProblem(error)?.code === 'VERIFICATION_TOKEN_INVALID'
-            ? { token, kind: 'invalid' }
-            : { token, kind: 'error', message: errorMessage(error) },
-        )
-      started.current = { token, promise }
-    }
     let active = true
-    started.current.promise.then((next) => active && setResult(next))
+    confirmOnce(token, async (): Promise<Outcome> => {
+      try {
+        const done = await confirmStudentVerification(token)
+        // Giriş yapılmışsa profildeki rozet güncellensin; sonucu beklemeden gösteririz, yenileme takılsa da
+        // onay mesajı görünür.
+        if (loadSession()) {
+          getMe()
+            .then((fresh) => updateUser(fresh))
+            .catch(() => undefined) // Rozet bir sonraki açılışta zaten gelir.
+        }
+        return { kind: 'ok', university: done.verifiedStudent.universityName }
+      } catch (error) {
+        return toProblem(error)?.code === 'VERIFICATION_TOKEN_INVALID'
+          ? { kind: 'invalid' }
+          : { kind: 'error', message: errorMessage(error) }
+      }
+    }).then((outcome) => active && setResult({ ...outcome, token }))
     return () => {
       active = false
     }
-  }, [token, updateUser])
+  }, [token, attempt, updateUser])
 
   if (!token || result?.kind === 'invalid') {
     return (
@@ -73,8 +67,21 @@ export default function VerifyStudentPage() {
 
   if (result.kind === 'error') {
     return (
-      <section className="mx-auto grid w-full max-w-md gap-4 py-12">
-        <Alert>{result.message}</Alert>
+      <section className="mx-auto grid w-full max-w-md justify-items-start gap-4 py-12">
+        <Alert className="w-full">{result.message}</Alert>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            onClick={() => {
+              setResult(null)
+              setAttempt((current) => current + 1)
+            }}
+          >
+            Try again
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/">Back to home</Link>
+          </Button>
+        </div>
       </section>
     )
   }

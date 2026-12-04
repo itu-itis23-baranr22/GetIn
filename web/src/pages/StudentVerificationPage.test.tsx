@@ -282,4 +282,71 @@ describe('geç gelen yanıtlar (oturum değişimi)', () => {
     expect(JSON.parse(localStorage.getItem('getin-auth')!).token).toBe('bob-token')
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
+
+  it('hesap sunucuda zaten doğrulanmışsa (409) kullanıcı yenilenir ve doğrulanmış durum görünür', async () => {
+    startSignedIn()
+    let verified = false
+    stubApi({
+      'GET /users/me': () => jsonResponse(verified ? { ...USER, verifiedStudent: ITU } : USER),
+      [REQUEST]: () => {
+        verified = true // Başka sekmede doğrulandı.
+        return problem(409, 'ALREADY_EXISTS', 'Your account is already verified.')
+      },
+    })
+    renderApp('/profile/verify')
+
+    await send('ada@itu.edu.tr')
+
+    expect(
+      await screen.findByText('✓ You are a verified student of Istanbul Technical University.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('University email')).not.toBeInTheDocument()
+  })
+
+  it('profilde bekleyen link varsa "Send a new link" bağlantısı doğrulama ekranına gider', async () => {
+    setup({
+      ...USER,
+      pendingStudentVerification: { email: 'ada@itu.edu.tr', expiresAt: '2999-01-01T10:00:00+03:00' },
+    })
+    renderApp('/profile')
+
+    expect(await screen.findByRole('link', { name: 'Send a new link' })).toHaveAttribute(
+      'href',
+      '/profile/verify',
+    )
+  })
+
+  it('profil kaydının geç gelen yanıtı, bu arada gelen doğrulama durumunu ezmez', async () => {
+    let answer!: (response: Response) => void
+    let verified = false
+    startSignedIn()
+    stubApi({
+      'GET /users/me': () => jsonResponse(verified ? { ...USER, verifiedStudent: ITU } : USER),
+      'GET /categories': jsonResponse({ items: [] }),
+      'PATCH /users/me': () => new Promise<Response>((resolve) => (answer = resolve)),
+      'POST /student-verification/confirm': () => {
+        verified = true
+        return jsonResponse({ verifiedStudent: ITU, verifiedAt: '2026-12-04T10:00:00+03:00' })
+      },
+    })
+    const router = renderApp('/profile/edit')
+
+    // Ada bio'sunu kaydeder; yanıt gelmeden başka bir sekmedeki gibi doğrulama linki onaylanır.
+    await userEvent.type(await screen.findByLabelText('Bio'), 'Hello')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await router.navigate('/verify-student?token=tok-1')
+    expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Go to your profile' })
+
+    // PATCH yanıtı, doğrulamadan önceki (rozetsiz) görüntüyle gelir.
+    await act(async () => {
+      answer(jsonResponse({ ...USER, bio: 'Hello' }))
+    })
+    await router.navigate('/profile')
+
+    expect(await screen.findByText('Hello')).toBeInTheDocument()
+    expect(
+      screen.getByText('✓ Verified student · Istanbul Technical University'),
+    ).toBeInTheDocument()
+  })
 })

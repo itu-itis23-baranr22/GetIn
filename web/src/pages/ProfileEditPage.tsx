@@ -105,7 +105,21 @@ export default function ProfileEditPage() {
 
     setSubmitting(true)
     try {
-      updateUser(await updateMe(patch))
+      const saved = await updateMe(patch)
+      // Yalnızca bu ekranın sahip olduğu alanlar birleştirilir: yanıt gelene kadar doğrulama durumu gibi
+      // başka alanlar değiştiyse eski bir görüntü onları ezmesin; hesap değiştiyse hiçbir şey yazılmaz.
+      updateUser((current) =>
+        current.id === saved.id
+          ? {
+              ...current,
+              displayName: saved.displayName,
+              photoUrl: saved.photoUrl,
+              bio: saved.bio,
+              bioStatus: saved.bioStatus,
+              interests: saved.interests,
+            }
+          : current,
+      )
       navigate('/profile')
     } catch (error) {
       setSubmitting(false)

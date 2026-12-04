@@ -4,7 +4,7 @@ import { useAuth } from '@/auth/useAuth'
 import TextField from '@/components/TextField'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { requestStudentVerification } from '@/lib/auth-api'
+import { getMe, requestStudentVerification } from '@/lib/auth-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
 import { validateStudentEmail } from '@/lib/validation'
 
@@ -32,7 +32,7 @@ export default function StudentVerificationPage() {
   const [error, setError] = useState<string | undefined>()
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [justSent, setJustSent] = useState(false)
   if (!user) return null
 
   const pending = user.pendingStudentVerification
@@ -42,7 +42,7 @@ export default function StudentVerificationPage() {
     const found = validateStudentEmail(email)
     setError(found.email)
     setFormError(null)
-    setSentTo(null)
+    setJustSent(false)
     if (found.email) return
 
     setSubmitting(true)
@@ -57,11 +57,19 @@ export default function StudentVerificationPage() {
           ? { ...current, pendingStudentVerification: result }
           : current,
       )
-      setSentTo(result.email)
+      setJustSent(true)
     } catch (caught) {
       const problem = toProblem(caught)
       const fromServer = fieldErrorMap(problem)
-      if (problem?.code === 'UNRECOGNISED_DOMAIN' || problem?.code === 'STUDENT_EMAIL_ALREADY_USED') {
+      if (problem?.code === 'ALREADY_EXISTS') {
+        // Hesap sunucuda zaten doğrulanmış (ör. başka sekmede); önbellekteki kullanıcıyı yenile,
+        // böylece form yerine doğrulanmış durum görünür.
+        try {
+          updateUser(await getMe())
+        } catch {
+          setFormError(errorMessage(caught))
+        }
+      } else if (problem?.code === 'UNRECOGNISED_DOMAIN' || problem?.code === 'STUDENT_EMAIL_ALREADY_USED') {
         setError(problem.detail ?? errorMessage(caught))
       } else if (fromServer.email) {
         setError(fromServer.email)
@@ -89,18 +97,13 @@ export default function StudentVerificationPage() {
         </p>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="grid gap-4">
-          {sentTo ? (
+          {/* Metin, sunucunun geçerli saydığı (en son) linkin adresini gösterir. */}
+          {pending && (
             <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
-              We sent a link to {sentTo}. It is valid for 24 hours. Open it to finish verifying.
+              {justSent
+                ? `We sent a link to ${pending.email}. It is valid for 24 hours. Open it to finish verifying.`
+                : `A link was sent to ${pending.email}. It is valid until ${formatDateTime(pending.expiresAt)}. You can request a new one below; the older link will stop working.`}
             </p>
-          ) : (
-            pending && (
-              <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
-                A link was sent to {pending.email}. It is valid until{' '}
-                {formatDateTime(pending.expiresAt)}. You can request a new one below; the older link
-                will stop working.
-              </p>
-            )
           )}
           {formError && <Alert>{formError}</Alert>}
           <TextField
@@ -113,7 +116,7 @@ export default function StudentVerificationPage() {
             error={error}
           />
           <Button type="submit" size="lg" disabled={submitting}>
-            {submitting ? 'Sending…' : pending || sentTo ? 'Send a new link' : 'Send verification link'}
+            {submitting ? 'Sending…' : pending ? 'Send a new link' : 'Send verification link'}
           </Button>
         </form>
       )}
