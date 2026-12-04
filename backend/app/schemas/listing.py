@@ -1,6 +1,6 @@
 """İlan istek ve yanıt şemaları (API sözleşmesi: ListingCreateRequest, ListingUpdateRequest,
-ListingDetail, CancelListingResponse, ParseDescriptionRequest, ListingDraft; FR-10 – FR-13,
-FR-41)."""
+ListingDetail, ListingPage, CancelListingResponse, ParseDescriptionRequest, ListingDraft;
+FR-10 – FR-13, FR-18, FR-41)."""
 
 import uuid
 from datetime import date, time
@@ -197,14 +197,25 @@ class ViewerRelation(CamelModel):
     join_request_status: str | None = None
 
 
-class ListingDetail(CamelModel):
+class ClubBadge(CamelModel):
+    """Resmi kulüp etkinliklerinde gösterilir (FR-16)."""
+
+    id: uuid.UUID
+    name: str
+    logo_url: str | None
+
+
+class ListingSummary(CamelModel):
+    """İlanın keşif, arama, harita ve önerilerdeki görünümü (sözleşme: ListingSummary). Tam
+    buluşma noktası yoktur (FR-13)."""
+
     id: uuid.UUID
     title: str
     category: CategoryRef
     start_time: IstanbulDateTime
     duration_minutes: int
     public_area: PublicAreaOut
-    # Kullanıcının konumu verilmediği için null; keşifte (#30, WBS-8.1) doldurulur.
+    # İlçe merkezine, tam km (FR-13.2); istekte nokta verilmediyse null.
     distance_km: int | None = None
     capacity: int
     places_left: int
@@ -215,7 +226,19 @@ class ListingDetail(CamelModel):
     audience: Audience
     status: ListingStatus
     organizer: UserSummary
-    club: dict | None = None
+    club: ClubBadge | None = None
+
+
+class ListingPage(CamelModel):
+    page: int
+    page_size: int
+    total_items: int
+    items: list[ListingSummary]
+
+
+class ListingDetail(ListingSummary):
+    """Sözleşmede ListingSummary + ayrıntılar (allOf)."""
+
     description: str
     exact_location: ExactLocationOut | None
     requirements: str | None
