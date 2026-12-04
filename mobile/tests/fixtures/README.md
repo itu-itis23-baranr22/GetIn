@@ -49,7 +49,9 @@ smoke test with the updated contract.
 
 The five example bodies were extracted from the draft after quoting two invalid
 YAML lines in memory. Listing category IDs use the backend seed and active listing
-details include the backend's `cancelledAt: null`.
+details include the backend's `cancelledAt: null`. The pending club response
+uses the backend's `memberCount: 0` and `viewer.role: "none"`. The requester
+becomes an admin after moderator approval.
 
 These scenarios remain **provisional**. The sample participant distance is draft
 data: current listing detail leaves `distanceKm` null. Listing organizer avatar

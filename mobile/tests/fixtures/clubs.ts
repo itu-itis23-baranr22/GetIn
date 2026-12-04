@@ -10,11 +10,11 @@ export const createClubPendingResponse = {
     },
     description: "Hafta sonu yürüyüşleri, kamp ve tırmanış eğitimleri.",
     logoUrl: null,
-    memberCount: 1,
+    memberCount: 0,
     status: "pending",
     createdAt: "2026-11-20T16:30:00+03:00",
     viewer: {
-      role: "admin",
+      role: "none",
       membershipRequestStatus: null
     }
   },

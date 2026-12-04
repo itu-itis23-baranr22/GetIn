@@ -29,9 +29,13 @@ it('distinguishes pending participation from joining a full listing', () => {
   });
 });
 
-it('shows a newly created club awaiting approval with an admin viewer', () => {
+it('shows a newly created club awaiting approval before the requester becomes an admin', () => {
   expect(createClubPendingResponse).toMatchObject({
     status: 201,
-    body: { status: 'pending', viewer: { role: 'admin', membershipRequestStatus: null } },
+    body: {
+      status: 'pending',
+      memberCount: 0,
+      viewer: { role: 'none', membershipRequestStatus: null },
+    },
   });
 });
