@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { CurrentUser } from '@/lib/auth-api'
@@ -173,5 +173,43 @@ describe('ProfilePage bio durumu', () => {
     renderApp('/profile')
 
     expect(await screen.findByText('No bio yet.')).toBeInTheDocument()
+  })
+})
+
+describe('geç gelen yanıtlar (oturum değişimi)', () => {
+  it('önceki hesabın geç gelen doğrulama yanıtı sonraki hesabın profilini değiştirmez', async () => {
+    const BOB = { ...USER, id: '99999999-9999-4999-8999-999999999999', email: 'bob@example.com', displayName: 'Bob Builder' }
+    let answer!: (response: Response) => void
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      [REQUEST]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+      'POST /auth/login': jsonResponse({
+        accessToken: 'bob-token',
+        tokenType: 'bearer',
+        expiresAt: '2999-01-01T00:00:00+03:00',
+        user: BOB,
+      }),
+    })
+    const router = renderApp('/profile/verify')
+
+    // Ada link ister, yanıt gelmeden çıkış yapar; Bob giriş yapar.
+    await send('ada@itu.edu.tr')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await router.navigate('/login')
+    await userEvent.type(await screen.findByLabelText('Email'), 'bob@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
+
+    // Ada'nın isteğinin yanıtı şimdi geliyor.
+    await act(async () => {
+      answer(jsonResponse({ email: 'ada@itu.edu.tr', expiresAt: '2999-01-01T10:00:00+03:00' }, 202))
+    })
+
+    expect(screen.getByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
+    expect(screen.queryByText(/ada@itu\.edu\.tr/)).not.toBeInTheDocument()
+    expect(screen.getByText('Not verified yet')).toBeInTheDocument()
   })
 })

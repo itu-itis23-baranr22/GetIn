@@ -38,9 +38,13 @@ export default function StudentVerificationPage() {
     if (found.email) return
 
     setSubmitting(true)
+    const startedFor = user!.id
     try {
       const result = await requestStudentVerification(email.trim())
-      updateUser({ ...user!, pendingStudentVerification: result })
+      // Yanıt gelene kadar çıkış yapılıp başka hesapla girildiyse o hesabın profiline dokunulmaz.
+      updateUser((current) =>
+        current.id === startedFor ? { ...current, pendingStudentVerification: result } : current,
+      )
       setSentTo(result.email)
     } catch (caught) {
       const problem = toProblem(caught)

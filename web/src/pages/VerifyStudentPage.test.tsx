@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
@@ -100,5 +100,34 @@ describe('VerifyStudentPage', () => {
     await router.navigate('/profile/verify')
 
     expect(await screen.findByLabelText('University email')).toBeInTheDocument()
+  })
+
+  it('açılışta başlayan eski profil yanıtı, doğrulama sonrası güncel veriyi ezmez', async () => {
+    startSignedIn()
+    let calls = 0
+    let staleAnswer!: (response: Response) => void
+    stubApi({
+      // 1. istek (sayfa açılışında): geç dönecek, doğrulanmamış eski veri.
+      // 2. istek (onaydan sonraki yenileme): güncel, rozetli veri.
+      'GET /users/me': () => {
+        calls += 1
+        if (calls === 1) return new Promise<Response>((resolve) => (staleAnswer = resolve))
+        return jsonResponse({ ...USER, verifiedStudent: ITU })
+      },
+      [CONFIRM]: OK,
+    })
+    const router = renderApp('/verify-student?token=tok-1')
+
+    expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
+    // İlk (eski) profil yanıtı şimdi geliyor.
+    await act(async () => {
+      staleAnswer(jsonResponse(USER))
+    })
+    await router.navigate('/profile')
+
+    expect(
+      await screen.findByText('✓ Verified student · Istanbul Technical University'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Not verified yet')).not.toBeInTheDocument()
   })
 })
