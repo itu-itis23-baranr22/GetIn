@@ -1,0 +1,144 @@
+import { apiFetch } from '@/lib/api'
+import { API_PREFIX } from '@/lib/env'
+
+/** İlan uçları (backend: app/api/routers/listings.py, app/schemas/listing.py; #28, #30). */
+
+export type Difficulty = 'beginner' | 'intermediate' | 'advanced'
+export type JoinMode = 'approval_required' | 'open'
+export type Audience = 'everyone' | 'verified_students' | 'one_university' | 'club_members'
+export type CostType = 'free' | 'estimated'
+export type ListingStatus =
+  'draft' | 'under_review' | 'open' | 'full' | 'started' | 'completed' | 'cancelled'
+
+export interface Trust {
+  score: number | null
+  ratingCount: number
+  isNewMember: boolean
+  oftenCancels: boolean
+}
+
+export interface UserSummary {
+  id: string
+  displayName: string
+  photoUrl: string | null
+  verifiedStudent: { universityId: string; universityName: string } | null
+  trust: Trust
+}
+
+export interface LocationInput {
+  lat: number
+  lng: number
+  address: string
+}
+
+export interface CostInput {
+  type: CostType
+  amountPerPerson?: number | null
+}
+
+export interface ListingCreateInput {
+  title: string
+  categoryId: string
+  description: string
+  /** ISO 8601, saat dilimiyle: `2026-12-10T09:00:00+03:00`. */
+  startTime: string
+  durationMinutes: number
+  location: LocationInput
+  capacity: number
+  difficulty: Difficulty
+  requirements: string | null
+  cost: CostInput
+  joinMode: JoinMode
+  audience: Audience
+  restrictedUniversityId: string | null
+}
+
+/** Yalnızca gönderilen alanlar değişir (`PATCH /listings/{id}`). */
+export type ListingUpdateInput = Partial<ListingCreateInput>
+
+export interface ListingDetail {
+  id: string
+  title: string
+  category: { id: string; name: string }
+  startTime: string
+  durationMinutes: number
+  /** Herkese gösterilen bölge; tam nokta değil (FR-13). */
+  publicArea: {
+    district: string
+    city: string
+    center: { lat: number; lng: number }
+  }
+  distanceKm: number | null
+  capacity: number
+  placesLeft: number
+  waitlistOnly: boolean
+  difficulty: Difficulty
+  cost: {
+    type: CostType
+    amountPerPerson: number | null
+    currency: 'TRY' | null
+  }
+  joinMode: JoinMode
+  audience: Audience
+  status: ListingStatus
+  organizer: UserSummary
+  club: { id: string; name: string; logoUrl: string | null } | null
+  description: string
+  /** Yalnızca organizatöre ve onaylı katılımcılara döner (FR-13, US-12). */
+  exactLocation: LocationInput | null
+  requirements: string | null
+  restrictedUniversity: { id: string; name: string } | null
+  viewer: {
+    role: 'organizer' | 'participant' | 'applicant' | 'none'
+    joinRequestId: string | null
+    joinRequestStatus: string | null
+  }
+  moderationStatus: 'visible' | 'under_review' | 'removed'
+  createdAt: string
+  updatedAt: string
+  cancelledAt: string | null
+}
+
+export interface CancelListingResponse {
+  listing: ListingDetail
+  lateCancellation: boolean
+  notifiedUsers: number
+}
+
+export interface University {
+  id: string
+  name: string
+}
+
+export function createListing(input: ListingCreateInput): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>(`${API_PREFIX}/listings`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function getListing(id: string): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>(`${API_PREFIX}/listings/${encodeURIComponent(id)}`)
+}
+
+export function updateListing(id: string, input: ListingUpdateInput): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>(`${API_PREFIX}/listings/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
+export function cancelListing(id: string, reason: string | null): Promise<CancelListingResponse> {
+  return apiFetch<CancelListingResponse>(
+    `${API_PREFIX}/listings/${encodeURIComponent(id)}/cancel`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+  )
+}
+
+export async function getUniversities(): Promise<University[]> {
+  const page = await apiFetch<{ items: University[] }>(`${API_PREFIX}/universities`)
+  return page.items
+}

@@ -1,6 +1,9 @@
 import type { RouteObject } from 'react-router'
 import MainLayout from '@/layouts/MainLayout'
+import CreateListingPage from '@/pages/CreateListingPage'
+import EditListingPage from '@/pages/EditListingPage'
 import HomePage from '@/pages/HomePage'
+import ListingDetailPage from '@/pages/ListingDetailPage'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PublicProfilePage from '@/pages/PublicProfilePage'
@@ -36,11 +39,15 @@ export const routes: RouteObject[] = [
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/edit', element: <ProfileEditPage /> },
           { path: 'users/:userId', element: <PublicProfilePage /> },
+          { path: 'listings/new', element: <CreateListingPage /> },
+          { path: 'listings/:listingId/edit', element: <EditListingPage /> },
         ],
       },
       // Şifre sıfırlama linki e-postadan gelir; oturum açık olsun olmasın açılabilir.
       { path: 'reset-password', element: <ResetPasswordPage /> },
       { path: 'privacy', element: <PrivacyPage /> },
+      // İlan detayı herkese açık; tam buluşma noktası yalnızca yetkililere döner (FR-13).
+      { path: 'listings/:listingId', element: <ListingDetailPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
