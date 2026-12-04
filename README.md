@@ -1,5 +1,9 @@
 # GetIn
 
+**Live demo:** https://get-in-orpin.vercel.app · **API docs:** https://getin-api.onrender.com/docs
+
+> The API runs on Render's free tier and sleeps when idle; the first request can take up to a minute.
+
 **Find people. Share experiences. Get involved.**
 
 GetIn is a web and mobile platform that connects people through shared activities and interests. It helps users find companions for activities, organize events, join communities, and build meaningful social connections.
