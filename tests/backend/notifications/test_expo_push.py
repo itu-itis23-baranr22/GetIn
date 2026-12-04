@@ -3,13 +3,20 @@ from http.client import RemoteDisconnected
 from unittest.mock import Mock
 
 import pytest
+from app.core.config import get_settings
+from app.models.notification import PushDelivery, PushToken
+from app.services import push
 from sqlalchemy import select
 
-from app.core.config import get_settings
-from app.models.notification import PushToken
-from app.services import push
-
-from .conftest import API, act, deliver, joined, new_listing, notifications, register_device
+from .conftest import (
+    API,
+    act,
+    deliver,
+    joined,
+    new_listing,
+    notifications,
+    register_device,
+)
 from .test_us38_push import APPROVAL_PUSH
 
 FIRST = "ExpoPushToken[fake-first]"
@@ -22,7 +29,11 @@ def ticket(ticket_id):
 
 
 def rejection(code):
-    return {"status": "error", "details": {"error": code}, "message": f"Rejected: {SECOND}"}
+    return {
+        "status": "error",
+        "details": {"error": code},
+        "message": f"Rejected: {SECOND}",
+    }
 
 
 @pytest.fixture
@@ -48,7 +59,9 @@ def send(*tokens):
 
 def test_sends_json_and_matches_tickets_to_devices(http):
     factory, connection = http
-    connection.getresponse.return_value = response({"data": [ticket("one"), ticket("two")]})
+    connection.getresponse.return_value = response(
+        {"data": [ticket("one"), ticket("two")]}
+    )
 
     results = send(FIRST, SECOND)
 
@@ -61,13 +74,16 @@ def test_sends_json_and_matches_tickets_to_devices(http):
     assert json.loads(kwargs["body"]) == [
         {
             "to": token,
-            "title": "İsteğin onaylandı",
-            "body": "Etkinlik: yürüyüş",
-            "data": {"listingId": "42"},
+            "title": "GetIn",
+            "body": "You have a new notification.",
+            "data": {"screen": "notifications"},
         }
         for token in (FIRST, SECOND)
     ]
-    assert [(r.token, r.ticket_id) for r in results] == [(FIRST, "one"), (SECOND, "two")]
+    assert [(r.token, r.ticket_id) for r in results] == [
+        (FIRST, "one"),
+        (SECOND, "two"),
+    ]
     connection.close.assert_called_once()
 
 
@@ -110,7 +126,9 @@ def test_http_status_classification(http, status):
     connection.close.assert_called_once()
 
 
-@pytest.mark.parametrize("error", [TimeoutError("fake token"), RemoteDisconnected("fake token")])
+@pytest.mark.parametrize(
+    "error", [TimeoutError("fake token"), RemoteDisconnected("fake token")]
+)
 def test_network_errors_are_retryable_and_close_the_connection(http, error):
     _, connection = http
     connection.getresponse.side_effect = error
@@ -165,7 +183,10 @@ def test_splits_batches_and_preserves_first_batch_when_second_fails(http):
 
     results = send(*tokens)
 
-    assert [len(json.loads(call.kwargs["body"])) for call in connection.request.call_args_list] == [
+    assert [
+        len(json.loads(call.kwargs["body"]))
+        for call in connection.request.call_args_list
+    ] == [
         100,
         1,
     ]
@@ -202,9 +223,8 @@ def test_sender_selection_uses_settings(monkeypatch, http):
 
 @pytest.mark.parametrize("timeout", ["0", "-1", "nan", "inf"])
 def test_invalid_timeout_is_rejected(monkeypatch, timeout):
-    from pydantic import ValidationError
-
     from app.core.config import Settings
+    from pydantic import ValidationError
 
     monkeypatch.setenv("EXPO_PUSH_TIMEOUT_SECONDS", timeout)
     with pytest.raises(ValidationError, match="expo_push_timeout_seconds"):
@@ -223,17 +243,21 @@ def approval(client, people, *tokens):
 
 
 def test_outbox_removes_only_unregistered_device_and_does_not_resend(
-    client, people, session_factory, http
+    client, people, session_factory, clock, http
 ):
     attendee = approval(client, people, FIRST, SECOND)
     _, connection = http
 
     def reply():
+        if connection.request.call_args.args[1] == push.EXPO_RECEIPT_PATH:
+            return response({"data": {"one": {"status": "ok"}}})
         messages = json.loads(connection.request.call_args.kwargs["body"])
         return response(
             {
                 "data": [
-                    ticket("one") if message["to"] == FIRST else rejection("DeviceNotRegistered")
+                    ticket("one")
+                    if message["to"] == FIRST
+                    else rejection("DeviceNotRegistered")
                     for message in messages
                 ]
             }
@@ -242,13 +266,20 @@ def test_outbox_removes_only_unregistered_device_and_does_not_resend(
     connection.getresponse.side_effect = reply
     sender = push.ExpoPushSender()
 
-    assert deliver(session_factory, sender) == 1
     assert deliver(session_factory, sender) == 0
-    assert connection.request.call_count == 1
+    assert deliver(session_factory, sender) == 0
     with session_factory() as db:
         assert list(db.scalars(select(PushToken.token))) == [FIRST]
+        assert tuple(db.execute(APPROVAL_PUSH).one()) == ("pending", 0)
+    assert connection.request.call_count == 1
+    clock.advance(minutes=15)
+    assert deliver(session_factory, sender) == 1
+    assert connection.request.call_count == 2
+    with session_factory() as db:
         assert tuple(db.execute(APPROVAL_PUSH).one()) == ("sent", 0)
-    assert notifications(client, attendee)["items"][0]["type"] == "join_request_approved"
+    assert (
+        notifications(client, attendee)["items"][0]["type"] == "join_request_approved"
+    )
 
 
 def test_outbox_does_not_delete_a_token_registered_to_another_user_during_send(
@@ -289,26 +320,126 @@ def test_outbox_retries_temporary_http_errors_only(
     assert deliver(session_factory, sender) == 0
     with session_factory() as db:
         assert tuple(db.execute(APPROVAL_PUSH).one()) == expected
-    assert notifications(client, attendee)["items"][0]["type"] == "join_request_approved"
+    assert (
+        notifications(client, attendee)["items"][0]["type"] == "join_request_approved"
+    )
     assert deliver(session_factory, sender) == 0
     clock.advance(minutes=1)
-    assert deliver(session_factory, sender) == (0 if status == 400 else 1)
+    assert deliver(session_factory, sender) == 0
+    assert connection.request.call_count == (1 if status == 400 else 2)
 
 
-def test_outbox_does_not_repeat_an_accepted_device_on_partial_transient_error(
+def test_outbox_retries_only_the_failed_device_and_waits_for_both_receipts(
     client, people, session_factory, clock, http
 ):
     approval(client, people, FIRST, SECOND)
     _, connection = http
-    connection.getresponse.return_value = response(
-        {"data": [ticket("one"), rejection("MessageRateExceeded")]}
-    )
+
+    def reply():
+        path = connection.request.call_args.args[1]
+        payload = json.loads(connection.request.call_args.kwargs["body"])
+        if path == push.EXPO_RECEIPT_PATH:
+            return response({"data": {key: {"status": "ok"} for key in payload["ids"]}})
+        return response(
+            {
+                "data": [
+                    ticket("one")
+                    if msg["to"] == FIRST
+                    else rejection("MessageRateExceeded")
+                    if len(payload) == 2
+                    else ticket("two")
+                    for msg in payload
+                ]
+            }
+        )
+
+    connection.getresponse.side_effect = reply
+    sender = push.ExpoPushSender()
+    assert deliver(session_factory, sender) == 0
+    with session_factory() as db:
+        assert set(db.scalars(select(PushDelivery.ticket_id))) == {"one", None}
+    clock.advance(minutes=1)
+    assert deliver(session_factory, sender) == 0
+    assert [
+        m["to"] for m in json.loads(connection.request.call_args.kwargs["body"])
+    ] == [SECOND]
+    clock.advance(minutes=14)
+    assert deliver(session_factory, sender) == 0
+    assert json.loads(connection.request.call_args.kwargs["body"]) == {"ids": ["one"]}
+    clock.advance(minutes=1)
+    assert deliver(session_factory, sender) == 1
+    assert json.loads(connection.request.call_args.kwargs["body"]) == {"ids": ["two"]}
+    assert deliver(session_factory, sender) == 0
+    assert [call.args[1] for call in connection.request.call_args_list] == [
+        push.EXPO_SEND_PATH,
+        push.EXPO_SEND_PATH,
+        push.EXPO_RECEIPT_PATH,
+        push.EXPO_RECEIPT_PATH,
+    ]
+
+
+def test_missing_receipt_is_polled_again_without_resending(
+    client, people, session_factory, clock, http
+):
+    approval(client, people, FIRST)
+    _, connection = http
+    connection.getresponse.side_effect = [
+        response({"data": [ticket("one")]}),
+        response({"data": {}}),
+        response({"data": {"one": {"status": "ok"}}}),
+    ]
     sender = push.ExpoPushSender()
 
+    assert deliver(session_factory, sender) == 0
+    clock.advance(minutes=15)
+    assert deliver(session_factory, sender) == 0
+    clock.advance(minutes=5)
     assert deliver(session_factory, sender) == 1
+    assert [call.args[1] for call in connection.request.call_args_list] == [
+        push.EXPO_SEND_PATH,
+        push.EXPO_RECEIPT_PATH,
+        push.EXPO_RECEIPT_PATH,
+    ]
+
+
+@pytest.mark.parametrize("reregister", [False, True])
+def test_device_not_registered_receipt_only_removes_the_original_registration(
+    client, people, session_factory, clock, http, reregister
+):
+    approval(client, people, FIRST)
+    _, connection = http
+    connection.getresponse.side_effect = [
+        response({"data": [ticket("one")]}),
+        response({"data": {"one": rejection("DeviceNotRegistered")}}),
+    ]
+    sender = push.ExpoPushSender()
+
+    assert deliver(session_factory, sender) == 0
+    clock.advance(minutes=1)
+    if reregister:
+        register_device(client, people.add("Veli"), token=FIRST)
+    clock.advance(minutes=14)
+    assert deliver(session_factory, sender) == 0
+    with session_factory() as db:
+        assert tuple(db.execute(APPROVAL_PUSH).one()) == ("failed", 0)
+        assert (db.get(PushToken, FIRST) is not None) == reregister
+
+
+def test_retry_skips_a_device_that_changed_accounts(
+    client, people, session_factory, clock, http
+):
+    approval(client, people, FIRST)
+    _, connection = http
+    connection.getresponse.return_value = response({}, status=503)
+    sender = push.ExpoPushSender()
+
+    assert deliver(session_factory, sender) == 0
+    register_device(client, people.add("Veli"), token=FIRST)
     clock.advance(minutes=1)
     assert deliver(session_factory, sender) == 0
     assert connection.request.call_count == 1
+    with session_factory() as db:
+        assert tuple(db.execute(APPROVAL_PUSH).one()) == ("skipped", 1)
 
 
 def test_pref_disabled_skips_expo_http(client, people, session_factory, http):
@@ -322,4 +453,6 @@ def test_pref_disabled_skips_expo_http(client, people, session_factory, http):
 
     assert deliver(session_factory, push.ExpoPushSender()) == 0
     http[0].assert_not_called()
-    assert notifications(client, attendee)["items"][0]["type"] == "join_request_approved"
+    assert (
+        notifications(client, attendee)["items"][0]["type"] == "join_request_approved"
+    )

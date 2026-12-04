@@ -14,6 +14,8 @@ log = logging.getLogger(__name__)
 EXPO_HOST = "exp.host"
 EXPO_SEND_PATH = "/--/api/v2/push/send"
 EXPO_BATCH_SIZE = 100
+EXPO_RECEIPT_PATH = "/--/api/v2/push/getReceipts"
+EXPO_RECEIPT_BATCH_SIZE = 1000
 DEVICE_NOT_REGISTERED = "DeviceNotRegistered"
 RETRYABLE_TICKET_ERROR = "MessageRateExceeded"
 KNOWN_TICKET_ERRORS = {
@@ -42,6 +44,13 @@ class PushTicket:
     retryable: bool = False
 
 
+@dataclass(frozen=True)
+class PushReceipt:
+    accepted: bool
+    error: str | None = None
+    retryable: bool = False
+
+
 class PushSender(Protocol):
     # Log göndericisi ve mevcut test göndericileri cihaz sonucu döndürmez.
     def send(self, message: PushMessage) -> list[PushTicket] | None: ...
@@ -64,43 +73,80 @@ class ExpoPushSender:
     def send(self, message: PushMessage) -> list[PushTicket]:
         results = []
         for start in range(0, len(message.tokens), EXPO_BATCH_SIZE):
-            results.extend(
-                self._send_batch(message, message.tokens[start : start + EXPO_BATCH_SIZE])
-            )
+            results.extend(self._send_batch(message.tokens[start : start + EXPO_BATCH_SIZE]))
         return results
 
-    def _send_batch(self, message: PushMessage, tokens: list[str]) -> list[PushTicket]:
+    def _send_batch(self, tokens: list[str]) -> list[PushTicket]:
+        # Expo can display a queued push after the device has switched accounts. Fetch event
+        # details from the authenticated notifications screen, never from the push payload.
         payload = [
-            {"to": token, "title": message.title, "body": message.body, "data": message.data}
+            {
+                "to": token,
+                "title": "GetIn",
+                "body": "You have a new notification.",
+                "data": {"screen": "notifications"},
+            }
             for token in tokens
         ]
-        try:
-            with closing(HTTPSConnection(EXPO_HOST, timeout=self._timeout)) as connection:
-                connection.request(
-                    "POST", EXPO_SEND_PATH, body=json.dumps(payload).encode(), headers=self._headers
-                )
-                response = connection.getresponse()
-                if response.status != 200:
-                    retryable = response.status in (408, 429) or 500 <= response.status < 600
-                    return [
-                        PushTicket(token, error=f"http_{response.status}", retryable=retryable)
-                        for token in tokens
-                    ]
-                body = response.read()
-        except (OSError, HTTPException):
+        status, envelope = self._post(EXPO_SEND_PATH, payload)
+        if status is None:
             return [PushTicket(token, error="unavailable", retryable=True) for token in tokens]
-
-        try:
-            envelope = json.loads(body)
-        except (ValueError, RecursionError):
-            envelope = None
-        if not isinstance(envelope, dict) or envelope.get("errors"):
-            return [PushTicket(token, error="invalid_response", retryable=True) for token in tokens]
-        tickets = envelope.get("data")
+        if status != 200:
+            retryable = status in (408, 429) or 500 <= status < 600
+            return [
+                PushTicket(token, error=f"http_{status}", retryable=retryable) for token in tokens
+            ]
+        tickets = _response_data(envelope)
         if not isinstance(tickets, list) or len(tickets) != len(tokens):
             return [PushTicket(token, error="invalid_response", retryable=True) for token in tokens]
         # Expo, sonuçları istekteki cihazlarla aynı sırada döndürür.
         return [_parse_ticket(token, ticket) for token, ticket in zip(tokens, tickets, strict=True)]
+
+    def get_receipts(self, ticket_ids: list[str]) -> dict[str, PushReceipt]:
+        receipts = {}
+        for start in range(0, len(ticket_ids), EXPO_RECEIPT_BATCH_SIZE):
+            ids = ticket_ids[start : start + EXPO_RECEIPT_BATCH_SIZE]
+            _, envelope = self._post(EXPO_RECEIPT_PATH, {"ids": ids})
+            data = _response_data(envelope)
+            if isinstance(data, dict):
+                for ticket_id in ids:
+                    receipt = _parse_receipt(data.get(ticket_id))
+                    if receipt is not None:
+                        receipts[ticket_id] = receipt
+        return receipts
+
+    def _post(self, path: str, payload: object) -> tuple[int | None, object]:
+        try:
+            with closing(HTTPSConnection(EXPO_HOST, timeout=self._timeout)) as connection:
+                connection.request(
+                    "POST", path, body=json.dumps(payload).encode(), headers=self._headers
+                )
+                response = connection.getresponse()
+                if response.status != 200:
+                    return response.status, None
+                body = response.read()
+        except (OSError, HTTPException):
+            return None, None
+
+        try:
+            return 200, json.loads(body)
+        except (ValueError, RecursionError):
+            return 200, None
+
+
+def _response_data(envelope: object) -> object:
+    if isinstance(envelope, dict) and not envelope.get("errors"):
+        return envelope.get("data")
+    return None
+
+
+def _error_code(result: dict) -> str:
+    details = result.get("details")
+    code = details.get("error") if isinstance(details, dict) else None
+    # Expo'nun serbest biçimli hata metni cihaz token'ını içerebilir.
+    if isinstance(code, str) and code in KNOWN_TICKET_ERRORS:
+        return code
+    return "ticket_rejected"
 
 
 def _parse_ticket(token: str, ticket: object) -> PushTicket:
@@ -110,13 +156,19 @@ def _parse_ticket(token: str, ticket: object) -> PushTicket:
         if status == "ok" and isinstance(ticket_id, str) and ticket_id.strip():
             return PushTicket(token, ticket_id=ticket_id)
         if status == "error":
-            details = ticket.get("details")
-            code = details.get("error") if isinstance(details, dict) else None
-            # Expo'nun serbest biçimli hata metni cihaz token'ını içerebilir.
-            if not isinstance(code, str) or code not in KNOWN_TICKET_ERRORS:
-                code = "ticket_rejected"
+            code = _error_code(ticket)
             return PushTicket(token, error=code, retryable=code == RETRYABLE_TICKET_ERROR)
     return PushTicket(token, error="invalid_response", retryable=True)
+
+
+def _parse_receipt(result: object) -> PushReceipt | None:
+    if isinstance(result, dict):
+        if result.get("status") == "ok":
+            return PushReceipt(accepted=True)
+        if result.get("status") == "error":
+            code = _error_code(result)
+            return PushReceipt(accepted=False, error=code, retryable=code == RETRYABLE_TICKET_ERROR)
+    return None
 
 
 def build_push_sender() -> PushSender:

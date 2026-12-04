@@ -88,6 +88,7 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0011_listing_parse_requests` | Açıklamadan ilan formu doldurma isteklerinin günlük sayımı (#48) |
 | `0012_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
 | `0013_club_memberships` | Kulüp üyelik istekleri ve `listings.club_id` yabancı anahtarı (#40) |
+| `0014_push_deliveries` | Cihaz bazında Expo gönderimleri ve receipt takibi (#42) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -251,13 +252,17 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 
 - Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
   `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
-  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); uygulama içi bildirim okunurken eklenir.
   Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
   `POST|DELETE /users/me/push-tokens`.
-- Push "outbox" düzeniyle gider: arka plan görevi bekleyen bildirimleri kayıtlı cihazlara
-  gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
-  Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
+- Expo gönderimini `PUSH_SENDER=expo` ile açın. Varsayılan `logging` modu yerel geliştirme
+  içindir. Ek Expo push güvenliği açıksa `EXPO_PUSH_ACCESS_TOKEN` gerekir.
+- Arka plan görevi cihaz başına gönderim durumunu saklar ve geçici hataları yeniden dener.
+  Expo ticket'ları 15 dakika sonra receipt ile kontrol edilir. Geçersiz token yalnızca kayıt
+  sahibi ve gönderim sırasında okunan kayıt zamanı hâlâ eşleşiyorsa kaldırılır.
+- Expo'ya genel bir bildirim gönderilir. Etkinlik ayrıntıları, kullanıcı giriş yaptıktan sonra
+  uygulama içi bildirimlerden okunur.
 - Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
   hatırlatmaları (24 ve 2 saat kala) ve push'ları işler. `BACKGROUND_JOBS_ENABLED=false` ile
   kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()` ile elle çalıştırır.

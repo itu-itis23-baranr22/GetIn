@@ -24,19 +24,20 @@ from app.models.notification import (
     DisabledPushType,
     Notification,
     NotificationType,
+    PushDelivery,
     PushStatus,
     PushToken,
 )
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.user import User
 from app.schemas.common import ISTANBUL
-from app.services.push import DEVICE_NOT_REGISTERED, PushMessage, PushSender
+from app.services.expo_delivery import MAX_PUSH_ATTEMPTS, PUSH_RETRY_BASE, deliver_expo_pushes
+from app.services.push import ExpoPushSender, PushMessage, PushSender
 
 T = NotificationType
 
 # US-22-S4: başarısız push 5 kez, 1-2-4-8-16 dakika arayla yeniden denenir.
-MAX_PUSH_ATTEMPTS = 5
-PUSH_RETRY_BASE = timedelta(minutes=1)
+
 # FR-29: başlangıçtan 24 ve 2 saat önce hatırlatma. En kısa süre önce gelir: pencereler iç içe
 # olduğu için ilana yalnızca içinde bulunduğu en dar pencerenin hatırlatması gider.
 REMINDERS = ((timedelta(hours=2), "2h"), (timedelta(hours=24), "24h"))
@@ -326,30 +327,33 @@ def send_reminders(db: Session, now: datetime) -> int:
 
 def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit: int = 100) -> int:
     """Bekleyen bildirimleri push olarak gönderir; gönderilen sayıyı döner."""
+    if isinstance(sender, ExpoPushSender):
+        return deliver_expo_pushes(db, sender, now, limit)
+
     pending = db.scalars(
         select(Notification)
         .where(
             Notification.push_status == PushStatus.PENDING.value,
             Notification.push_next_attempt_at <= now,
+            ~select(PushDelivery.notification_id)
+            .where(PushDelivery.notification_id == Notification.id)
+            .exists(),
         )
         .order_by(Notification.created_at)
         .limit(limit)
+        .with_for_update(skip_locked=True)
     ).all()
     delivered = 0
     for notification in pending:
         disabled = db.get(DisabledPushType, (notification.user_id, notification.type))
-        tokens = dict(
-            db.execute(
-                select(PushToken.token, PushToken.updated_at).where(
-                    PushToken.user_id == notification.user_id
-                )
-            ).all()
+        tokens = list(
+            db.scalars(select(PushToken.token).where(PushToken.user_id == notification.user_id))
         )
         if disabled is not None or not tokens:
             notification.push_status = PushStatus.SKIPPED.value
             continue
         message = PushMessage(
-            tokens=list(tokens),
+            tokens=tokens,
             title=notification.title,
             body=notification.text,
             data={
@@ -364,30 +368,10 @@ def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit
             },
         )
         try:
-            tickets = sender.send(message)
+            sender.send(message)
         except Exception:
-            # Mevcut göndericilerin hata sözleşmesi korunur.
             _retry_push(notification, now)
             continue
-
-        if tickets is not None:
-            for ticket in tickets:
-                if ticket.error == DEVICE_NOT_REGISTERED:
-                    # Yanıt beklenirken token yeniden kaydedilmiş veya hesap değiştirmiş olabilir.
-                    db.execute(
-                        delete(PushToken).where(
-                            PushToken.token == ticket.token,
-                            PushToken.user_id == notification.user_id,
-                            PushToken.updated_at == tokens[ticket.token],
-                        )
-                    )
-            if not any(ticket.ticket_id is not None for ticket in tickets):
-                if any(ticket.retryable for ticket in tickets):
-                    _retry_push(notification, now)
-                else:
-                    notification.push_status = PushStatus.FAILED.value
-                continue
-            # Cihaz bazında kuyruk tutulana kadar başarılı cihazlara yeniden gönderme.
         notification.push_status = PushStatus.SENT.value
         delivered += 1
     db.commit()
