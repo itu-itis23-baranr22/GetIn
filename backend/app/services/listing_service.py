@@ -421,6 +421,8 @@ def cancel_listing(
         and listing.start_time - now < LATE_CANCELLATION_WINDOW
     )
     notified = cancel_without_check(db, listing, now, reason)
+    # FR-37.2: geç iptal güven puanında cezadır. Hesap silme ve askıdaki iptaller cezasızdır.
+    listing.late_cancellation = late
     db.commit()
     db.refresh(listing)
     return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)

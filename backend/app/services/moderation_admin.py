@@ -10,8 +10,8 @@
   iptal edilir; ban'de adresleri yasaklı listesine girer. Başkalarının etkinliklerinde,
   başlangıçta hâlâ askıda olacaksa yeri bekleme listesine açılır (participation_service).
 * Her moderatör kararı `moderator_actions`'a yazılır (NFR-20).
-
-No-show itirazları (#49) kendi işiyle eklenecek.
+* No-show itirazı (FR-57.3, #49): kabul et veya reddet; kabul no-show'u kaldırır, iki durumda
+  da kullanıcıya bildirim gider (services/rating_service.py).
 """
 
 import uuid
@@ -31,12 +31,19 @@ from app.models.message import BoardMessage
 from app.models.moderation import ModerationCaseRecord, ModerationKeyword, ModeratorAction, Report
 from app.models.notification import NotificationType
 from app.models.participation import JoinRequestStatus
+from app.models.trust import DisputeStatus, NoShowDispute
 from app.models.user import BioStatus, User, UserRole
 from app.models.verification import BannedEmail
 from app.moderation.text import normalize
 from app.repositories import users
 from app.schemas.common import ISTANBUL
-from app.services import bans, board_service, listing_service, participation_service
+from app.services import (
+    bans,
+    board_service,
+    listing_service,
+    participation_service,
+    rating_service,
+)
 from app.services import notification_service as notices
 
 T = NotificationType
@@ -200,6 +207,12 @@ def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]
         if message is None:
             return "", None
         return message.body[:300], message.author
+    if case.content_type == "no_show":
+        dispute = db.get(NoShowDispute, case.content_id)
+        listing = db.get(Listing, dispute.listing_id) if dispute else None
+        if dispute is None or listing is None:
+            return "", None
+        return f"{listing.title}\n{dispute.explanation}"[:300], dispute.user
     if case.content_type == "club":
         club = db.get(Club, case.content_id)
         if club is None:
@@ -220,6 +233,8 @@ def _actions(case: ModerationCaseRecord) -> list[str]:
         return []
     if case.kind == "club_request":
         return ["approve", "reject"]
+    if case.kind == "no_show_dispute":
+        return ["accept", "reject"]
     if case.content_type == "user":
         return ["restore", "suspend", "ban"]  # restore: kural ihlali yok, kayıt kapanır
     return ["restore", "remove", "suspend", "ban"]
@@ -362,6 +377,13 @@ def decide(
             "Action not available",
             "Approve or reject club requests with the club request decision.",
         )
+    if case.kind == "no_show_dispute":
+        raise ApiError(
+            409,
+            "INVALID_REQUEST_STATE",
+            "Action not available",
+            "Accept or reject no-show disputes with the dispute decision.",
+        )
     if case.status != "open":
         raise ApiError(
             409, "INVALID_REQUEST_STATE", "Already decided", "This item has already been resolved."
@@ -503,6 +525,30 @@ def decide_club_request(
     db.commit()
     db.refresh(club)
     return club
+
+
+# ───────── no-show itirazı (FR-57.3, FR-57.4, US-45) ─────────
+
+
+def decide_dispute(
+    db: Session, moderator: User, dispute_id: uuid.UUID, decision: str, reason: str | None
+) -> NoShowDispute:
+    """Kabul no-show'u kaldırır ve güven puanı cezasız hesaplanır (FR-36.3); ret kaydı bırakır.
+    İki durumda da kullanıcıya bildirim gider (FR-27.3) ve karar kaydedilir (NFR-20)."""
+    dispute, listing = rating_service.lock_dispute(db, dispute_id)
+    if dispute.status != DisputeStatus.PENDING.value:
+        raise ApiError(
+            409,
+            "INVALID_REQUEST_STATE",
+            "Already decided",
+            "This dispute has already been decided.",
+        )
+    now = clock.now()
+    rating_service.apply_dispute_decision(db, moderator, dispute, listing, decision, reason, now)
+    record_action(db, moderator, f"dispute_{decision}", "no_show", dispute.id, reason)
+    db.commit()
+    db.refresh(dispute)
+    return dispute
 
 
 # ───────── askıya alma ve ban (FR-50, FR-56, US-31-S2..S4, US-44) ─────────
