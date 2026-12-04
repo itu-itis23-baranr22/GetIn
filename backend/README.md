@@ -87,6 +87,7 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0010_notification_actor` | `notifications.actor_id`: bildirim metninde ad saklanmaz (#42) |
 | `0011_listing_parse_requests` | Açıklamadan ilan formu doldurma isteklerinin günlük sayımı (#48) |
 | `0012_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
+| `0013_club_memberships` | Kulüp üyelik istekleri ve `listings.club_id` yabancı anahtarı (#40) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -191,8 +192,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - `GET /api/v1/universities` herkese açık; `/api/v1/moderation/university-domains` moderatörlere.
 - Linklerdeki token'ların yalnızca SHA-256 hash'i, okul adreslerinin ve yasaklı adreslerin
   yalnızca HMAC'i saklanır (`security.email_fingerprint`).
-- E-postalar `app/services/email.py`'deki `EmailSender` üzerinden gider. Geliştirmede
-  `ConsoleEmailSender` linki loga yazar; gerçek sağlayıcı deploy aşamasında (#37) eklenecek.
+- E-postalar `app/services/email.py`'deki `EmailSender` üzerinden gider. `BREVO_API_KEY` varsa
+  Brevo'nun HTTP API'siyle gönderilir; yoksa `ConsoleEmailSender` linki loga yazar (production'da
+  token gizlenir). Hata isteği bozmaz; loga yalnızca HTTP durumu ve Brevo'nun hata kodu düşer.
+  Deneme: `python backend/scripts/send_test_email.py --to adres [--sandbox]`.
 - Kullanıcı banlama #51'de gelecek; o, `services.bans.ban_addresses(db, user)` çağırır.
 
 ## Katılım ve bekleme listesi (#34)
@@ -277,6 +280,30 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Yazar kendi mesajını, organizatör her mesajı silebilir (FR-32). Hesap silinince mesaj kalır,
   `author: null` olur (FR-06).
 
+## Kulüpler (#40)
+
+| Uç nokta | Kim | Açıklama |
+|---|---|---|
+| `GET /clubs?q=&universityId=` | herkes | Aktif kulüpler, ada göre; arama Türkçe harfe duyarsız (FR-17) |
+| `GET /clubs/{id}` | herkes | Kulüp sayfası: açıklama, üye sayısı, bakanın rolü ve son isteği |
+| `GET /listings?clubId=` | herkes | Yaklaşan resmi etkinlikler (FR-17.1); keşif aramasının (#33) `clubId` filtresi |
+| `POST /clubs/{id}/membership-requests` | giriş | Üyelik isteği; yöneticilere bildirim gider (FR-17.2, FR-27.1) |
+| `GET /clubs/{id}/membership-requests` | yönetici | İstekler, en eski önce (`status` filtresi) |
+| `POST …/membership-requests/{id}/accept`, `/reject` | yönetici | Karar (FR-15.1) |
+| `GET /clubs/{id}/members` | giriş | Önce yöneticiler, sonra katılma tarihine göre |
+| `PATCH`, `DELETE /clubs/{id}/members/{userId}` | yönetici | Rol değiştirme, çıkarma (FR-15.2, FR-15.3) |
+| `DELETE /clubs/{id}/members/me` | üye | Kulüpten ayrılma |
+
+- Resmi etkinlik: `POST /listings` gövdesinde `clubId`; yalnızca kulübün yöneticisi yayımlar (FR-16.1,
+  diğerleri 403). `audience: club_members` yalnızca `clubId` ile olur ve üye olmayanın isteği `403
+  RESTRICTED_LISTING` alır (FR-16.2). `clubId` ve üyelere açık olma düzenlemeyle değişmez.
+- Son yönetici ayrılamaz, çıkarılamaz, rolü düşürülemez (`409 LAST_ADMIN`, FR-15.5). Hesabını silerse
+  en eski üye yönetici olur; başka üye yoksa kulüp kapanır (`rejected`, görünmez).
+- Ayrılan veya çıkarılan üyenin üyelere açık yaklaşan etkinliklerdeki cevaplanmamış istekleri ve
+  teklifleri cezasız düşer; onaylı katılımı kalır.
+- Kilit sırası kullanıcı → kulüp → ilan → üye satırıdır (`app/services/club_service.py`). Eşzamanlılık
+  testleri `TEST_DATABASE_URL` ile PostgreSQL'de çalışır (`tests/backend/clubs/`).
+
 ## Moderasyon paneli (#51)
 
 - `POST /api/v1/reports`: ilan, mesaj veya kullanıcı şikayeti (aynı hedefe ikinci şikayet 409).
@@ -284,7 +311,7 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   (diğerleri `403 NOT_VERIFIED_STUDENT`); kulüp `pending` olarak kuyruğa girer.
   `GET /clubs/{id}`: aktif kulüp herkese, bekleyen veya reddedilen kulüp yalnızca başvurana ve
   moderatörlere görünür. Aynı üniversitede aynı adla tek açık kulüp olur (`name_key`).
-  Üyelik istekleri, üye yönetimi ve resmi etkinlikler #40'ta.
+  Üyelik ve resmi etkinlikler: bkz. Kulüpler.
 - Moderatörlere: `GET /moderation/queue` (şikayetler, işaretlenen içerik ve kulüp başvuruları,
   en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
   `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
@@ -309,6 +336,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 | `JWT_SECRET` | `change-me` | JWT imza anahtarı. `ENVIRONMENT=production` iken varsayılan değerle uygulama açılmaz |
 | `EMAIL_HASH_KEY` | `change-me-email-hash-key` | Okul e-postası ve yasaklı adres hash'lerinin (HMAC) anahtarı. Değişirse eski kayıtlar eşleşmez; production'da varsayılan değerle uygulama açılmaz |
 | `FRONTEND_URL` | `http://localhost:5173` | E-postadaki linklerin açılacağı istemci adresi (`/verify-student?token=…`, `/reset-password?token=…`) |
+| `BREVO_API_KEY` | (boş) | Brevo API anahtarı; boşsa e-posta gönderilmez (bkz. yukarısı) |
+| `EMAIL_FROM` | (boş) | Brevo'da doğrulanmış gönderen adresi. Anahtar varken boşsa uygulama açılmaz |
+| `EMAIL_FROM_NAME` | `GetIn` | Gönderen adı |
+| `EMAIL_TIMEOUT_SECONDS` | `10` | Brevo isteğinin zaman aşımı (saniye) |
 | `BACKGROUND_JOBS_ENABLED` | `true` | Arka plan görevi (zaman aşımları, hatırlatmalar, push) |
 | `BACKGROUND_JOBS_INTERVAL_SECONDS` | `30` | Arka plan görevinin çalışma aralığı |
 | `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |

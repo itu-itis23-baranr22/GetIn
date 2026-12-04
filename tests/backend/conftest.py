@@ -15,6 +15,10 @@ os.environ.setdefault("BACKGROUND_JOBS_ENABLED", "false")
 # environment wins over .env. Tests that need a key set one with monkeypatch.setenv.
 os.environ["GEMINI_API_KEY"] = ""
 
+# No test sends real email, even with a key in .env: an empty value means "no key" and the
+# environment wins over .env. Tests that need a key set one with monkeypatch.setenv.
+os.environ["BREVO_API_KEY"] = ""
+
 
 @event.listens_for(Engine, "connect")
 def _enforce_sqlite_foreign_keys(dbapi_connection, _record):

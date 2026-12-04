@@ -121,6 +121,22 @@ def request_received(db: Session, listing: Listing, request: JoinRequest) -> Non
     )
 
 
+def membership_requested(
+    db: Session, club_id: uuid.UUID, club_name: str, admin_ids: list[uuid.UUID], user_id: uuid.UUID
+) -> None:
+    """FR-27.1, US-34-S2: kulüp yöneticilerine."""
+    for admin_id in admin_ids:
+        notify(
+            db,
+            admin_id,
+            T.MEMBERSHIP_REQUEST_RECEIVED,
+            "Yeni üyelik isteği",
+            f'"{club_name}" kulübüne üye olmak istiyor.',
+            club_id=club_id,
+            actor_id=user_id,
+        )
+
+
 def request_approved(db: Session, listing: Listing, request: JoinRequest) -> None:
     _for_request(
         db,

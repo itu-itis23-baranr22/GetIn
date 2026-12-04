@@ -31,3 +31,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # E-posta (Brevo): ikisi birlikte girilir, bkz. docs/deployment.md adım 6.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
