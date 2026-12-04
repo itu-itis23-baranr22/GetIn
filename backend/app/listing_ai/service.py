@@ -27,7 +27,7 @@ from app.models.category import Category, category_id_for
 from app.models.listing import Difficulty
 from app.models.user import User
 from app.repositories import listing_parse as repo
-from app.schemas.common import ISTANBUL
+from app.schemas.common import ISTANBUL, contains_nul
 from app.schemas.listing import (
     CostInput,
     CostOut,
@@ -174,8 +174,11 @@ def _form_value(rule: TypeAdapter, value: Any) -> Any:
 
 
 def _text(value: Any, rule: TypeAdapter) -> str | None:
-    # The manual form trims the text before checking its length.
-    return _form_value(rule, value.strip()) if isinstance(value, str) else None
+    # The manual form trims the text before checking its length and refuses NUL characters
+    # (CamelModel, #88); `rule` has only the length limits.
+    if not isinstance(value, str) or contains_nul(value):
+        return None
+    return _form_value(rule, value.strip())
 
 
 def _start_date(value: Any, today: date) -> date | None:
