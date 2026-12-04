@@ -1,0 +1,4763 @@
+openapi: 3.1.0
+info:
+  title: GetIn API
+  version: 0.1.0
+  summary: API contract between the GetIn server, the web client and the mobile client (WBS-1.2).
+  description: |
+    Draft contract for issue #20 (WBS-1.2). It is derived from the Requirements Specification v1.0
+    (`docs/RequirementsSpec.md`, functional requirements FR-01 – FR-58). Every operation names the
+    requirements it implements in its description and in the `x-requirements` extension.
+
+    ## Conventions
+
+    * **Base path.** All endpoints are served under `/api/v1`, except the existing health checks.
+    * **Authentication.** `Authorization: Bearer <JWT>`. Only an access token is issued; it expires
+      after 24 hours and is invalidated on the server at sign-out (NFR-03). There is no refresh token.
+      Operations marked `security: []` are public; operations with an empty alternative (`{}`) accept
+      both signed-in and anonymous callers and may return more data to signed-in callers; a token that
+      is sent there must still be valid. Every operation that reads the token answers 403
+      `ACCOUNT_SUSPENDED` if its account is suspended or banned (FR-50).
+    * **Errors.** Every error response is `application/problem+json` (RFC 9457) with an additional
+      machine-readable `code` (see `ErrorCode`) and, for validation errors, a list of field errors.
+    * **Pagination.** List endpoints take `page` (from 1) and `pageSize` (default 20, max 100) and
+      return `{items, page, pageSize, totalItems}`. The message board uses an `after` cursor instead.
+    * **Field names** are camelCase, identifiers are UUIDs.
+    * **Date and time.** ISO 8601 with offset. Responses always use the Istanbul offset `+03:00`.
+      Requests may use any offset (e.g. `Z` or `+01:00`); the server converts it.
+    * **Location privacy (FR-13).** Exact meeting points (`exactLocation`) are returned only to the
+      organizer and approved participants. Everyone else gets `publicArea` (district and its centre)
+      and distances rounded to whole kilometres measured from the district centre.
+
+    ## Status of the groups
+
+    Auth, users and profiles, listings and search, participation and waitlist, and clubs are fully
+    specified with examples. Message board, ratings, notifications and moderation have their endpoints
+    and basic schemas but are marked **Detaylandırılacak** (to be detailed) and have short examples.
+  contact:
+    name: Iterate team (BLG 411E)
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local backend started with docker compose
+  - url: http://127.0.0.1:4010/api/v1
+    description: Prism mock server (base path handling to be confirmed by the mock owner)
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: health
+    description: Liveness checks, served outside `/api/v1`.
+  - name: auth
+    description: Registration, sign-in, sign-out and password reset (T-04).
+  - name: users
+    description: Own profile, public profiles, school email verification and blocking (T-04, T-05, T-11).
+  - name: reference
+    description: Read-only reference data used by the forms.
+  - name: listings
+    description: Activity listings, discovery and search (T-06, T-08, T-13).
+  - name: participation
+    description: Join requests, waitlist and leaving activities (T-09).
+  - name: clubs
+    description: Clubs, membership and member management (T-07).
+  - name: message-board
+    description: "**Detaylandırılacak.** Per-listing message board (T-10)."
+  - name: ratings
+    description: "**Detaylandırılacak.** Attendance, ratings and no-show disputes (T-11)."
+  - name: recommendations
+    description: Personal recommendations (T-12).
+  - name: notifications
+    description: "**Detaylandırılacak.** In-app notifications, push preferences and push tokens (T-09)."
+  - name: reports
+    description: "**Detaylandırılacak.** User reports of content or users (T-15)."
+  - name: moderation
+    description: "**Detaylandırılacak.** Moderator dashboard and administration (T-14, T-15)."
+
+paths:
+  # ───────────────────────────── health ─────────────────────────────
+  /health:
+    servers:
+      - url: http://localhost:8000
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Application liveness
+      description: Does not touch the database. Already implemented in issue #5.
+      security: []
+      responses:
+        '200':
+          description: The application is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    examples: [ok]
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /health/db:
+    servers:
+      - url: http://localhost:8000
+    get:
+      tags: [health]
+      operationId: getDatabaseHealth
+      summary: Database reachability
+      description: Sends `SELECT 1` to the database. Already implemented in issue #5.
+      security: []
+      responses:
+        '200':
+          description: The database is reachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseHealth'
+        '503':
+          description: The database is unreachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatabaseHealth'
+              example:
+                status: unavailable
+                database: unreachable
+
+  # ───────────────────────────── auth ─────────────────────────────
+  /auth/register:
+    post:
+      tags: [auth]
+      operationId: registerUser
+      summary: Create an account
+      description: |
+        **FR:** FR-01, FR-58, FR-56, NFR-19.
+
+        Email addresses are compared case-insensitively and without surrounding spaces. The password
+        needs at least 8 characters. `isAdult` (18+ self-declaration) and `privacyNoticeAccepted`
+        must both be `true`; the date of birth is never stored. An address that belongs to a banned
+        account is refused. On success the user is signed in.
+      x-requirements: [FR-01, FR-58, FR-56, NFR-19]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created; the user is signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '409':
+          description: The email address is already registered (`EMAIL_ALREADY_REGISTERED`) or banned (`EMAIL_BANNED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Email address already registered
+                status: 409
+                code: EMAIL_ALREADY_REGISTERED
+                detail: This email address is already in use
+        '422':
+          description: |
+            One or more fields are invalid. A missing or `false` `isAdult` gives the field error
+            "GetIn is only for adults. You must be at least 18 years old." (FR-58).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid input
+                status: 422
+                code: VALIDATION_FAILED
+                detail: Some fields are invalid. Correct them and try again.
+                errors:
+                  - field: isAdult
+                    code: value_error
+                    message: GetIn is only for adults. You must be at least 18 years old.
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Sign in
+      description: |
+        **FR:** FR-02, FR-50.
+
+        After 5 failed attempts within 15 minutes the account is locked for 15 minutes; the response
+        is the same whether or not the address is registered. Suspended or banned users get 403.
+      x-requirements: [FR-02, FR-50]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Wrong email address or password (`INVALID_CREDENTIALS`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Sign-in failed
+                status: 401
+                code: INVALID_CREDENTIALS
+                detail: Email address or password is wrong
+        '403':
+          description: The account is suspended or banned (`ACCOUNT_SUSPENDED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Account suspended
+                status: 403
+                code: ACCOUNT_SUSPENDED
+                detail: Your account is suspended until 2026-12-05T00:00:00+03:00.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Sign out
+      description: |
+        **FR:** FR-02, NFR-03.
+
+        Invalidates the current token on the server; later requests with it get 401.
+      x-requirements: [FR-02, NFR-03]
+      responses:
+        '204':
+          description: Signed out.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/password-reset/request:
+    post:
+      tags: [auth]
+      operationId: requestPasswordReset
+      summary: Send a password reset link
+      description: |
+        **FR:** FR-05.
+
+        Always answers 202 so that it does not reveal whether the address is registered. The link is
+        single-use and expires after 1 hour.
+      x-requirements: [FR-05]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+      responses:
+        '202':
+          description: If the address is registered, a reset link has been sent.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/password-reset/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmPasswordReset
+      summary: Set a new password with a reset token
+      description: |
+        **FR:** FR-05.
+
+        A used or expired token is refused with `RESET_TOKEN_INVALID`.
+      x-requirements: [FR-05]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+      responses:
+        '204':
+          description: Password changed. Existing sessions are invalidated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  # ───────────────────────────── users ─────────────────────────────
+  /users/me:
+    get:
+      tags: [users]
+      operationId: getCurrentUser
+      summary: Get my profile
+      description: '**FR:** FR-04, FR-08, FR-36.'
+      x-requirements: [FR-04, FR-08, FR-36]
+      responses:
+        '200':
+          description: The signed-in user's profile, including private fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [users]
+      operationId: updateCurrentUser
+      summary: Edit my profile
+      description: |
+        **FR:** FR-04, FR-44, FR-45.
+
+        Only the fields that are sent are changed. A new or changed bio is checked by the content
+        moderation; if it is flagged, `bioStatus` becomes `under_review` and the bio is hidden from
+        other users until a moderator decides.
+      x-requirements: [FR-04, FR-44, FR-45]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [users]
+      operationId: deleteCurrentUser
+      summary: Delete my account
+      description: |
+        **FR:** FR-06.
+
+        Removes personal data, cancels the user's upcoming listings (participants are notified),
+        removes the user from joined activities without a penalty and offers the places to the
+        waitlist. Earlier messages are shown as written by a deleted user. The user confirms with
+        their current password (NFR-09). If the password is missing or wrong the answer is 422
+        `VALIDATION_FAILED` with a field error on `password` (`missing`, `string_too_short` or
+        `wrong_password`) and nothing is deleted.
+      x-requirements: [FR-06, NFR-09]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '204':
+          description: Account deleted; the token is no longer valid.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: The password is missing or wrong (`VALIDATION_FAILED`, field `password`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                wrongPassword:
+                  summary: Wrong password
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me
+                    errors:
+                      - field: password
+                        code: wrong_password
+                        message: The password is wrong
+                missingPassword:
+                  summary: Missing password
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me
+                    errors:
+                      - field: password
+                        code: missing
+                        message: Field required
+
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [users]
+      operationId: getPublicProfile
+      summary: View another user's public profile
+      description: |
+        **FR:** FR-53, FR-08, FR-35, FR-36, FR-54.
+
+        Contains only public fields: no email address and no location. Visitors who are not signed in
+        cannot open profiles.
+      x-requirements: [FR-53, FR-08, FR-35, FR-36, FR-54]
+      responses:
+        '200':
+          description: Public profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/student-verification:
+    post:
+      tags: [users]
+      operationId: requestStudentVerification
+      summary: Send a verification link to a university email address
+      description: |
+        **FR:** FR-07, FR-56.
+
+        The domain must be on the list of recognised university domains (`UNRECOGNISED_DOMAIN`).
+        A university address can verify only one account (`STUDENT_EMAIL_ALREADY_USED`).
+      x-requirements: [FR-07, FR-56]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentVerificationRequest'
+      responses:
+        '202':
+          description: Verification link sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentVerificationPending'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: Invalid address or unrecognised university domain (`UNRECOGNISED_DOMAIN`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: University not recognised
+                status: 422
+                code: UNRECOGNISED_DOMAIN
+                detail: example-college.edu is not a recognised university domain.
+
+  /student-verification/confirm:
+    post:
+      tags: [users]
+      operationId: confirmStudentVerification
+      summary: Confirm a university email address with the token from the link
+      description: |
+        **FR:** FR-07, FR-08.
+
+        Public, because the link may be opened on a device where the user is not signed in.
+        An expired or used token is refused with `VERIFICATION_TOKEN_INVALID`.
+      x-requirements: [FR-07, FR-08]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenConfirmRequest'
+      responses:
+        '200':
+          description: The user is now a verified student.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentVerification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /users/me/blocks:
+    get:
+      tags: [users]
+      operationId: listBlockedUsers
+      summary: List users I have blocked
+      description: '**FR:** FR-38.'
+      x-requirements: [FR-38]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Blocked users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummaryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/{userId}/block:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [users]
+      operationId: blockUser
+      summary: Block a user
+      description: |
+        **FR:** FR-38.
+
+        Idempotent. The blocked user no longer sees the blocker's listings and neither can send join
+        requests to the other's activities; activities both already joined are kept.
+      x-requirements: [FR-38]
+      responses:
+        '204':
+          description: User blocked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [users]
+      operationId: unblockUser
+      summary: Unblock a user
+      description: '**FR:** FR-38. Idempotent.'
+      x-requirements: [FR-38]
+      responses:
+        '204':
+          description: User unblocked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/me/join-requests:
+    get:
+      tags: [participation]
+      operationId: listMyJoinRequests
+      summary: List my join requests and participations
+      description: |
+        **FR:** FR-22, FR-25, FR-26.
+
+        Ordered by the start time of the listing, soonest first.
+      x-requirements: [FR-22, FR-25, FR-26]
+      parameters:
+        - $ref: '#/components/parameters/JoinRequestStatusFilter'
+        - name: upcomingOnly
+          in: query
+          description: Only requests for listings that have not started yet.
+          schema:
+            type: boolean
+            default: true
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: My join requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/notification-preferences:
+    get:
+      tags: [notifications]
+      operationId: getNotificationPreferences
+      summary: Get push preferences per event type
+      description: '**FR:** FR-28. **Detaylandırılacak.**'
+      x-requirements: [FR-28]
+      responses:
+        '200':
+          description: Push preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [notifications]
+      operationId: updateNotificationPreferences
+      summary: Replace push preferences
+      description: |
+        **FR:** FR-28. **Detaylandırılacak.**
+
+        A disabled type sends no push but still creates the in-app notification.
+      x-requirements: [FR-28]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferences'
+      responses:
+        '200':
+          description: Saved preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /users/me/push-tokens:
+    post:
+      tags: [notifications]
+      operationId: registerPushToken
+      summary: Register an Expo push token for this device
+      description: '**FR:** FR-28. **Detaylandırılacak.** Idempotent per token.'
+      x-requirements: [FR-28]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushTokenRequest'
+      responses:
+        '204':
+          description: Token registered.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /users/me/push-tokens/{pushToken}:
+    delete:
+      tags: [notifications]
+      operationId: deletePushToken
+      summary: Remove a push token (e.g. at sign-out on the device)
+      description: '**FR:** FR-28. **Detaylandırılacak.**'
+      x-requirements: [FR-28]
+      parameters:
+        - name: pushToken
+          in: path
+          required: true
+          description: The Expo push token, URL-encoded.
+          schema:
+            type: string
+          example: ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]
+      responses:
+        '204':
+          description: Token removed (also when it was not registered).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ───────────────────────────── reference ─────────────────────────────
+  /categories:
+    get:
+      tags: [reference]
+      operationId: listCategories
+      summary: List activity categories
+      description: '**FR:** FR-04, FR-10, FR-19. Predefined list used for interests, listings and filters.'
+      x-requirements: [FR-04, FR-10, FR-19]
+      security: []
+      responses:
+        '200':
+          description: All categories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Category'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /universities:
+    get:
+      tags: [reference]
+      operationId: listUniversities
+      summary: List recognised universities
+      description: '**FR:** FR-07, FR-09, FR-14.'
+      x-requirements: [FR-07, FR-09, FR-14]
+      security: []
+      responses:
+        '200':
+          description: All recognised universities with their email domains.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/University'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  # ───────────────────────────── listings ─────────────────────────────
+  /listings:
+    get:
+      tags: [listings]
+      operationId: listListings
+      summary: Discover and search listings
+      description: |
+        **FR:** FR-18, FR-19, FR-20, FR-21, FR-13, FR-17, FR-38, FR-45.
+
+        Without `organizer`, returns upcoming listings in state `open` or `full`, ordered by start time;
+        full listings have `waitlistOnly: true`. Cancelled, started, flagged listings and listings of
+        users who blocked the caller are not returned.
+
+        * Map view (FR-20): pass `lat`, `lng` and `radiusKm`; positions are `publicArea.center`.
+        * Distances are measured from the district centre and rounded to whole kilometres (FR-13).
+        * `clubId` returns a club's official events (club page, FR-17).
+        * `organizer=me` returns the caller's own listings in every state, including past and cancelled
+          ones, newest start time first; it requires sign-in. The other filters still apply, and
+          `status` may be used only together with it.
+      x-requirements: [FR-18, FR-19, FR-20, FR-21, FR-13, FR-17, FR-38, FR-45]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          description: Keywords searched in title and description (FR-21).
+          schema:
+            type: string
+            maxLength: 100
+          example: laser tag
+        - name: category
+          in: query
+          description: One or more category ids.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Uuid'
+        - name: from
+          in: query
+          description: Earliest start time (inclusive).
+          schema:
+            type: string
+            format: date-time
+          example: '2026-11-28T00:00:00+03:00'
+        - name: to
+          in: query
+          description: Latest start time (inclusive).
+          schema:
+            type: string
+            format: date-time
+          example: '2026-11-30T23:59:59+03:00'
+        - name: difficulty
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/Level'
+        - name: freeOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: maxCost
+          in: query
+          description: Maximum estimated cost per person in TRY; free listings always match.
+          schema:
+            type: number
+            minimum: 0
+          example: 300
+        - name: lat
+          in: query
+          description: Latitude of the chosen point; required together with `lng` for distance filtering.
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+          example: 41.1055
+        - name: lng
+          in: query
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+          example: 29.0250
+        - name: radiusKm
+          in: query
+          description: Maximum distance from (`lat`, `lng`). Requires `lat` and `lng`.
+          schema:
+            type: number
+            minimum: 1
+            maximum: 100
+          example: 10
+        - name: clubId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: organizer
+          in: query
+          description: '`me` returns only the caller''s own listings in every state (requires sign-in).'
+          schema:
+            type: string
+            enum: [me]
+        - name: status
+          in: query
+          description: Filter by state. Allowed only with `organizer=me`.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ListingStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Matching listings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [listings]
+      operationId: createListing
+      summary: Publish a listing
+      description: |
+        **FR:** FR-10, FR-09, FR-16, FR-55, FR-44, FR-45, FR-42.
+
+        The caller becomes the organizer. Refused if a required field is missing, the start time is
+        in the past or the capacity is below 2. With `clubId` the listing is an official club event
+        and the caller must be an administrator of that club; `audience: club_members` is allowed only
+        then. `audience: one_university` requires `restrictedUniversityId`. At most 5 new listings per
+        day (`DAILY_LIMIT_REACHED`). If the text is flagged by moderation the listing is created with
+        `status: under_review` and is not shown in discovery.
+
+        A form filled by `parse-description` is published only through this endpoint, after the
+        organizer has confirmed it (FR-42).
+      x-requirements: [FR-10, FR-09, FR-16, FR-55, FR-44, FR-45, FR-42]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListingCreateRequest'
+      responses:
+        '201':
+          description: Listing published.
+          headers:
+            Location:
+              description: URL of the new listing.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /listings/parse-description:
+    post:
+      tags: [listings]
+      operationId: parseListingDescription
+      summary: Fill a listing form from a free-text description (AI)
+      description: |
+        **FR:** FR-41, FR-42, FR-43, NFR-07, NFR-11, NFR-15, NFR-17.
+
+        Accepts Turkish and English; relative dates are resolved against the current date in Istanbul
+        time. Values that are not stated are returned as `null` and listed in `unfilledFields`; nothing
+        is invented (e.g. “Saturday morning” fills `startDate` but not `startTimeOfDay` and `startTime`). **Nothing is published**: the client shows the
+        form, and the organizer confirms it with `POST /listings`. Limited to 20 calls per user per day.
+        When the AI service is unavailable the server answers 503 and the client falls back to the
+        manual form.
+      x-requirements: [FR-41, FR-42, FR-43, NFR-07, NFR-11, NFR-15, NFR-17]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParseDescriptionRequest'
+      responses:
+        '200':
+          description: Filled form fields for review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingDraft'
+              examples:
+                dateOnly:
+                  summary: Date without a time (US-27-S6)
+                  value:
+                    title: Belgrad Ormanı yürüyüşü
+                    categoryId: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
+                    description: "Cumartesi sabah Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."
+                    startDate: '2026-11-28'
+                    startTimeOfDay: null
+                    startTime: null
+                    durationMinutes: null
+                    locationQuery: Belgrad Ormanı
+                    capacity: 8
+                    difficulty: beginner
+                    cost:
+                      type: free
+                      amountPerPerson: null
+                      currency: null
+                    unfilledFields: [startTimeOfDay, startTime, durationMinutes]
+                dateAndTime:
+                  summary: Date and time
+                  value:
+                    title: Belgrad Ormanı yürüyüşü
+                    categoryId: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
+                    description: "Cumartesi sabah 9'da Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."
+                    startDate: '2026-11-28'
+                    startTimeOfDay: '09:00'
+                    startTime: '2026-11-28T09:00:00+03:00'
+                    durationMinutes: null
+                    locationQuery: Belgrad Ormanı
+                    capacity: 8
+                    difficulty: beginner
+                    cost:
+                      type: free
+                      amountPerPerson: null
+                      currency: null
+                    unfilledFields: [durationMinutes]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /listings/{listingId}:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [listings]
+      operationId: getListing
+      summary: Get listing details
+      description: |
+        **FR:** FR-13, FR-08, FR-16, FR-45.
+
+        `exactLocation` is present only for the organizer and approved participants; for everyone else
+        it is `null` and only `publicArea` is available. A listing under review is visible only to its
+        organizer and, if it already had participants, to them (FR-45). The token is optional, but if
+        one is sent it must be valid (401) and its account must not be suspended (403).
+      x-requirements: [FR-13, FR-08, FR-16, FR-45]
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Listing details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingDetail'
+              examples:
+                asApprovedParticipant:
+                  $ref: '#/components/examples/ListingDetailParticipant'
+                asVisitor:
+                  $ref: '#/components/examples/ListingDetailVisitor'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountSuspended'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [listings]
+      operationId: updateListing
+      summary: Edit a listing
+      description: |
+        **FR:** FR-11, FR-23, FR-44, FR-45, FR-26.
+
+        Only the organizer, and only until the listing starts (`LISTING_NOT_EDITABLE`). Changing the
+        date, time or location notifies approved participants (and lets them leave without a
+        last-minute penalty, FR-26). The capacity cannot go below the number of places already taken
+        (`CAPACITY_BELOW_PARTICIPANTS`). Changing `joinMode` to `open` approves pending requests while
+        places are free (FR-23). `clubId` and `audience: club_members` cannot be changed here.
+      x-requirements: [FR-11, FR-23, FR-44, FR-45, FR-26]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListingUpdateRequest'
+      responses:
+        '200':
+          description: Updated listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /listings/{listingId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [listings]
+      operationId: cancelListing
+      summary: Cancel a listing
+      description: |
+        **FR:** FR-12, FR-37, FR-27.
+
+        Only the organizer, before the start. All approved and waitlisted users are notified. If the
+        listing has approved participants and starts in less than 24 hours, the cancellation is
+        recorded as a late organizer cancellation (`lateCancellation: true`) and lowers the trust score.
+        The client asks for confirmation first (NFR-09).
+      x-requirements: [FR-12, FR-37, FR-27]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Listing cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelListingResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /listings/{listingId}/participants:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [listings]
+      operationId: listParticipants
+      summary: List approved participants
+      description: |
+        **FR:** FR-30, FR-33, FR-53.
+
+        Visible to the organizer and approved participants only. Not paginated (bounded by capacity).
+      x-requirements: [FR-30, FR-33, FR-53]
+      responses:
+        '200':
+          description: The organizer and the approved participants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [organizer, items]
+                properties:
+                  organizer:
+                    $ref: '#/components/schemas/UserSummary'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Participant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ───────────────────────────── participation ─────────────────────────────
+  /listings/{listingId}/join-requests:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [participation]
+      operationId: listJoinRequestsForListing
+      summary: List the join requests of my listing
+      description: |
+        **FR:** FR-23, FR-24, FR-54.
+
+        Organizer only. Ordered by the time the request was received, which is also the waitlist order.
+      x-requirements: [FR-23, FR-24, FR-54]
+      parameters:
+        - $ref: '#/components/parameters/JoinRequestStatusFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Join requests of the listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [participation]
+      operationId: createJoinRequest
+      summary: Request to join a listing
+      description: |
+        **FR:** FR-22, FR-23, FR-24, FR-25, FR-09, FR-16, FR-38, FR-55.
+
+        The resulting status depends on the listing:
+        * `approval_required` with free places → `pending`;
+        * `open` with free places → `approved` immediately;
+        * full, or the last free place is reserved by an active waitlist offer → `waitlisted`.
+
+        Refused when the listing has started or is not joinable (`LISTING_NOT_JOINABLE`), is the
+        caller's own (`OWN_LISTING`), the caller already sent a request (`ALREADY_REQUESTED`) or was
+        rejected before (`PREVIOUSLY_REJECTED`), does not meet the restriction (`RESTRICTED_LISTING`),
+        or one of the two users blocked the other (`BLOCKED`). Limits: 10 pending requests at a time
+        and 30 requests per day (`RATE_LIMITED`).
+      x-requirements: [FR-22, FR-23, FR-24, FR-25, FR-09, FR-16, FR-38, FR-55]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinRequestCreate'
+      responses:
+        '201':
+          description: Request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+              examples:
+                pending:
+                  $ref: '#/components/examples/JoinRequestPending'
+                waitlisted:
+                  $ref: '#/components/examples/JoinRequestWaitlisted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller does not meet the restriction (`RESTRICTED_LISTING`) or is blocked (`BLOCKED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Listing restricted
+                status: 403
+                code: RESTRICTED_LISTING
+                detail: This activity is only open to verified students of İstanbul Teknik Üniversitesi.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Already requested, rejected before, own listing or listing not joinable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Already requested
+                status: 409
+                code: ALREADY_REQUESTED
+                detail: You have already sent a request to this activity.
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /join-requests/{joinRequestId}/approve:
+    parameters:
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      tags: [participation]
+      operationId: approveJoinRequest
+      summary: Approve a pending join request
+      description: |
+        **FR:** FR-23, FR-24, FR-27.
+
+        Organizer only, request must be `pending`. Capacity is checked atomically: if the last place
+        was taken in the meantime the request is refused with `LISTING_FULL` and moved to the waitlist.
+      x-requirements: [FR-23, FR-24, FR-27]
+      responses:
+        '200':
+          description: Request approved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /join-requests/{joinRequestId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      tags: [participation]
+      operationId: rejectJoinRequest
+      summary: Reject a pending or waitlisted join request
+      description: |
+        **FR:** FR-23, FR-22, FR-27.
+
+        Organizer only. The applicant is notified and cannot send another request to this listing.
+      x-requirements: [FR-23, FR-22, FR-27]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Request rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /join-requests/{joinRequestId}/remove:
+    parameters:
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      tags: [participation]
+      operationId: removeParticipant
+      summary: Remove an approved participant
+      description: |
+        **FR:** FR-25, FR-13, FR-27.
+
+        Organizer only, before the start. The participant is notified and no longer sees the exact
+        meeting point; the free place is offered to the first person on the waitlist.
+      x-requirements: [FR-25, FR-13, FR-27]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Participant removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /join-requests/{joinRequestId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      tags: [participation]
+      operationId: withdrawJoinRequest
+      summary: Withdraw my request or leave the activity
+      description: |
+        **FR:** FR-26, FR-25, FR-37.
+
+        Applicant only, before the start. Works for `pending`, `waitlisted`, `offered` and `approved`
+        requests. Leaving an approved place less than 24 hours before the start is recorded as a
+        last-minute cancellation (`lastMinuteCancellation: true`), unless the user was promoted from the
+        waitlist within the last 24 hours before the start or the organizer changed the date, time or
+        location after the approval. A freed place is offered to the waitlist. The client asks for
+        confirmation first (NFR-09).
+      x-requirements: [FR-26, FR-25, FR-37]
+      responses:
+        '200':
+          description: Request withdrawn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WithdrawResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /join-requests/{joinRequestId}/offer/accept:
+    parameters:
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      tags: [participation]
+      operationId: acceptWaitlistOffer
+      summary: Confirm an offered place
+      description: |
+        **FR:** FR-25, FR-24.
+
+        Applicant only; the request must be `offered` and `offer.expiresAt` must not have passed
+        (`OFFER_EXPIRED`). The place was reserved, so confirmation always succeeds within the deadline.
+      x-requirements: [FR-25, FR-24]
+      responses:
+        '200':
+          description: The user is now an approved participant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /join-requests/{joinRequestId}/offer/decline:
+    parameters:
+      - $ref: '#/components/parameters/JoinRequestId'
+    post:
+      tags: [participation]
+      operationId: declineWaitlistOffer
+      summary: Decline an offered place
+      description: |
+        **FR:** FR-25.
+
+        No penalty. The request becomes `withdrawn` and the place is offered to the next person.
+      x-requirements: [FR-25]
+      responses:
+        '200':
+          description: Offer declined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JoinRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ───────────────────────────── clubs ─────────────────────────────
+  /clubs:
+    get:
+      tags: [clubs]
+      operationId: listClubs
+      summary: List active clubs
+      description: |
+        **FR:** FR-17, FR-14.
+
+        Only clubs approved by a moderator are listed.
+      x-requirements: [FR-17, FR-14]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          description: Search in club names.
+          schema:
+            type: string
+            maxLength: 100
+          example: dağcılık
+        - name: universityId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Active clubs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubPage'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [clubs]
+      operationId: requestClub
+      summary: Request a club account
+      description: |
+        **FR:** FR-14, FR-51.
+
+        Verified students only (`NOT_VERIFIED_STUDENT`). The club is created with `status: pending`,
+        is not visible to others and appears in the moderation queue. After approval the requester is
+        its first administrator.
+      x-requirements: [FR-14, FR-51]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubCreateRequest'
+      responses:
+        '201':
+          description: Club request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Club'
+              examples:
+                pendingClub:
+                  $ref: '#/components/examples/ClubPending'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /clubs/{clubId}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [clubs]
+      operationId: getClub
+      summary: Club page
+      description: |
+        **FR:** FR-17.
+
+        Upcoming official events are loaded with `GET /listings?clubId={clubId}`. A pending club is
+        visible only to its requester and moderators.
+      x-requirements: [FR-17]
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Club details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Club'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountSuspended'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /clubs/{clubId}/membership-requests:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [clubs]
+      operationId: listMembershipRequests
+      summary: List membership requests
+      description: '**FR:** FR-15. Club administrators only. Oldest first.'
+      x-requirements: [FR-15]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/MembershipRequestStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Membership requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [clubs]
+      operationId: requestMembership
+      summary: Request club membership
+      description: |
+        **FR:** FR-17, FR-27.
+
+        The club administrators are notified. Refused if the caller is already a member
+        (`ALREADY_MEMBER`) or has a pending request (`MEMBERSHIP_ALREADY_REQUESTED`).
+      x-requirements: [FR-17, FR-27]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipRequestCreate'
+      responses:
+        '201':
+          description: Membership request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /clubs/{clubId}/membership-requests/{membershipRequestId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+      - $ref: '#/components/parameters/MembershipRequestId'
+    post:
+      tags: [clubs]
+      operationId: acceptMembershipRequest
+      summary: Accept a membership request
+      description: '**FR:** FR-15. Club administrators only; the requester becomes a member.'
+      x-requirements: [FR-15]
+      responses:
+        '200':
+          description: Request accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /clubs/{clubId}/membership-requests/{membershipRequestId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+      - $ref: '#/components/parameters/MembershipRequestId'
+    post:
+      tags: [clubs]
+      operationId: rejectMembershipRequest
+      summary: Reject a membership request
+      description: '**FR:** FR-15. Club administrators only.'
+      x-requirements: [FR-15]
+      responses:
+        '200':
+          description: Request rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /clubs/{clubId}/members:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    get:
+      tags: [clubs]
+      operationId: listClubMembers
+      summary: List club members
+      description: '**FR:** FR-15, FR-17. Administrators first, then by join date.'
+      x-requirements: [FR-15, FR-17]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Club members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubMemberPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /clubs/{clubId}/members/me:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    delete:
+      tags: [clubs]
+      operationId: leaveClub
+      summary: Leave the club
+      description: |
+        **FR:** FR-17, FR-15.
+
+        The caller stops being a member and loses member-only access. The last administrator cannot
+        leave (`LAST_ADMIN`); they must appoint another administrator first. `NOT_A_MEMBER` if the
+        caller is not a member.
+      x-requirements: [FR-17, FR-15]
+      responses:
+        '204':
+          description: Left the club.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The caller is the last administrator (`LAST_ADMIN`) or not a member (`NOT_A_MEMBER`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Last administrator
+                status: 409
+                code: LAST_ADMIN
+                detail: Appoint another administrator before you leave the club.
+
+  /clubs/{clubId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+      - $ref: '#/components/parameters/UserId'
+    patch:
+      tags: [clubs]
+      operationId: updateClubMember
+      summary: Change a member's role
+      description: |
+        **FR:** FR-15.
+
+        Club administrators only. The last administrator cannot be demoted (`LAST_ADMIN`).
+      x-requirements: [FR-15]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClubMemberUpdate'
+      responses:
+        '200':
+          description: Updated member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubMember'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [clubs]
+      operationId: removeClubMember
+      summary: Remove a member
+      description: |
+        **FR:** FR-15.
+
+        Club administrators only. The last administrator cannot be removed (`LAST_ADMIN`).
+      x-requirements: [FR-15]
+      responses:
+        '204':
+          description: Member removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  # ───────────────────────────── message board ─────────────────────────────
+  /listings/{listingId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [message-board]
+      operationId: listMessages
+      summary: Read the message board
+      description: |
+        **FR:** FR-30, FR-31, FR-06. **Detaylandırılacak.**
+
+        Organizer and approved participants only (`BOARD_ACCESS_DENIED`). Two kinds of polling
+        (interval ≤ 10 s, FR-31):
+
+        * **New messages:** `after` = the last received id. Oldest first; deleted messages are not
+          returned.
+        * **Changes:** `changedSince` = the `syncedAt` of the previous answer. Returns only messages
+          that were deleted (`deleted: true`, `body: null`) or whose moderation status changed at or
+          after that time, oldest change first. `after` is ignored and `nextCursor` is `null`.
+      x-requirements: [FR-30, FR-31, FR-06]
+      parameters:
+        - name: after
+          in: query
+          description: Return only messages after this message id. Unknown ids get 422 (`unknown_message`).
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: changedSince
+          in: query
+          description: |
+            Return messages that were deleted or whose moderation status changed at or after this
+            time, instead of new messages. Must have an offset (encode `+` as `%2B`).
+          schema:
+            $ref: '#/components/schemas/DateTime'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [message-board]
+      operationId: postMessage
+      summary: Post a message
+      description: '**FR:** FR-30, FR-44, FR-45, FR-27. **Detaylandırılacak.**'
+      x-requirements: [FR-30, FR-44, FR-45, FR-27]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageCreate'
+      responses:
+        '201':
+          description: Message posted (or held for review).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /listings/{listingId}/messages/{messageId}:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    delete:
+      tags: [message-board]
+      operationId: deleteMessage
+      summary: Delete a message
+      description: '**FR:** FR-32. **Detaylandırılacak.** The author or the organizer.'
+      x-requirements: [FR-32]
+      responses:
+        '204':
+          description: Message deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ───────────────────────────── ratings ─────────────────────────────
+  /listings/{listingId}/attendance:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [ratings]
+      operationId: getAttendance
+      summary: Get attendance of a completed listing
+      description: '**FR:** FR-33. **Detaylandırılacak.** Organizer only.'
+      x-requirements: [FR-33]
+      responses:
+        '200':
+          description: Attendance list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attendance'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [ratings]
+      operationId: markAttendance
+      summary: Mark participants as attended or no-show
+      description: |
+        **FR:** FR-33, FR-57, FR-27. **Detaylandırılacak.**
+
+        Organizer only, within 24 hours after the end (`ATTENDANCE_WINDOW_CLOSED`). Unmarked
+        participants count as attended when the window ends.
+      x-requirements: [FR-33, FR-57, FR-27]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceUpdate'
+      responses:
+        '200':
+          description: Saved attendance.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Attendance'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /listings/{listingId}/ratings/mine:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    get:
+      tags: [ratings]
+      operationId: getMyRatingTasks
+      summary: Attendees I can still rate
+      description: |
+        **FR:** FR-34, FR-35. **Detaylandırılacak.**
+
+        Only shows whether the caller has rated each attendee, never the stars received.
+      x-requirements: [FR-34, FR-35]
+      responses:
+        '200':
+          description: Rating tasks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RatingTasks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /listings/{listingId}/ratings:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [ratings]
+      operationId: rateAttendee
+      summary: Rate another attendee
+      description: |
+        **FR:** FR-34, FR-35, FR-36. **Detaylandırılacak.**
+
+        Attendees only, once per other attendee, while the rating window is open
+        (`NOT_AN_ATTENDEE`, `ALREADY_RATED`, `RATING_WINDOW_CLOSED`).
+      x-requirements: [FR-34, FR-35, FR-36]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RatingCreate'
+      responses:
+        '201':
+          description: Rating saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rating'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /listings/{listingId}/no-show-dispute:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags: [ratings]
+      operationId: disputeNoShow
+      summary: Dispute a no-show marking
+      description: |
+        **FR:** FR-57, FR-48. **Detaylandırılacak.**
+
+        Only the participant marked as no-show, until the rating window closes; one dispute per listing.
+      x-requirements: [FR-57, FR-48]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisputeCreate'
+      responses:
+        '201':
+          description: Dispute created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  # ───────────────────────────── recommendations ─────────────────────────────
+  /recommendations:
+    get:
+      tags: [recommendations]
+      operationId: getRecommendations
+      summary: Recommended listings for me
+      description: |
+        **FR:** FR-39, FR-40, FR-38.
+
+        Up to 10 upcoming listings ranked by similarity to the user's interests and past activities.
+        Full, started, own, already joined and blocked users' listings are excluded. Users without any
+        joined activity get recommendations from their profile interests (`basis: interests`).
+      x-requirements: [FR-39, FR-40, FR-38]
+      responses:
+        '200':
+          description: Recommendations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recommendations'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ───────────────────────────── notifications ─────────────────────────────
+  /notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      summary: List my in-app notifications
+      description: '**FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.'
+      x-requirements: [FR-27, FR-29]
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    post:
+      tags: [notifications]
+      operationId: markNotificationRead
+      summary: Mark one notification as read
+      description: '**FR:** FR-27. **Detaylandırılacak.**'
+      x-requirements: [FR-27]
+      responses:
+        '204':
+          description: Marked as read.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /notifications/read-all:
+    post:
+      tags: [notifications]
+      operationId: markAllNotificationsRead
+      summary: Mark all notifications as read
+      description: '**FR:** FR-27. **Detaylandırılacak.**'
+      x-requirements: [FR-27]
+      responses:
+        '204':
+          description: All marked as read.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ───────────────────────────── reports ─────────────────────────────
+  /reports:
+    post:
+      tags: [reports]
+      operationId: createReport
+      summary: Report a listing, message or user
+      description: '**FR:** FR-47, FR-48. **Detaylandırılacak.**'
+      x-requirements: [FR-47, FR-48]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportCreate'
+      responses:
+        '201':
+          description: Report submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  # ───────────────────────────── moderation ─────────────────────────────
+  /moderation/queue:
+    get:
+      tags: [moderation]
+      operationId: getModerationQueue
+      summary: Moderation dashboard queue
+      description: |
+        **FR:** FR-48, FR-45, FR-51, FR-57. **Detaylandırılacak.**
+
+        One queue with user reports, automatically flagged content, pending club requests and no-show
+        disputes, ordered by date. Moderators only.
+      x-requirements: [FR-48, FR-45, FR-51, FR-57]
+      parameters:
+        - name: kind
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/QueueItemKind'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, resolved]
+            default: open
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Queue items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModerationQueuePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /moderation/cases/{caseId}/decision:
+    parameters:
+      - name: caseId
+        in: path
+        required: true
+        description: Id of a `report` or `flagged_content` queue item.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    post:
+      tags: [moderation]
+      operationId: decideModerationCase
+      summary: Restore or remove reported or flagged content
+      description: '**FR:** FR-49, FR-45, FR-27, NFR-20. **Detaylandırılacak.** The author is notified of a removal and its reason.'
+      x-requirements: [FR-49, FR-45, FR-27, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseDecision'
+      responses:
+        '200':
+          description: Decision saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /moderation/club-requests/{clubId}/decision:
+    parameters:
+      - $ref: '#/components/parameters/ClubId'
+    post:
+      tags: [moderation]
+      operationId: decideClubRequest
+      summary: Approve or reject a club request
+      description: '**FR:** FR-51, FR-14, FR-27, NFR-20. **Detaylandırılacak.**'
+      x-requirements: [FR-51, FR-14, FR-27, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveRejectDecision'
+      responses:
+        '200':
+          description: Decision saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Club'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /moderation/disputes/{disputeId}/decision:
+    parameters:
+      - name: disputeId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    post:
+      tags: [moderation]
+      operationId: decideDispute
+      summary: Accept or reject a no-show dispute
+      description: '**FR:** FR-57, FR-36, FR-27, NFR-20. **Detaylandırılacak.** An accepted dispute removes the no-show and recalculates the trust score.'
+      x-requirements: [FR-57, FR-36, FR-27, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptRejectDecision'
+      responses:
+        '200':
+          description: Decision saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /moderation/users/{userId}/suspension:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [moderation]
+      operationId: suspendUser
+      summary: Suspend or ban a user
+      description: |
+        **FR:** FR-50, FR-56, FR-27, NFR-20. **Detaylandırılacak.**
+
+        The user can no longer sign in and their upcoming listings are cancelled with notifications.
+        A ban also keeps a protected record of the user's addresses (FR-56).
+      x-requirements: [FR-50, FR-56, FR-27, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspensionRequest'
+      responses:
+        '200':
+          description: Suspension saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Suspension'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags: [moderation]
+      operationId: reinstateUser
+      summary: Reinstate a suspended or banned user
+      description: '**FR:** FR-50, FR-27, NFR-20. **Detaylandırılacak.**'
+      x-requirements: [FR-50, FR-27, NFR-20]
+      responses:
+        '204':
+          description: User reinstated.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /moderation/university-domains:
+    get:
+      tags: [moderation]
+      operationId: listUniversityDomains
+      summary: List recognised university domains
+      description: '**FR:** FR-52. **Detaylandırılacak.**'
+      x-requirements: [FR-52]
+      responses:
+        '200':
+          description: Domains.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UniversityDomain'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [moderation]
+      operationId: addUniversityDomain
+      summary: Add a university domain
+      description: '**FR:** FR-52, NFR-20. **Detaylandırılacak.**'
+      x-requirements: [FR-52, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UniversityDomainCreate'
+      responses:
+        '201':
+          description: Domain added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UniversityDomain'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /moderation/university-domains/{domainId}:
+    parameters:
+      - name: domainId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    delete:
+      tags: [moderation]
+      operationId: deleteUniversityDomain
+      summary: Remove a university domain
+      description: '**FR:** FR-52, NFR-20. **Detaylandırılacak.** New verifications with this domain are refused.'
+      x-requirements: [FR-52, NFR-20]
+      responses:
+        '204':
+          description: Domain removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /moderation/keywords:
+    get:
+      tags: [moderation]
+      operationId: listModerationKeywords
+      summary: List fallback moderation keywords
+      description: '**FR:** FR-46. **Detaylandırılacak.**'
+      x-requirements: [FR-46]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Keywords.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeywordPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [moderation]
+      operationId: addModerationKeyword
+      summary: Add a fallback moderation keyword
+      description: '**FR:** FR-46, NFR-20. **Detaylandırılacak.** Used immediately.'
+      x-requirements: [FR-46, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeywordCreate'
+      responses:
+        '201':
+          description: Keyword added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Keyword'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /moderation/keywords/{keywordId}:
+    parameters:
+      - name: keywordId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    delete:
+      tags: [moderation]
+      operationId: deleteModerationKeyword
+      summary: Remove a fallback moderation keyword
+      description: '**FR:** FR-46, NFR-20. **Detaylandırılacak.**'
+      x-requirements: [FR-46, NFR-20]
+      responses:
+        '204':
+          description: Keyword removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /moderation/audit-log:
+    get:
+      tags: [moderation]
+      operationId: getModerationAuditLog
+      summary: Moderator action log
+      description: '**FR:** NFR-20, FR-48. **Detaylandırılacak.** Newest first.'
+      x-requirements: [NFR-20, FR-48]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Log entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `/auth/register` or `/auth/login`; valid for 24 hours.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Page number, starting at 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      description: Items per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+    ListingId:
+      name: listingId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
+    JoinRequestId:
+      name: joinRequestId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+    ClubId:
+      name: clubId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: c1ab2cd3-4e5f-4a6b-9c7d-8e9f0a1b2c3d
+    MembershipRequestId:
+      name: membershipRequestId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: 3c4d5e6f-7081-4b9c-8d0e-1f2a3b4c5d6f
+    JoinRequestStatusFilter:
+      name: status
+      in: query
+      description: One or more request states.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/JoinRequestStatus'
+
+  headers:
+    RetryAfter:
+      description: Seconds until the request may be retried.
+      schema:
+        type: integer
+      example: 900
+
+  responses:
+    BadRequest:
+      description: The request is malformed or uses an invalid or expired token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Link invalid
+            status: 400
+            code: RESET_TOKEN_INVALID
+            detail: This link has expired or was already used. Request a new one.
+    Unauthorized:
+      description: Missing, expired or invalidated token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Sign-in required
+            status: 401
+            code: UNAUTHENTICATED
+            detail: Sign in to continue.
+    Forbidden:
+      description: The caller's role does not allow this action (FR-03, NFR-02).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Not allowed
+            status: 403
+            code: FORBIDDEN
+            detail: You do not have permission to do this.
+    AccountSuspended:
+      description: The account of the token is suspended or banned (`ACCOUNT_SUSPENDED`, FR-50).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Account suspended
+            status: 403
+            code: ACCOUNT_SUSPENDED
+            detail: Your account is suspended until 2026-12-05T00:00:00+03:00.
+    NotFound:
+      description: The resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Not found
+            status: 404
+            code: NOT_FOUND
+            detail: This listing does not exist or is no longer available.
+    Conflict:
+      description: The action is not possible in the current state; `code` says why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Listing full
+            status: 409
+            code: LISTING_FULL
+            detail: The last place was just taken. The request has been moved to the waitlist.
+    ValidationError:
+      description: One or more fields are invalid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Invalid input
+            status: 422
+            code: VALIDATION_FAILED
+            detail: Some fields are invalid. Correct them and try again.
+            errors:
+              - field: email
+                code: missing
+                message: Field required
+              - field: name
+                code: string_too_short
+                message: String should have at least 1 character
+              - field: password
+                code: value_error
+                message: Password must have at least 8 characters.
+    TooManyRequests:
+      description: A rate or daily limit was reached (`TOO_MANY_LOGIN_ATTEMPTS`, `RATE_LIMITED`, `DAILY_LIMIT_REACHED`).
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Too many attempts
+            status: 429
+            code: TOO_MANY_LOGIN_ATTEMPTS
+            detail: Too many attempts, please try again in 15 minutes
+    ServiceUnavailable:
+      description: A required service is unavailable; the client should use its fallback (NFR-11).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Auto-fill unavailable
+            status: 503
+            code: AI_SERVICE_UNAVAILABLE
+            detail: Auto-fill is not available right now. Please fill in the form manually.
+
+  examples:
+    ListingDetailParticipant:
+      summary: Listing seen by an approved participant
+      value:
+        id: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
+        title: Belgrad Ormanı sabah yürüyüşü
+        category:
+          id: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
+          name: Hiking
+        description: 'Kolay tempolu 8 km yürüyüş, ardından kahvaltı. Yeni başlayanlar da gelebilir.'
+        startTime: '2026-11-28T09:00:00+03:00'
+        durationMinutes: 180
+        publicArea:
+          district: Sarıyer
+          city: İstanbul
+          center:
+            lat: 41.167
+            lng: 29.05
+        exactLocation:
+          lat: 41.1795
+          lng: 28.985
+          address: Neşet Suyu girişi, Bahçeköy, Sarıyer/İstanbul
+        distanceKm: 9
+        capacity: 8
+        placesLeft: 3
+        waitlistOnly: false
+        difficulty: beginner
+        requirements: Rahat yürüyüş ayakkabısı ve su.
+        cost:
+          type: free
+          amountPerPerson: null
+          currency: null
+        joinMode: approval_required
+        audience: everyone
+        restrictedUniversity: null
+        status: open
+        organizer:
+          id: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+          displayName: Deniz Yılmaz
+          photoUrl: https://cdn.example.com/avatars/deniz.jpg
+          verifiedStudent:
+            universityId: 0f1e2d3c-4b5a-4968-8776-655443322110
+            universityName: İstanbul Teknik Üniversitesi
+          trust:
+            score: 4.6
+            ratingCount: 12
+            isNewMember: false
+            oftenCancels: false
+        club: null
+        viewer:
+          role: participant
+          joinRequestId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+          joinRequestStatus: approved
+        moderationStatus: visible
+        createdAt: '2026-11-20T14:05:00+03:00'
+        updatedAt: '2026-11-20T14:05:00+03:00'
+    ListingDetailVisitor:
+      summary: Listing seen by a visitor
+      value:
+        id: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
+        title: Belgrad Ormanı sabah yürüyüşü
+        category:
+          id: acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1
+          name: Hiking
+        description: 'Kolay tempolu 8 km yürüyüş, ardından kahvaltı. Yeni başlayanlar da gelebilir.'
+        startTime: '2026-11-28T09:00:00+03:00'
+        durationMinutes: 180
+        publicArea:
+          district: Sarıyer
+          city: İstanbul
+          center:
+            lat: 41.167
+            lng: 29.05
+        exactLocation: null
+        distanceKm: null
+        capacity: 8
+        placesLeft: 3
+        waitlistOnly: false
+        difficulty: beginner
+        requirements: Rahat yürüyüş ayakkabısı ve su.
+        cost:
+          type: free
+          amountPerPerson: null
+          currency: null
+        joinMode: approval_required
+        audience: everyone
+        restrictedUniversity: null
+        status: open
+        organizer:
+          id: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+          displayName: Deniz Yılmaz
+          photoUrl: https://cdn.example.com/avatars/deniz.jpg
+          verifiedStudent:
+            universityId: 0f1e2d3c-4b5a-4968-8776-655443322110
+            universityName: İstanbul Teknik Üniversitesi
+          trust:
+            score: 4.6
+            ratingCount: 12
+            isNewMember: false
+            oftenCancels: false
+        club: null
+        viewer:
+          role: none
+          joinRequestId: null
+          joinRequestStatus: null
+        moderationStatus: visible
+        createdAt: '2026-11-20T14:05:00+03:00'
+        updatedAt: '2026-11-20T14:05:00+03:00'
+    JoinRequestPending:
+      summary: Pending join request
+      value:
+        id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        listing:
+          id: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
+          title: Belgrad Ormanı sabah yürüyüşü
+          startTime: '2026-11-28T09:00:00+03:00'
+          status: open
+        applicant:
+          id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+          displayName: Ece Kaya
+          photoUrl: null
+          verifiedStudent: null
+          trust:
+            score: null
+            ratingCount: 1
+            isNewMember: true
+            oftenCancels: false
+        message: Merhaba, ilk yürüyüşüm olacak, katılabilir miyim?
+        status: pending
+        waitlistPosition: null
+        offer: null
+        promotedFromWaitlist: false
+        createdAt: '2026-11-21T10:12:00+03:00'
+        updatedAt: '2026-11-21T10:12:00+03:00'
+    JoinRequestWaitlisted:
+      summary: Waitlisted join request
+      value:
+        id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        listing:
+          id: 5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d
+          title: Belgrad Ormanı sabah yürüyüşü
+          startTime: '2026-11-28T09:00:00+03:00'
+          status: full
+        applicant:
+          id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+          displayName: Ece Kaya
+          photoUrl: null
+          verifiedStudent: null
+          trust:
+            score: null
+            ratingCount: 1
+            isNewMember: true
+            oftenCancels: false
+        message: null
+        status: waitlisted
+        waitlistPosition: 2
+        offer: null
+        promotedFromWaitlist: false
+        createdAt: '2026-11-21T10:12:00+03:00'
+        updatedAt: '2026-11-21T10:12:00+03:00'
+    ClubPending:
+      summary: Newly requested club
+      value:
+        id: c1ab2cd3-4e5f-4a6b-9c7d-8e9f0a1b2c3d
+        name: İTÜ Dağcılık Kulübü
+        university:
+          id: 0f1e2d3c-4b5a-4968-8776-655443322110
+          name: İstanbul Teknik Üniversitesi
+        description: Hafta sonu yürüyüşleri, kamp ve tırmanış eğitimleri.
+        logoUrl: null
+        memberCount: 1
+        status: pending
+        createdAt: '2026-11-20T16:30:00+03:00'
+        viewer:
+          role: admin
+          membershipRequestStatus: null
+
+  schemas:
+    # ───────── common ─────────
+    Uuid:
+      type: string
+      format: uuid
+      examples: [3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10]
+
+    DateTime:
+      type: string
+      format: date-time
+      description: ISO 8601. Responses use `+03:00`; requests may use any offset.
+      examples: ['2026-11-28T09:00:00+03:00']
+
+    ErrorCode:
+      type: string
+      description: Machine-readable error code. Clients branch on this, not on `title` or `detail`.
+      enum:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - HTTP_ERROR
+        - INTERNAL_ERROR
+        - EMAIL_ALREADY_REGISTERED
+        - EMAIL_BANNED
+        - INVALID_CREDENTIALS
+        - TOO_MANY_LOGIN_ATTEMPTS
+        - ACCOUNT_SUSPENDED
+        - RESET_TOKEN_INVALID
+        - VERIFICATION_TOKEN_INVALID
+        - UNRECOGNISED_DOMAIN
+        - STUDENT_EMAIL_ALREADY_USED
+        - NOT_VERIFIED_STUDENT
+        - LISTING_NOT_EDITABLE
+        - LISTING_NOT_JOINABLE
+        - CAPACITY_BELOW_PARTICIPANTS
+        - OWN_LISTING
+        - ALREADY_REQUESTED
+        - PREVIOUSLY_REJECTED
+        - RESTRICTED_LISTING
+        - BLOCKED
+        - LISTING_FULL
+        - INVALID_REQUEST_STATE
+        - OFFER_EXPIRED
+        - RATE_LIMITED
+        - DAILY_LIMIT_REACHED
+        - ALREADY_MEMBER
+        - MEMBERSHIP_ALREADY_REQUESTED
+        - NOT_A_MEMBER
+        - LAST_ADMIN
+        - BOARD_ACCESS_DENIED
+        - ATTENDANCE_WINDOW_CLOSED
+        - RATING_WINDOW_CLOSED
+        - NOT_AN_ATTENDEE
+        - ALREADY_RATED
+        - DISPUTE_ALREADY_EXISTS
+        - ALREADY_EXISTS
+        - AI_SERVICE_UNAVAILABLE
+        - SERVICE_UNAVAILABLE
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a GetIn error code.
+      required: [title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+          examples: [about:blank]
+        title:
+          type: string
+          description: Short, human-readable summary.
+          examples: [Invalid input]
+        status:
+          type: integer
+          examples: [422]
+        detail:
+          type: string
+          description: What went wrong and how the user can fix it (NFR-09).
+          examples: [Some fields are invalid. Correct them and try again.]
+        instance:
+          type: string
+          format: uri-reference
+          examples: [/api/v1/listings]
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        errors:
+          type: array
+          description: Field errors (only for `VALIDATION_FAILED`).
+          items:
+            $ref: '#/components/schemas/FieldError'
+
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          description: JSON path of the field in camelCase, dot-separated.
+          examples: [password]
+        code:
+          type: string
+          description: |
+            Pydantic error type, e.g. `missing`, `string_too_short` or `value_error` (rules of
+            GetIn such as the password length or the age declaration), or a code of a business
+            rule, e.g. `wrong_password`, `start_time_in_past` or `unknown_category`.
+          examples: [value_error]
+        message:
+          type: string
+          examples: [Password must have at least 8 characters.]
+
+    PageMeta:
+      type: object
+      required: [page, pageSize, totalItems]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          examples: [1]
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+          examples: [20]
+        totalItems:
+          type: integer
+          minimum: 0
+          examples: [1]
+
+    GeoPoint:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          examples: [41.1795]
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          examples: [28.985]
+
+    ReasonRequest:
+      type: object
+      properties:
+        reason:
+          type: [string, 'null']
+          maxLength: 300
+          examples: [Hava durumu nedeniyle iptal.]
+
+    DatabaseHealth:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+          examples: [ok]
+        database:
+          type: string
+          enum: [reachable, unreachable]
+          examples: [reachable]
+
+    # ───────── auth ─────────
+    RegisterRequest:
+      type: object
+      required: [name, email, password, isAdult, privacyNoticeAccepted]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Display name.
+          examples: [Deniz Yılmaz]
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          examples: [deniz@example.com]
+        password:
+          type: string
+          format: password
+          description: |
+            At least 8 characters and at most 72 bytes in UTF-8 (bcrypt limit). Letters such as
+            ş, ğ or ü count as 2 bytes, so the character limit can be lower than 72.
+          minLength: 8
+          maxLength: 72
+          writeOnly: true
+          examples: [s3cure-pass]
+        isAdult:
+          type: boolean
+          const: true
+          description: Self-declaration of being at least 18 (FR-58).
+          examples: [true]
+        privacyNoticeAccepted:
+          type: boolean
+          const: true
+          description: The KVKK privacy notice was shown and acknowledged (NFR-19).
+          examples: [true]
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          description: |
+            Not validated as an email address on purpose: a malformed address gets the same 401
+            `INVALID_CREDENTIALS` as a wrong password, so the answer never reveals anything about
+            the address (FR-02). Compared case-insensitively and without surrounding spaces.
+          minLength: 1
+          maxLength: 254
+          examples: [deniz@example.com]
+        password:
+          type: string
+          format: password
+          minLength: 1
+          writeOnly: true
+          examples: [s3cure-pass]
+
+    TokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresAt, user]
+      properties:
+        accessToken:
+          type: string
+          examples: [eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzZjJiOGMxZSJ9.c2lnbmF0dXJl]
+        tokenType:
+          type: string
+          const: bearer
+          examples: [bearer]
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+        user:
+          $ref: '#/components/schemas/CurrentUser'
+
+    PasswordResetRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          description: Not validated as an email address on purpose; a malformed address also gets 202 (FR-05).
+          minLength: 1
+          maxLength: 254
+          examples: [deniz@example.com]
+
+    PasswordResetConfirm:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 200
+          examples: [b7f3c9d2e1a04f5e8c6d]
+        newPassword:
+          type: string
+          format: password
+          description: |
+            At least 8 characters and at most 72 bytes in UTF-8 (bcrypt limit). Letters such as
+            ş, ğ or ü count as 2 bytes, so the character limit can be lower than 72.
+          minLength: 8
+          maxLength: 72
+          writeOnly: true
+          examples: [n3w-s3cure-pass]
+
+    TokenConfirmRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 200
+          examples: [4e1d8a7b9c2f4d6e8a1b]
+
+    # ───────── users ─────────
+    Level:
+      type: string
+      description: Experience level of a user, or difficulty of a listing.
+      enum: [beginner, intermediate, advanced]
+      examples: [beginner]
+
+    Interest:
+      type: object
+      required: [categoryId, experienceLevel]
+      properties:
+        categoryId:
+          $ref: '#/components/schemas/Uuid'
+        categoryName:
+          type: string
+          readOnly: true
+          examples: [Hiking]
+        experienceLevel:
+          $ref: '#/components/schemas/Level'
+
+    VerifiedStudentBadge:
+      type: object
+      description: Present only for verified students (FR-08).
+      required: [universityId, universityName]
+      properties:
+        universityId:
+          $ref: '#/components/schemas/Uuid'
+        universityName:
+          type: string
+          examples: [İstanbul Teknik Üniversitesi]
+
+    Trust:
+      type: object
+      description: |
+        Trust score (FR-35, FR-36, FR-54). `score` is `null` and `isNewMember` is `true` until at
+        least 3 ratings have been counted. Individual ratings are never returned.
+      required: [score, ratingCount, isNewMember, oftenCancels]
+      properties:
+        score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 5
+          examples: [4.6]
+        ratingCount:
+          type: integer
+          minimum: 0
+          examples: [12]
+        isNewMember:
+          type: boolean
+          examples: [false]
+        oftenCancels:
+          type: boolean
+          description: “Often cancels” badge (FR-54).
+          examples: [false]
+
+    UserSummary:
+      type: object
+      description: Compact public view of a user, used inside other resources.
+      required: [id, displayName, photoUrl, verifiedStudent, trust]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        displayName:
+          type: string
+          examples: [Deniz Yılmaz]
+        photoUrl:
+          type: [string, 'null']
+          format: uri
+          examples: [https://cdn.example.com/avatars/deniz.jpg]
+        verifiedStudent:
+          oneOf:
+            - $ref: '#/components/schemas/VerifiedStudentBadge'
+            - type: 'null'
+        trust:
+          $ref: '#/components/schemas/Trust'
+
+    PublicProfile:
+      type: object
+      description: Another user's public profile (FR-53). No email address, no location.
+      required: [id, displayName, photoUrl, bio, interests, verifiedStudent, trust, memberSince]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        displayName:
+          type: string
+          examples: [Deniz Yılmaz]
+        photoUrl:
+          type: [string, 'null']
+          format: uri
+          examples: [https://cdn.example.com/avatars/deniz.jpg]
+        bio:
+          type: [string, 'null']
+          description: '`null` while the bio is under review (FR-45).'
+          examples: [Hafta sonları doğa yürüyüşü ve bouldering.]
+        interests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Interest'
+        verifiedStudent:
+          oneOf:
+            - $ref: '#/components/schemas/VerifiedStudentBadge'
+            - type: 'null'
+        trust:
+          $ref: '#/components/schemas/Trust'
+        memberSince:
+          $ref: '#/components/schemas/DateTime'
+        isBlockedByMe:
+          type: boolean
+          examples: [false]
+
+    ModerationStatus:
+      type: string
+      description: |
+        `visible`: shown normally. `under_review`: flagged and hidden from others until a moderator
+        decides (FR-45). `removed`: removed by a moderator (FR-49).
+      enum: [visible, under_review, removed]
+      examples: [visible]
+
+    CurrentUser:
+      type: object
+      description: The signed-in user's own profile.
+      required: [id, email, displayName, photoUrl, bio, bioStatus, interests, verifiedStudent, trust, isModerator, memberSince]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        email:
+          type: string
+          format: email
+          examples: [deniz@example.com]
+        displayName:
+          type: string
+          examples: [Deniz Yılmaz]
+        photoUrl:
+          type: [string, 'null']
+          format: uri
+          examples: [https://cdn.example.com/avatars/deniz.jpg]
+        bio:
+          type: [string, 'null']
+          examples: [Hafta sonları doğa yürüyüşü ve bouldering.]
+        bioStatus:
+          $ref: '#/components/schemas/ModerationStatus'
+        interests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Interest'
+        verifiedStudent:
+          oneOf:
+            - $ref: '#/components/schemas/VerifiedStudentBadge'
+            - type: 'null'
+        pendingStudentVerification:
+          oneOf:
+            - $ref: '#/components/schemas/StudentVerificationPending'
+            - type: 'null'
+        trust:
+          $ref: '#/components/schemas/Trust'
+        isModerator:
+          type: boolean
+          examples: [false]
+        memberSince:
+          $ref: '#/components/schemas/DateTime'
+
+    UpdateProfileRequest:
+      type: object
+      minProperties: 1
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 60
+          examples: [Deniz Y.]
+        photoUrl:
+          type: [string, 'null']
+          format: uri
+          maxLength: 2083
+          description: Photo upload is decided in the Software Design Report; for now a URL.
+          examples: [https://cdn.example.com/avatars/deniz-2.jpg]
+        bio:
+          type: [string, 'null']
+          maxLength: 500
+          examples: ["Hafta sonları doğa yürüyüşü, akşamları bouldering."]
+        interests:
+          type: array
+          description: Replaces the whole interest list. Each category at most once.
+          maxItems: 20
+          items:
+            type: object
+            required: [categoryId, experienceLevel]
+            properties:
+              categoryId:
+                $ref: '#/components/schemas/Uuid'
+              experienceLevel:
+                $ref: '#/components/schemas/Level'
+
+    DeleteAccountRequest:
+      type: object
+      description: Confirmation of an account deletion (FR-06, NFR-09).
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+          description: The user's current password.
+          minLength: 1
+          writeOnly: true
+          examples: [s3cure-pass]
+
+    UserSummaryPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserSummary'
+
+    StudentVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          description: University email address.
+          examples: [yilmazd23@itu.edu.tr]
+
+    StudentVerificationPending:
+      type: object
+      required: [email, expiresAt]
+      properties:
+        email:
+          type: string
+          format: email
+          examples: [yilmazd23@itu.edu.tr]
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+
+    StudentVerification:
+      type: object
+      required: [verifiedStudent, verifiedAt]
+      properties:
+        verifiedStudent:
+          $ref: '#/components/schemas/VerifiedStudentBadge'
+        verifiedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    # ───────── reference ─────────
+    Category:
+      type: object
+      description: |
+        `id` is derived from `key` (`uuid5`, fixed namespace), so it is the same in every environment.
+      required: [id, name, description]
+      properties:
+        id:
+          type: string
+          format: uuid
+          examples: [acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1]
+        key:
+          type: string
+          maxLength: 40
+          description: Stable, unique key of the category, also used by the recommendation engine.
+          examples: [hiking]
+        name:
+          type: string
+          examples: [Hiking]
+        description:
+          type: string
+          examples: ["walking on nature trails, in forests and mountains"]
+
+    University:
+      type: object
+      required: [id, name, domains]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          examples: [İstanbul Teknik Üniversitesi]
+        domains:
+          type: array
+          items:
+            type: string
+          examples: [[itu.edu.tr]]
+
+    # ───────── listings ─────────
+    ListingStatus:
+      type: string
+      description: Listing states from the Requirements Specification (section 2.1 notes).
+      enum: [draft, under_review, open, full, started, completed, cancelled]
+      examples: [open]
+
+    JoinMode:
+      type: string
+      enum: [approval_required, open]
+      examples: [approval_required]
+
+    Audience:
+      type: string
+      description: |
+        Who may join (FR-09, FR-16). `one_university` requires `restrictedUniversityId`;
+        `club_members` is only allowed for official club events.
+      enum: [everyone, verified_students, one_university, club_members]
+      examples: [everyone]
+
+    Cost:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [free, estimated]
+          examples: [estimated]
+        amountPerPerson:
+          type: [number, 'null']
+          minimum: 0
+          description: Required when `type` is `estimated`. Payment happens outside the app.
+          examples: [350]
+        currency:
+          type: [string, 'null']
+          enum: [TRY, null]
+          examples: [TRY]
+
+    PublicArea:
+      type: object
+      description: District of the meeting point, shown to everyone (FR-13).
+      required: [district, city, center]
+      properties:
+        district:
+          type: string
+          examples: [Sarıyer]
+        city:
+          type: string
+          examples: [İstanbul]
+        center:
+          $ref: '#/components/schemas/GeoPoint'
+
+    ExactLocation:
+      type: object
+      description: Exact meeting point; only for the organizer and approved participants (FR-13).
+      required: [lat, lng, address]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          examples: [41.1795]
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          examples: [28.985]
+        address:
+          type: string
+          maxLength: 200
+          examples: ["Neşet Suyu girişi, Bahçeköy, Sarıyer/İstanbul"]
+
+    CategoryRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          examples: [Hiking]
+
+    ClubBadge:
+      type: object
+      description: Shown on official club events (FR-16).
+      required: [id, name, logoUrl]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          examples: [İTÜ Dağcılık Kulübü]
+        logoUrl:
+          type: [string, 'null']
+          format: uri
+          examples: [https://cdn.example.com/clubs/itu-dagcilik.png]
+
+    UniversityRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          examples: [İstanbul Teknik Üniversitesi]
+
+    ListingSummary:
+      type: object
+      description: Listing as shown in discovery, search, map and recommendations.
+      required:
+        - id
+        - title
+        - category
+        - startTime
+        - durationMinutes
+        - publicArea
+        - distanceKm
+        - capacity
+        - placesLeft
+        - waitlistOnly
+        - difficulty
+        - cost
+        - joinMode
+        - audience
+        - status
+        - organizer
+        - club
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+          examples: [Belgrad Ormanı sabah yürüyüşü]
+        category:
+          $ref: '#/components/schemas/CategoryRef'
+        startTime:
+          $ref: '#/components/schemas/DateTime'
+        durationMinutes:
+          type: integer
+          minimum: 15
+          examples: [180]
+        publicArea:
+          $ref: '#/components/schemas/PublicArea'
+        distanceKm:
+          type: [integer, 'null']
+          minimum: 0
+          description: Distance from the given point to the district centre, rounded to whole km. `null` without `lat`/`lng`.
+          examples: [9]
+        capacity:
+          type: integer
+          minimum: 2
+          description: Total places, including the organizer (FR-24).
+          examples: [8]
+        placesLeft:
+          type: integer
+          minimum: 0
+          description: Capacity minus organizer, approved participants and active offers.
+          examples: [3]
+        waitlistOnly:
+          type: boolean
+          description: '`true` when the listing is full (FR-18).'
+          examples: [false]
+        difficulty:
+          $ref: '#/components/schemas/Level'
+        cost:
+          $ref: '#/components/schemas/Cost'
+        joinMode:
+          $ref: '#/components/schemas/JoinMode'
+        audience:
+          $ref: '#/components/schemas/Audience'
+        status:
+          $ref: '#/components/schemas/ListingStatus'
+        organizer:
+          $ref: '#/components/schemas/UserSummary'
+        club:
+          oneOf:
+            - $ref: '#/components/schemas/ClubBadge'
+            - type: 'null'
+
+    ViewerRelation:
+      type: object
+      description: The caller's relation to the listing. `role` is `none` for visitors.
+      required: [role, joinRequestId, joinRequestStatus]
+      properties:
+        role:
+          type: string
+          enum: [organizer, participant, applicant, none]
+          examples: [participant]
+        joinRequestId:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        joinRequestStatus:
+          oneOf:
+            - $ref: '#/components/schemas/JoinRequestStatus'
+            - type: 'null'
+
+    ListingDetail:
+      allOf:
+        - $ref: '#/components/schemas/ListingSummary'
+        - type: object
+          required: [description, exactLocation, requirements, restrictedUniversity, viewer, moderationStatus, createdAt, updatedAt]
+          properties:
+            description:
+              type: string
+              examples: ["Kolay tempolu 8 km yürüyüş, ardından kahvaltı."]
+            exactLocation:
+              oneOf:
+                - $ref: '#/components/schemas/ExactLocation'
+                - type: 'null'
+            requirements:
+              type: [string, 'null']
+              examples: [Rahat yürüyüş ayakkabısı ve su.]
+            restrictedUniversity:
+              oneOf:
+                - $ref: '#/components/schemas/UniversityRef'
+                - type: 'null'
+            viewer:
+              $ref: '#/components/schemas/ViewerRelation'
+            moderationStatus:
+              $ref: '#/components/schemas/ModerationStatus'
+            createdAt:
+              $ref: '#/components/schemas/DateTime'
+            updatedAt:
+              $ref: '#/components/schemas/DateTime'
+            cancelledAt:
+              oneOf:
+                - $ref: '#/components/schemas/DateTime'
+                - type: 'null'
+
+    ListingPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ListingSummary'
+
+    ListingLocationInput:
+      type: object
+      description: Meeting point chosen on the map. The server derives the district (`publicArea`).
+      required: [lat, lng, address]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          examples: [41.1795]
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          examples: [28.985]
+        address:
+          type: string
+          minLength: 1
+          maxLength: 200
+          examples: ["Neşet Suyu girişi, Bahçeköy, Sarıyer/İstanbul"]
+
+    ListingCreateRequest:
+      type: object
+      required: [title, categoryId, description, startTime, durationMinutes, location, capacity, difficulty, cost, joinMode]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 100
+          examples: [Belgrad Ormanı sabah yürüyüşü]
+        categoryId:
+          $ref: '#/components/schemas/Uuid'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          examples: ["Kolay tempolu 8 km yürüyüş, ardından kahvaltı."]
+        startTime:
+          type: string
+          format: date-time
+          description: Must be in the future. Any offset is accepted.
+          examples: ['2026-11-28T06:00:00Z']
+        durationMinutes:
+          type: integer
+          minimum: 15
+          maximum: 1440
+          examples: [180]
+        location:
+          $ref: '#/components/schemas/ListingLocationInput'
+        capacity:
+          type: integer
+          minimum: 2
+          maximum: 100
+          description: Total places including the organizer.
+          examples: [8]
+        difficulty:
+          $ref: '#/components/schemas/Level'
+        requirements:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [Rahat yürüyüş ayakkabısı ve su.]
+        cost:
+          $ref: '#/components/schemas/Cost'
+        joinMode:
+          $ref: '#/components/schemas/JoinMode'
+        audience:
+          allOf:
+            - $ref: '#/components/schemas/Audience'
+          default: everyone
+        restrictedUniversityId:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        clubId:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: Publish as an official event of this club (caller must be its administrator).
+
+    ListingUpdateRequest:
+      type: object
+      description: Only the fields that are sent are changed.
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 100
+          examples: [Belgrad Ormanı sabah yürüyüşü (8 km)]
+        categoryId:
+          $ref: '#/components/schemas/Uuid'
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          examples: ["Kolay tempolu 8 km yürüyüş, ardından kahvaltı."]
+        startTime:
+          type: string
+          format: date-time
+          examples: ['2026-11-28T10:00:00+03:00']
+        durationMinutes:
+          type: integer
+          minimum: 15
+          maximum: 1440
+          examples: [180]
+        location:
+          $ref: '#/components/schemas/ListingLocationInput'
+        capacity:
+          type: integer
+          minimum: 2
+          maximum: 100
+          examples: [10]
+        difficulty:
+          $ref: '#/components/schemas/Level'
+        requirements:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [Rahat yürüyüş ayakkabısı ve su.]
+        cost:
+          $ref: '#/components/schemas/Cost'
+        joinMode:
+          $ref: '#/components/schemas/JoinMode'
+        audience:
+          $ref: '#/components/schemas/Audience'
+        restrictedUniversityId:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+
+    CancelListingResponse:
+      type: object
+      required: [listing, lateCancellation, notifiedUsers]
+      properties:
+        listing:
+          $ref: '#/components/schemas/ListingDetail'
+        lateCancellation:
+          type: boolean
+          description: Recorded as a late organizer cancellation (FR-37).
+          examples: [false]
+        notifiedUsers:
+          type: integer
+          minimum: 0
+          examples: [6]
+
+    Participant:
+      type: object
+      required: [user, joinRequestId, approvedAt, promotedFromWaitlist]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        joinRequestId:
+          $ref: '#/components/schemas/Uuid'
+        approvedAt:
+          $ref: '#/components/schemas/DateTime'
+        promotedFromWaitlist:
+          type: boolean
+          examples: [false]
+
+    ParseDescriptionRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 10
+          maxLength: 1000
+          description: Free-text description in Turkish or English.
+          examples: ["Bu cumartesi sabah 9'da Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."]
+
+    ListingDraft:
+      type: object
+      description: |
+        Form values filled from a description (FR-41). Unstated values are `null` and listed in
+        `unfilledFields`. The location is returned as a place name to search on the map; the client
+        lets the organizer pick the exact point.
+
+        The date and the time are also returned separately. `startTime` is filled only when both
+        `startDate` and `startTimeOfDay` are known (and together they are in the future). If only one
+        is known, the other one and `startTime` are `null` and listed in `unfilledFields`: “Saturday
+        morning” fills the date and leaves the time empty (US-27-S6).
+      required: [title, categoryId, description, startDate, startTimeOfDay, startTime, durationMinutes, locationQuery, capacity, difficulty, cost, unfilledFields]
+      properties:
+        title:
+          type: [string, 'null']
+          examples: [Belgrad Ormanı yürüyüşü]
+        categoryId:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        description:
+          type: [string, 'null']
+          description: The organizer's own text.
+          examples: ["Cumartesi sabah Belgrad Ormanı'nda 8 kişilik kolay bir yürüyüş, ücretsiz."]
+        startDate:
+          type: [string, 'null']
+          format: date
+          description: Date in Istanbul time, today or later. `null` if it is not stated.
+          examples: ['2026-11-28']
+        startTimeOfDay:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: Time of day in Istanbul time, `HH:MM` (24 hours). `null` if no exact time is stated.
+          examples: [null]
+        startTime:
+          description: |
+            Start in `+03:00`. `null` unless both `startDate` and `startTimeOfDay` are known and the
+            start is in the future.
+          examples: [null]
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+        durationMinutes:
+          type: [integer, 'null']
+          examples: [null]
+        locationQuery:
+          type: [string, 'null']
+          examples: [Belgrad Ormanı]
+        capacity:
+          type: [integer, 'null']
+          examples: [8]
+        difficulty:
+          oneOf:
+            - $ref: '#/components/schemas/Level'
+            - type: 'null'
+        cost:
+          oneOf:
+            - $ref: '#/components/schemas/Cost'
+            - type: 'null'
+        unfilledFields:
+          type: array
+          items:
+            type: string
+            enum: [title, categoryId, description, startDate, startTimeOfDay, startTime, durationMinutes, locationQuery, capacity, difficulty, cost]
+          examples: [[startTimeOfDay, startTime, durationMinutes]]
+
+    # ───────── participation ─────────
+    JoinRequestStatus:
+      type: string
+      description: |
+        Request states from the Requirements Specification (section 2.1 notes), plus `removed`
+        (removed by the organizer after approval, FR-25), which the specification does not name yet.
+      enum: [pending, approved, waitlisted, offered, rejected, expired, withdrawn, removed]
+      examples: [pending]
+
+    WaitlistOffer:
+      type: object
+      description: Active offer of a free place (FR-25); the place is reserved until `expiresAt`.
+      required: [offeredAt, expiresAt]
+      properties:
+        offeredAt:
+          $ref: '#/components/schemas/DateTime'
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+
+    ListingRef:
+      type: object
+      required: [id, title, startTime, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+          examples: [Belgrad Ormanı sabah yürüyüşü]
+        startTime:
+          $ref: '#/components/schemas/DateTime'
+        status:
+          $ref: '#/components/schemas/ListingStatus'
+
+    JoinRequestCreate:
+      type: object
+      properties:
+        message:
+          type: [string, 'null']
+          maxLength: 300
+          examples: ["Merhaba, ilk yürüyüşüm olacak, katılabilir miyim?"]
+
+    JoinRequest:
+      type: object
+      required: [id, listing, applicant, message, status, waitlistPosition, offer, promotedFromWaitlist, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        listing:
+          $ref: '#/components/schemas/ListingRef'
+        applicant:
+          $ref: '#/components/schemas/UserSummary'
+        message:
+          type: [string, 'null']
+          examples: ["Merhaba, ilk yürüyüşüm olacak, katılabilir miyim?"]
+        status:
+          $ref: '#/components/schemas/JoinRequestStatus'
+        waitlistPosition:
+          type: [integer, 'null']
+          minimum: 1
+          description: Position on the waitlist while `waitlisted`.
+          examples: [2]
+        offer:
+          oneOf:
+            - $ref: '#/components/schemas/WaitlistOffer'
+            - type: 'null'
+        promotedFromWaitlist:
+          type: boolean
+          examples: [false]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        updatedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    JoinRequestPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/JoinRequest'
+
+    WithdrawResponse:
+      type: object
+      required: [joinRequest, lastMinuteCancellation]
+      properties:
+        joinRequest:
+          $ref: '#/components/schemas/JoinRequest'
+        lastMinuteCancellation:
+          type: boolean
+          description: Recorded as a last-minute cancellation (FR-26, FR-37).
+          examples: [false]
+
+    # ───────── clubs ─────────
+    ClubStatus:
+      type: string
+      enum: [pending, active, rejected]
+      examples: [active]
+
+    ClubRole:
+      type: string
+      enum: [admin, member]
+      examples: [member]
+
+    MembershipRequestStatus:
+      type: string
+      enum: [pending, accepted, rejected]
+      examples: [pending]
+
+    ClubCreateRequest:
+      type: object
+      required: [name, universityId, description]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 100
+          examples: [İTÜ Dağcılık Kulübü]
+        universityId:
+          $ref: '#/components/schemas/Uuid'
+        description:
+          type: string
+          minLength: 10
+          maxLength: 2000
+          examples: ["Hafta sonu yürüyüşleri, kamp ve tırmanış eğitimleri."]
+
+    Club:
+      type: object
+      required: [id, name, university, description, logoUrl, memberCount, status, createdAt, viewer]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          examples: [İTÜ Dağcılık Kulübü]
+        university:
+          $ref: '#/components/schemas/UniversityRef'
+        description:
+          type: string
+          examples: ["Hafta sonu yürüyüşleri, kamp ve tırmanış eğitimleri."]
+        logoUrl:
+          type: [string, 'null']
+          format: uri
+          examples: [https://cdn.example.com/clubs/itu-dagcilik.png]
+        memberCount:
+          type: integer
+          minimum: 0
+          examples: [42]
+        status:
+          $ref: '#/components/schemas/ClubStatus'
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        viewer:
+          type: object
+          description: The caller's relation to the club (`none` for visitors).
+          required: [role, membershipRequestStatus]
+          properties:
+            role:
+              type: string
+              enum: [admin, member, none]
+              examples: [none]
+            membershipRequestStatus:
+              oneOf:
+                - $ref: '#/components/schemas/MembershipRequestStatus'
+                - type: 'null'
+
+    ClubPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Club'
+
+    ClubMember:
+      type: object
+      required: [user, role, joinedAt]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        role:
+          $ref: '#/components/schemas/ClubRole'
+        joinedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    ClubMemberPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ClubMember'
+
+    ClubMemberUpdate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/ClubRole'
+
+    MembershipRequestCreate:
+      type: object
+      properties:
+        message:
+          type: [string, 'null']
+          maxLength: 300
+          examples: ["Merhaba, kulübe katılmak istiyorum."]
+
+    MembershipRequest:
+      type: object
+      required: [id, clubId, user, message, status, createdAt, decidedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        clubId:
+          $ref: '#/components/schemas/Uuid'
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        message:
+          type: [string, 'null']
+          examples: ["Merhaba, kulübe katılmak istiyorum."]
+        status:
+          $ref: '#/components/schemas/MembershipRequestStatus'
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        decidedAt:
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+
+    MembershipRequestPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MembershipRequest'
+
+    # ───────── message board (Detaylandırılacak) ─────────
+    MessageCreate:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          examples: ["Otoparkta 8:45'te buluşalım mı?"]
+
+    Message:
+      type: object
+      description: '**Detaylandırılacak.** `author` is `null` for a deleted user (FR-06).'
+      required: [id, author, body, moderationStatus, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        author:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        body:
+          type: [string, 'null']
+          description: '`null` if the message was deleted or is hidden for the caller (under review or removed).'
+          examples: ["Otoparkta 8:45'te buluşalım mı?"]
+        moderationStatus:
+          $ref: '#/components/schemas/ModerationStatus'
+        deleted:
+          type: boolean
+          default: false
+          description: '`true` only in the answers to `changedSince` (FR-32).'
+          examples: [false]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        updatedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    MessageList:
+      type: object
+      required: [items, nextCursor, syncedAt]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+        nextCursor:
+          description: Next `after` value; `null` if there are no more messages or with `changedSince`.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        syncedAt:
+          description: Server time of this answer; the next `changedSince`.
+          allOf:
+            - $ref: '#/components/schemas/DateTime'
+
+    # ───────── ratings (Detaylandırılacak) ─────────
+    AttendanceStatus:
+      type: string
+      enum: [attended, no_show, unmarked]
+      examples: [attended]
+
+    Attendance:
+      type: object
+      description: '**Detaylandırılacak.**'
+      required: [windowClosesAt, finalized, entries]
+      properties:
+        windowClosesAt:
+          $ref: '#/components/schemas/DateTime'
+        finalized:
+          type: boolean
+          examples: [false]
+        entries:
+          type: array
+          items:
+            type: object
+            required: [user, status]
+            properties:
+              user:
+                $ref: '#/components/schemas/UserSummary'
+              status:
+                $ref: '#/components/schemas/AttendanceStatus'
+
+    AttendanceUpdate:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [userId, status]
+            properties:
+              userId:
+                $ref: '#/components/schemas/Uuid'
+              status:
+                type: string
+                enum: [attended, no_show]
+                examples: [no_show]
+
+    RatingTasks:
+      type: object
+      description: '**Detaylandırılacak.**'
+      required: [windowOpen, windowClosesAt, attendees]
+      properties:
+        windowOpen:
+          type: boolean
+          examples: [true]
+        windowClosesAt:
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+        attendees:
+          type: array
+          items:
+            type: object
+            required: [user, ratedByMe]
+            properties:
+              user:
+                $ref: '#/components/schemas/UserSummary'
+              ratedByMe:
+                type: boolean
+                examples: [false]
+
+    RatingCreate:
+      type: object
+      required: [rateeId, stars]
+      properties:
+        rateeId:
+          $ref: '#/components/schemas/Uuid'
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          examples: [5]
+
+    Rating:
+      type: object
+      description: '**Detaylandırılacak.** Returned only to the rater.'
+      required: [id, rateeId, stars, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        rateeId:
+          $ref: '#/components/schemas/Uuid'
+        stars:
+          type: integer
+          minimum: 1
+          maximum: 5
+          examples: [5]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    DisputeCreate:
+      type: object
+      required: [explanation]
+      properties:
+        explanation:
+          type: string
+          minLength: 10
+          maxLength: 500
+          examples: ["Oradaydım, organizatör beni yanlış işaretledi."]
+
+    Dispute:
+      type: object
+      description: '**Detaylandırılacak.**'
+      required: [id, listingId, status, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        listingId:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [pending, accepted, rejected]
+          examples: [pending]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    # ───────── recommendations ─────────
+    Recommendations:
+      type: object
+      required: [basis, items]
+      properties:
+        basis:
+          type: string
+          enum: [interests, interests_and_history]
+          description: '`interests` for users who have not joined any activity yet (FR-40).'
+          examples: [interests_and_history]
+        items:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/ListingSummary'
+
+    # ───────── notifications (Detaylandırılacak) ─────────
+    NotificationType:
+      type: string
+      description: Event types of FR-27, and `participant_left` (US-21-S1).
+      enum:
+        - join_request_received
+        - membership_request_received
+        - join_request_approved
+        - join_request_rejected
+        - join_request_expired
+        - join_request_waitlisted
+        - waitlist_offer
+        - waitlist_offer_expired
+        - participant_removed
+        - participant_left
+        - listing_changed
+        - listing_cancelled
+        - listing_removed
+        - new_message
+        - activity_reminder
+        - rating_window_opened
+        - marked_no_show
+        - dispute_decided
+        - club_request_decided
+        - content_under_review
+        - content_restored
+        - content_removed
+        - account_suspended
+        - account_banned
+        - account_reinstated
+      examples: [join_request_approved]
+
+    Notification:
+      type: object
+      description: '**Detaylandırılacak.**'
+      required: [id, type, title, body, target, readAt, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          $ref: '#/components/schemas/NotificationType'
+        title:
+          type: string
+          examples: [İsteğin onaylandı]
+        body:
+          type: string
+          examples: [Belgrad Ormanı sabah yürüyüşü etkinliğine katılımın onaylandı.]
+        target:
+          type: object
+          description: What the client opens when the notification is tapped.
+          properties:
+            listingId:
+              oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+            clubId:
+              oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+            joinRequestId:
+              oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+        readAt:
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    NotificationPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items, unreadCount]
+          properties:
+            unreadCount:
+              type: integer
+              minimum: 0
+              examples: [3]
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Notification'
+
+    NotificationPreferences:
+      type: object
+      description: |
+        **Detaylandırılacak.** In requests, types that are not listed keep push enabled. Responses
+        list every `NotificationType`.
+      required: [push]
+      properties:
+        push:
+          type: array
+          items:
+            type: object
+            required: [type, enabled]
+            properties:
+              type:
+                $ref: '#/components/schemas/NotificationType'
+              enabled:
+                type: boolean
+                examples: [false]
+
+    PushTokenRequest:
+      type: object
+      required: [token, platform]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 200
+          examples: ["ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"]
+        platform:
+          type: string
+          enum: [android, ios]
+          examples: [android]
+
+    # ───────── reports & moderation (Detaylandırılacak) ─────────
+    ReportCreate:
+      type: object
+      required: [targetType, targetId, reason]
+      properties:
+        targetType:
+          type: string
+          enum: [listing, message, user]
+          examples: [listing]
+        targetId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          enum: [spam, harassment, unsafe_behaviour, fake_listing, other]
+          examples: [fake_listing]
+        comment:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [Bu ilan başka bir sitedeki reklamın kopyası.]
+
+    Report:
+      type: object
+      description: '**Detaylandırılacak.**'
+      required: [id, status, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [open, resolved]
+          examples: [open]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    QueueItemKind:
+      type: string
+      enum: [report, flagged_content, club_request, no_show_dispute]
+      examples: [flagged_content]
+
+    QueueItem:
+      type: object
+      description: '**Detaylandırılacak.** Flagged-content categories follow the moderation service (FR-44).'
+      required: [id, kind, status, subject, concernedUser, reason, reportCount, availableActions, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/QueueItemKind'
+        status:
+          type: string
+          enum: [open, resolved]
+          examples: [open]
+        subject:
+          type: object
+          required: [type, id, preview]
+          properties:
+            type:
+              type: string
+              enum: [listing, message, bio, user, club, no_show]
+              examples: [listing]
+            id:
+              $ref: '#/components/schemas/Uuid'
+            preview:
+              type: string
+              examples: ["Ucuz iPhone satılık, DM at"]
+        concernedUser:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        reason:
+          type: string
+          description: Report reason, moderation category (safe, spam, harassment_or_hate, sexual, dangerous) or dispute text.
+          examples: [spam]
+        reportCount:
+          type: integer
+          minimum: 0
+          description: Number of reports about the same target (only for `report`).
+          examples: [0]
+        availableActions:
+          type: array
+          items:
+            type: string
+            enum: [restore, remove, approve, reject, accept, suspend, ban]
+          examples: [[restore, remove, suspend, ban]]
+        decision:
+          type: [string, 'null']
+          description: '`null` while the item is open.'
+          enum: [restore, remove, approve, reject, suspend, ban, null]
+          examples: [null]
+        decisionReason:
+          type: [string, 'null']
+          examples: [null]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    ModerationQueuePage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/QueueItem'
+
+    CaseDecision:
+      type: object
+      required: [action, reason]
+      properties:
+        action:
+          type: string
+          enum: [restore, remove]
+          examples: [remove]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          examples: [Spam içerik.]
+
+    ApproveRejectDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+          examples: [approve]
+        reason:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [null]
+
+    AcceptRejectDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [accept, reject]
+          examples: [accept]
+        reason:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [Diğer katılımcılar kullanıcının orada olduğunu doğruladı.]
+
+    SuspensionRequest:
+      type: object
+      required: [type, reason]
+      properties:
+        type:
+          type: string
+          enum: [temporary, permanent]
+          examples: [temporary]
+        until:
+          description: Required for `temporary`.
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          examples: [Tekrarlanan taciz şikâyetleri.]
+
+    Suspension:
+      type: object
+      description: '**Detaylandırılacak.**'
+      required: [userId, status, until, cancelledListings]
+      properties:
+        userId:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [suspended, banned]
+          examples: [suspended]
+        until:
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+        cancelledListings:
+          type: integer
+          minimum: 0
+          examples: [1]
+
+    UniversityDomain:
+      type: object
+      required: [id, domain, university]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        domain:
+          type: string
+          examples: [itu.edu.tr]
+        university:
+          $ref: '#/components/schemas/UniversityRef'
+
+    UniversityDomainCreate:
+      type: object
+      description: |
+        Exactly one of `universityId` (existing university) and `universityName` (first domain of a
+        new university, US-41-S1) is sent.
+      required: [domain]
+      oneOf:
+        - required: [universityId]
+        - required: [universityName]
+      properties:
+        domain:
+          type: string
+          maxLength: 253
+          pattern: '^[a-z0-9.-]+\.[a-z]{2,}$'
+          examples: [boun.edu.tr]
+        universityId:
+          $ref: '#/components/schemas/Uuid'
+        universityName:
+          type: string
+          minLength: 2
+          maxLength: 120
+          examples: [Boğaziçi Üniversitesi]
+
+    Keyword:
+      type: object
+      required: [id, keyword, category, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        keyword:
+          type: string
+          examples: [bedava iphone]
+        category:
+          type: string
+          enum: [spam, harassment_or_hate, sexual, dangerous]
+          examples: [spam]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    KeywordCreate:
+      type: object
+      required: [keyword, category]
+      properties:
+        keyword:
+          type: string
+          minLength: 2
+          maxLength: 100
+          examples: [bedava iphone]
+        category:
+          type: string
+          enum: [spam, harassment_or_hate, sexual, dangerous]
+          examples: [spam]
+
+    KeywordPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Keyword'
+
+    AuditEntry:
+      type: object
+      required: [id, moderator, action, targetType, targetId, reason, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        moderator:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        action:
+          type: string
+          enum: [restore, remove, suspend, ban, reinstate, club_approve, club_reject, dispute_accept, dispute_reject, domain_add, domain_remove, keyword_add, keyword_remove]
+          examples: [remove]
+        targetType:
+          type: string
+          examples: [listing]
+        targetId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: [string, 'null']
+          examples: [Spam içerik.]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    AuditEntryPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditEntry'
