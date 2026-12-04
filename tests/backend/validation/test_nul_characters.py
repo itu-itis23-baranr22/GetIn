@@ -127,12 +127,20 @@ def _models(annotation) -> list[type[BaseModel]]:
     return [model for argument in get_args(annotation) for model in _models(argument)]
 
 
+def _api_routes(routes):
+    """The API routes of an app, also those of included routers."""
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield route
+        elif (router := getattr(route, "original_router", None)) is not None:  # FastAPI >= 0.165
+            yield from _api_routes(router.routes)
+
+
 def test_every_request_body_is_made_of_camel_models():
     """A request body, or a model inside one, that is not a CamelModel would let NUL through."""
     bodies = [
         (f"{','.join(sorted(route.methods))} {route.path}", param.field_info.annotation)
-        for route in create_app().routes
-        if isinstance(route, APIRoute)
+        for route in _api_routes(create_app().routes)
         for param in route.dependant.body_params
     ]
     assert len(bodies) > 20  # the walk finds the request bodies
