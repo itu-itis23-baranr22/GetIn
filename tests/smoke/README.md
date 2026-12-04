@@ -72,7 +72,7 @@ Yerel backend'e karşı çalıştırmak için:
 
 ## GitHub Actions
 
-`.github/workflows/smoke.yml`, Actions sekmesinden **Smoke (canlı)** > **Run workflow** ile
+`.github/workflows/e2e-live.yml`, Actions sekmesinden **E2E (canlı)** > **Run workflow** ile
 elle başlatılır. API ve web adresi formda değiştirilebilir. Hesap bilgileri repo secret'larından
 okunur: `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `SMOKE_EMAIL_2`, `SMOKE_PASSWORD_2`. Secret
 tanımlanmamışsa yalnızca okuma ve web kontrolleri çalışır.
@@ -83,13 +83,7 @@ tanımlanmamışsa yalnızca okuma ve web kontrolleri çalışır.
 (bellek içi SQLite) karşı çalıştırır. Böylece API değişip betik kırılırsa backend testlerinde
 görülür. Bu testler normal backend test paketiyle birlikte çalışır.
 
-## Kapsam dışı
+## Daha kapsamlı testler
 
-Aşağıdakiler bu betikte yok, #54'ün elle yapılan uçtan uca senaryolarında denenmeli:
-
-- Mobil uygulama (EAS build).
-- Şifre sıfırlama e-postası (Brevo).
-- Açıklamadan ilan formu doldurma ve öneriler (Gemini).
-- Moderasyon paneli, kulüpler, öğrenci doğrulama.
-- Push bildirimleri.
-- Yoklama ve puanlama: etkinliğin bitmesini beklemek gerekiyor.
+Kabul senaryolarını (US-xx-Sy) uçtan uca deneyen API ve web testleri, yerel yığın ve senaryo
+kataloğu için: [`tests/e2e/README.md`](../e2e/README.md).

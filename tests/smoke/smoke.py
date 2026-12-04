@@ -83,6 +83,10 @@ class CheckFailed(Exception):
     pass
 
 
+class SkipCheck(Exception):
+    """Kontrol bu ortamda anlamsız (ör. AI günlük sınırı doldu); başarısız sayılmaz."""
+
+
 def expect(condition: bool, message: str) -> None:
     if not condition:
         raise CheckFailed(message)
@@ -134,6 +138,9 @@ class Smoke:
         """Bir kontrolü çalıştırır; geçtiyse True. Hata diğer kontrolleri durdurmaz."""
         try:
             detail = step()
+        except SkipCheck as reason:
+            self.report.add("SKIP", name, str(reason))
+            return False
         except CheckFailed as error:
             self.report.add("FAIL", name, str(error))
             return False
