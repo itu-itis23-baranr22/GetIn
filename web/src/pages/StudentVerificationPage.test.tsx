@@ -212,4 +212,74 @@ describe('geç gelen yanıtlar (oturum değişimi)', () => {
     expect(screen.queryByText(/ada@itu\.edu\.tr/)).not.toBeInTheDocument()
     expect(screen.getByText('Not verified yet')).toBeInTheDocument()
   })
+
+  it('ilk isteğin geç gelen yanıtı, daha yeni bir adrese istenen linki geri almaz', async () => {
+    let calls = 0
+    let answerFirst!: (response: Response) => void
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      [REQUEST]: () => {
+        calls += 1
+        if (calls === 1) return new Promise<Response>((resolve) => (answerFirst = resolve))
+        return jsonResponse({ email: 'second@itu.edu.tr', expiresAt: '2999-01-01T10:05:00+03:00' }, 202)
+      },
+    })
+    const router = renderApp('/profile/verify')
+
+    // İlk adres için istek bekliyor; kullanıcı profile dönüp başka bir adres için yeniden istiyor.
+    await send('first@itu.edu.tr')
+    await router.navigate('/profile')
+    await screen.findByRole('heading', { name: 'Ada Lovelace' })
+    await router.navigate('/profile/verify')
+    await screen.findByRole('heading', { name: 'Verify your student status' })
+    await send('second@itu.edu.tr')
+    expect(await screen.findByRole('status')).toHaveTextContent('We sent a link to second@itu.edu.tr')
+
+    // İlk isteğin yanıtı en son geliyor.
+    await act(async () => {
+      answerFirst(jsonResponse({ email: 'first@itu.edu.tr', expiresAt: '2999-01-01T10:00:00+03:00' }, 202))
+    })
+    await router.navigate('/profile')
+
+    expect(
+      await screen.findByText('Verification link sent to second@itu.edu.tr. Check your inbox.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/first@itu\.edu\.tr/)).not.toBeInTheDocument()
+  })
+
+  it('önceki hesabın geç gelen 401 yanıtı yeni hesabın oturumunu kapatmaz', async () => {
+    const BOB = { ...USER, id: '99999999-9999-4999-8999-999999999999', email: 'bob@example.com', displayName: 'Bob Builder' }
+    let answer!: (response: Response) => void
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      [REQUEST]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+      'POST /auth/login': jsonResponse({
+        accessToken: 'bob-token',
+        tokenType: 'bearer',
+        expiresAt: '2999-01-01T00:00:00+03:00',
+        user: BOB,
+      }),
+    })
+    const router = renderApp('/profile/verify')
+
+    await send('ada@itu.edu.tr')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await router.navigate('/login')
+    await userEvent.type(await screen.findByLabelText('Email'), 'bob@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'correct-horse')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
+
+    // Ada'nın isteği, Bob giriş yaptıktan sonra 401 dönüyor.
+    await act(async () => {
+      answer(problem(401, 'UNAUTHENTICATED', 'Sign in again.'))
+    })
+
+    expect(screen.getByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('getin-auth')!).token).toBe('bob-token')
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
 })

@@ -3,7 +3,7 @@ import { AuthContext, type AuthContextValue, type AuthStatus } from '@/auth/auth
 import { setUnauthorizedHandler } from '@/lib/api'
 import * as authApi from '@/lib/auth-api'
 import type { CurrentUser, LoginInput, RegisterInput } from '@/lib/auth-api'
-import { clearSession, loadSession, saveSession } from '@/lib/auth-storage'
+import { clearSession, loadSession, saveSession, sessionGeneration } from '@/lib/auth-storage'
 
 interface AuthState {
   status: AuthStatus
@@ -41,7 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // açıkken (ya da doğrulanırken) kullanıcı çıkış yapmış olur; oturum yokken gelenler
     // (ör. giriş formundaki yanlış şifre) durumu değiştirmez. İstekte token olup olmaması
     // önemli değil, çünkü süresi sayfa açıkken dolan token isteğe hiç eklenmez.
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((requestGeneration) => {
+      // İstek başka bir oturumdayken atılmışsa (o arada çıkış/giriş yapıldı) bu oturumu ilgilendirmez.
+      if (requestGeneration !== sessionGeneration()) return
       if (stateRef.current.status === 'anonymous') return
       clearSession()
       commit(ANONYMOUS)

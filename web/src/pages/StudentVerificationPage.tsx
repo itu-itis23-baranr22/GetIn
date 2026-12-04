@@ -17,6 +17,14 @@ function formatDateTime(iso: string): string {
   })
 }
 
+/** `candidate` bekleyen linkten daha yeni mi? (Sunucu her yeni link için daha geç bir son kullanma zamanı verir.) */
+function isNewerLink(
+  candidate: { expiresAt: string },
+  pending: { expiresAt: string } | null,
+): boolean {
+  return !pending || Date.parse(candidate.expiresAt) > Date.parse(pending.expiresAt)
+}
+
 /** Okul e-postasını doğrulatma ekranı (US-07): form, bekleyen link ve doğrulanmış durumları. */
 export default function StudentVerificationPage() {
   const { user, updateUser } = useAuth()
@@ -42,8 +50,12 @@ export default function StudentVerificationPage() {
     try {
       const result = await requestStudentVerification(email.trim())
       // Yanıt gelene kadar çıkış yapılıp başka hesapla girildiyse o hesabın profiline dokunulmaz.
+      // Başka bir istek (ör. formdan çıkıp başka adresle yapılan) daha yeni bir link oluşturduysa,
+      // bu geç gelen yanıt onu eski adrese çevirmesin: sunucu yalnızca en son linki geçerli tutar.
       updateUser((current) =>
-        current.id === startedFor ? { ...current, pendingStudentVerification: result } : current,
+        current.id === startedFor && isNewerLink(result, current.pendingStudentVerification)
+          ? { ...current, pendingStudentVerification: result }
+          : current,
       )
       setSentTo(result.email)
     } catch (caught) {
