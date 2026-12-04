@@ -72,6 +72,12 @@ def listing_summary(
     return ListingSummary(**_summary_values(listing, status), club=club, distance_km=distance)
 
 
+def club_badge(listing: Listing) -> ClubBadge | None:
+    """FR-16.1: resmi etkinlikte kulübün adı ve rozeti."""
+    club = listing.club
+    return ClubBadge(id=club.id, name=club.name, logo_url=club.logo_url) if club else None
+
+
 def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
     status = listing_service.effective_status(listing, clock.now())
     exact = None
@@ -88,6 +94,7 @@ def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
         restricted_university=(
             UniversityRef(id=university.id, name=university.name) if university else None
         ),
+        club=club_badge(listing),
         viewer=viewer_relation(listing, viewer),
         moderation_status=listing.moderation_status,
         created_at=listing.created_at,

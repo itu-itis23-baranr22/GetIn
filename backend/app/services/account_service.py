@@ -20,7 +20,8 @@ Silmede yapılanlar:
 - Bildirimler, push tercihleri ve cihaz token'ları silinir (FR-06.1); silinmiş hesabın
   cihazına push gitmez. Başkalarının bildirimlerinde ad saklanmaz (Notification.text);
   orada da "Deleted user" görünür.
-- Kulüp üyelikleri silinir; onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
+- Kulüp üyelikleri ve üyelik istekleri silinir. Son yöneticiyse en eski üye yönetici olur; başka
+  üye yoksa kulüp kapanır (FR-15.5, #40). Onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
   moderasyon kuyruğundan çıkar (#51).
 
 Henüz olmayan modüller geldiğinde eklenecek adımlar:
@@ -66,6 +67,9 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     db.refresh(user, with_for_update={"of": User, "key_share": True})
     if user.is_deleted:
         raise unauthenticated()
+
+    # Kulüpler ilanlardan önce kilitlenir (club_service ile aynı sıra: kullanıcı, kulüp, ilan).
+    club_service.lock_clubs_of(db, user.id)
 
     now = clock.now()
 

@@ -736,6 +736,7 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             JoinRequest.status.in_(ACTIVE_STATUSES),
             or_(JoinRequest.status != S.APPROVED, Listing.start_time > now),
         )
+        .order_by(JoinRequest.listing_id)
     ).all()
     for listing_id in listing_ids:
         listing = _lock_listing(db, listing_id)
@@ -744,6 +745,35 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             _set_status(request, S.WITHDRAWN, now)  # son dakika iptali yazılmaz
         refresh(listing, now)
     return len(listing_ids)
+
+
+def withdraw_from_club_events(
+    db: Session, club_id: uuid.UUID, user_id: uuid.UUID, now: datetime
+) -> None:
+    """Kulüpten ayrılan veya çıkarılan üye (FR-16.2, US-14-S3): kulübün yalnızca üyelere açık
+    yaklaşan etkinliklerindeki cevaplanmamış istekleri, bekleme listesi sırası ve teklifleri
+    cezasız düşer. Onaylanmış katılımı kalır; organizatör isterse çıkarabilir.
+
+    İlan satırları aynı sırayla kilitlenir. Kulüp üyeliği, bu kilitler alındıktan sonra silinmeli:
+    o sırada gelen katılım isteği kilitte bekler ve üyeliğin silindiğini görür. Commit çağırana
+    aittir.
+    """
+    listing_ids = db.scalars(
+        select(Listing.id)
+        .where(
+            Listing.club_id == club_id,
+            Listing.audience == Audience.CLUB_MEMBERS,
+            Listing.status.in_((ListingStatus.OPEN, ListingStatus.FULL)),
+            Listing.start_time > now,
+        )
+        .order_by(Listing.id)
+    ).all()
+    for listing_id in listing_ids:
+        listing = _lock_listing(db, listing_id)
+        request = next((r for r in listing.join_requests if r.applicant_id == user_id), None)
+        if request is not None and request.status in (S.PENDING, S.WAITLISTED, S.OFFERED):
+            _set_status(request, S.WITHDRAWN, now)
+            refresh(listing, now)
 
 
 def refresh_listings_of(db: Session, user_id: uuid.UUID, now: datetime) -> None:
