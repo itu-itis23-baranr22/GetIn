@@ -22,6 +22,9 @@ export default function Navbar() {
           Get<span className="text-primary">In</span>
         </Link>
         <span className="flex-1" />
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/discover">Discover</Link>
+        </Button>
         <ThemeToggle />
         {/* Oturum doğrulanırken (loading) yanlış düğmeler görünmesin diye hiçbiri gösterilmez. */}
         {status === 'anonymous' && (
