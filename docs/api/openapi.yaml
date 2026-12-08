@@ -2311,6 +2311,33 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /moderation/suspensions:
+    get:
+      tags: [moderation]
+      operationId: listSuspensions
+      summary: List suspended and banned users
+      description: |
+        **FR:** FR-50.3, NFR-20.
+
+        Moderators only. Newest decision first. Suspensions that have already ended and deleted
+        accounts are not listed. An account is reinstated with
+        `DELETE /moderation/users/{userId}/suspension`.
+      x-requirements: [FR-50, NFR-20]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Suspended and banned users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuspendedUserPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /moderation/users/{userId}/suspension:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -2323,7 +2350,12 @@ paths:
 
         The user can no longer sign in and their upcoming listings are cancelled with notifications.
         A ban also keeps a protected record of the user's addresses (FR-56).
-      x-requirements: [FR-50, FR-56, FR-27, NFR-20]
+
+        The decision closes only the open reports about the user (`subject.type: user`). Open reports
+        and flags about the user's listings and messages stay in the queue: they still need a content
+        decision (restore or remove), so the author is told what happened to the content (FR-49.2,
+        UC-19).
+      x-requirements: [FR-50, FR-56, FR-27, FR-49, NFR-20]
       requestBody:
         required: true
         content:
@@ -4533,13 +4565,16 @@ components:
         targetId:
           $ref: '#/components/schemas/Uuid'
         reason:
-          type: string
-          enum: [spam, harassment, unsafe_behaviour, fake_listing, other]
-          examples: [fake_listing]
+          $ref: '#/components/schemas/ReportReason'
         comment:
           type: [string, 'null']
           maxLength: 500
           examples: [Bu ilan başka bir sitedeki reklamın kopyası.]
+
+    ReportReason:
+      type: string
+      enum: [spam, harassment, unsafe_behaviour, fake_listing, other]
+      examples: [fake_listing]
 
     Report:
       type: object
@@ -4563,7 +4598,7 @@ components:
     QueueItem:
       type: object
       description: '**Detaylandırılacak.** Flagged-content categories follow the moderation service (FR-44).'
-      required: [id, kind, status, subject, concernedUser, reason, reportCount, availableActions, createdAt]
+      required: [id, kind, status, subject, concernedUser, reason, reportCount, reports, availableActions, createdAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4599,6 +4634,14 @@ components:
           minimum: 0
           description: Number of reports about the same target (only for `report`).
           examples: [0]
+        reports:
+          type: array
+          description: |
+            The reports of a `report` item with their reporters, oldest first (US-30-S1, FR-48).
+            Empty for the other kinds. `reason` above stays the reason of the first report.
+          items:
+            $ref: '#/components/schemas/QueueReport'
+          examples: [[]]
         availableActions:
           type: array
           items:
@@ -4613,6 +4656,26 @@ components:
         decisionReason:
           type: [string, 'null']
           examples: [null]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    QueueReport:
+      type: object
+      description: One report in a moderation queue item. `reporter` is `null` if the account was deleted.
+      required: [id, reporter, reason, comment, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        reporter:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        reason:
+          $ref: '#/components/schemas/ReportReason'
+        comment:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [Bu ilan başka bir sitedeki reklamın kopyası.]
         createdAt:
           $ref: '#/components/schemas/DateTime'
 
@@ -4685,6 +4748,48 @@ components:
           minLength: 1
           maxLength: 500
           examples: [Tekrarlanan taciz şikâyetleri.]
+
+    SuspendedUser:
+      type: object
+      description: |
+        A suspended or banned account (FR-50.3). `until` is `null` for a ban. `decidedBy` and
+        `decidedAt` come from the latest suspend or ban entry of the audit log (NFR-20); `decidedBy`
+        is `null` if that moderator's account was deleted.
+      required: [user, status, until, reason, decidedBy, decidedAt]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        status:
+          type: string
+          enum: [suspended, banned]
+          examples: [suspended]
+        until:
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+        reason:
+          type: [string, 'null']
+          maxLength: 500
+          examples: [Tekrarlanan spam ilanlar.]
+        decidedBy:
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        decidedAt:
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
+
+    SuspendedUserPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SuspendedUser'
 
     Suspension:
       type: object
