@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
@@ -138,7 +139,16 @@ function MessageItem({ message, own, byOrganizer, onDelete }: MessageItemProps) 
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-semibold">
-            {own ? 'You' : name}
+            {message.author ? (
+              <Link
+                to={own ? '/profile' : `/users/${encodeURIComponent(message.author.id)}`}
+                className="hover:underline focus-visible:underline"
+              >
+                {own ? 'You' : name}
+              </Link>
+            ) : (
+              name
+            )}
             {byOrganizer && ' · Organizer'}
           </span>
           <time dateTime={message.createdAt} className="text-xs text-muted-foreground">

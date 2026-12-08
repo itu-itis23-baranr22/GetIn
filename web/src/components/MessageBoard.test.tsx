@@ -182,6 +182,24 @@ describe('US-23: mesaj panosu', () => {
     expect(row('I will be there.').querySelector('time')).toHaveTextContent('28 Nov, 09:00')
   })
 
+  it('yazar adı açık profile bağlanır; silinmiş kullanıcıda bağlantı olmaz', async () => {
+    board.add('I will be there.', MERT)
+    board.add('From a deleted account', null)
+    const router = await openBoard()
+
+    expect(within(row('From a deleted account')).queryByRole('link')).toBeNull()
+    await user.click(within(row('I will be there.')).getByRole('link', { name: 'Mert Participant' }))
+    expect(router.state.location.pathname).toBe('/users/mert')
+  })
+
+  it('kendi adıma tıklayınca /profile açılır', async () => {
+    board.add('Looking forward to it.', ME)
+    const router = await openBoard()
+
+    await user.click(within(row('Looking forward to it.')).getByRole('link', { name: 'You' }))
+    expect(router.state.location.pathname).toBe('/profile')
+  })
+
   it('US-23-S1: gönderilen mesaj yoklama beklemeden görünür ve alan boşalır', async () => {
     await openBoard()
     expect(screen.getByText('No messages yet.')).toBeInTheDocument()
