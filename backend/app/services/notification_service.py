@@ -1,0 +1,497 @@
+"""Bildirimler (WBS-9.2, #42; FR-27 – FR-29, US-22, US-38).
+
+* `notify()` uygulama içi bildirimi yazar; commit çağırana aittir. Böylece bildirim, onu
+  doğuran değişiklikle aynı işlemde kaydedilir: değişiklik geri alınırsa bildirim de oluşmaz.
+* Başka bir kullanıcının adı metne yazılmaz, `actor_id` verilir (FR-06.1). Metin adın devamı
+  olarak yazılır (`"Yürüyüş" etkinliğine katıldı.`); ad okunurken eklenir (Notification.text).
+* Push "outbox" düzeniyle gönderilir: `deliver_pending_pushes()` bekleyen bildirimleri
+  kayıtlı cihazlara yollar; hata olursa artan aralıklarla yeniden dener (US-22-S4).
+  Kullanıcının kapattığı türlerde push gönderilmez, uygulama içi bildirim yine oluşur (US-38).
+* `send_reminders()` onaylı katılımcılara başlangıçtan 24 ve 2 saat önce hatırlatır (FR-29).
+"""
+
+import uuid
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core import clock
+from app.core.errors import ApiError
+from app.models.listing import Listing, ListingStatus, ModerationStatus
+from app.models.notification import (
+    DisabledPushType,
+    Notification,
+    NotificationType,
+    PushStatus,
+    PushToken,
+)
+from app.models.participation import JoinRequest, JoinRequestStatus
+from app.models.user import User
+from app.schemas.common import ISTANBUL
+from app.services.push import PushMessage, PushSender
+
+T = NotificationType
+
+# US-22-S4: başarısız push 5 kez, 1-2-4-8-16 dakika arayla yeniden denenir.
+MAX_PUSH_ATTEMPTS = 5
+PUSH_RETRY_BASE = timedelta(minutes=1)
+# FR-29: başlangıçtan 24 ve 2 saat önce hatırlatma. En kısa süre önce gelir: pencereler iç içe
+# olduğu için ilana yalnızca içinde bulunduğu en dar pencerenin hatırlatması gider.
+REMINDERS = ((timedelta(hours=2), "2h"), (timedelta(hours=24), "24h"))
+
+
+# ───────── bildirim yazma ─────────
+
+
+def notify(
+    db: Session,
+    user_id: uuid.UUID,
+    type: NotificationType,
+    title: str,
+    body: str,
+    *,
+    listing_id: uuid.UUID | None = None,
+    join_request_id: uuid.UUID | None = None,
+    club_id: uuid.UUID | None = None,
+    actor_id: uuid.UUID | None = None,
+    dedup_key: str | None = None,
+) -> Notification | None:
+    # Bildirimin bağlandığı ilan ve istek aynı işlemde yeni eklenmiş olabilir; ilişki tanımı
+    # olmadığı için SQLAlchemy sırayı bilmez. Önce onlar yazılsın (yabancı anahtarlar).
+    db.flush()
+    # FR-06.1: silinmiş hesaba bildirim yazılmaz (ör. geçmiş etkinliğin panosundaki yeni mesaj).
+    recipient = db.get(User, user_id)
+    if recipient is None or recipient.is_deleted:
+        return None
+    now = clock.now()
+    notification = Notification(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        type=type.value,
+        title=title,
+        body=body,
+        listing_id=listing_id,
+        join_request_id=join_request_id,
+        club_id=club_id,
+        actor_id=actor_id,
+        dedup_key=dedup_key,
+        push_status=PushStatus.PENDING.value,
+        push_attempts=0,
+        push_next_attempt_at=now,
+        created_at=now,
+    )
+    db.add(notification)
+    return notification
+
+
+def _when(listing: Listing) -> str:
+    return listing.start_time.astimezone(ISTANBUL).strftime("%d.%m.%Y %H:%M")
+
+
+def _for_request(db: Session, request: JoinRequest, type: NotificationType, title: str, body: str):
+    return notify(
+        db,
+        request.applicant_id,
+        type,
+        title,
+        body,
+        listing_id=request.listing_id,
+        join_request_id=request.id,
+    )
+
+
+# FR-27 olayları. Metinler kullanıcıya gösterilir; istemci `type` ile ayrım yapar.
+
+
+def request_received(db: Session, listing: Listing, request: JoinRequest) -> None:
+    approved = request.status is JoinRequestStatus.APPROVED
+    notify(
+        db,
+        listing.organizer_id,
+        T.JOIN_REQUEST_RECEIVED,
+        "Yeni katılımcı" if approved else "Yeni katılım isteği",
+        f'"{listing.title}" etkinliğine katıldı.'
+        if approved
+        else f'"{listing.title}" etkinliğine katılmak istiyor.',
+        listing_id=listing.id,
+        join_request_id=request.id,
+        actor_id=request.applicant.id,
+    )
+
+
+def membership_requested(
+    db: Session, club_id: uuid.UUID, club_name: str, admin_ids: list[uuid.UUID], user_id: uuid.UUID
+) -> None:
+    """FR-27.1, US-34-S2: kulüp yöneticilerine."""
+    for admin_id in admin_ids:
+        notify(
+            db,
+            admin_id,
+            T.MEMBERSHIP_REQUEST_RECEIVED,
+            "Yeni üyelik isteği",
+            f'"{club_name}" kulübüne üye olmak istiyor.',
+            club_id=club_id,
+            actor_id=user_id,
+        )
+
+
+def request_approved(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.JOIN_REQUEST_APPROVED,
+        "İsteğin onaylandı",
+        f'"{listing.title}" etkinliğine katılımın onaylandı ({_when(listing)}).',
+    )
+
+
+def request_rejected(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.JOIN_REQUEST_REJECTED,
+        "İsteğin kabul edilmedi",
+        f'"{listing.title}" etkinliğine katılım isteğin kabul edilmedi.',
+    )
+
+
+def request_waitlisted(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.JOIN_REQUEST_WAITLISTED,
+        "Bekleme listesine alındın",
+        f'"{listing.title}" doldu; yer açılırsa sana teklif edilecek.',
+    )
+
+
+def request_expired(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.JOIN_REQUEST_EXPIRED,
+        "İsteğin sona erdi",
+        f'"{listing.title}" başladı; isteğin yanıtlanmadan sona erdi.',
+    )
+
+
+def offer_made(db: Session, listing: Listing, request: JoinRequest) -> None:
+    deadline = request.offer_expires_at.astimezone(ISTANBUL).strftime("%H:%M")
+    _for_request(
+        db,
+        request,
+        T.WAITLIST_OFFER,
+        "Sana bir yer açıldı",
+        f'"{listing.title}" etkinliğinde yer açıldı. Saat {deadline}\'e kadar onayla.',
+    )
+
+
+def offer_expired(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.WAITLIST_OFFER_EXPIRED,
+        "Teklifin süresi doldu",
+        f'"{listing.title}" için sana ayrılan yerin süresi doldu.',
+    )
+
+
+def participant_removed(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.PARTICIPANT_REMOVED,
+        "Etkinlikten çıkarıldın",
+        f'Organizatör seni "{listing.title}" etkinliğinden çıkardı.',
+    )
+
+
+def participant_left(db: Session, listing: Listing, request: JoinRequest) -> None:
+    notify(
+        db,
+        listing.organizer_id,
+        T.PARTICIPANT_LEFT,
+        "Bir katılımcı ayrıldı",
+        f'"{listing.title}" etkinliğinden ayrıldı.',
+        listing_id=listing.id,
+        join_request_id=request.id,
+        actor_id=request.applicant.id,
+    )
+
+
+def listing_changed(db: Session, listing: Listing) -> None:
+    """FR-11: tarih, saat veya yer değişince onaylı katılımcılara."""
+    for request in _approved(listing):
+        _for_request(
+            db,
+            request,
+            T.LISTING_CHANGED,
+            "Etkinlik değişti",
+            f'"{listing.title}" etkinliğinin zamanı veya yeri değişti: {_when(listing)}.',
+        )
+
+
+def listing_cancelled(db: Session, listing: Listing) -> int:
+    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner."""
+    affected = [
+        r
+        for r in listing.join_requests
+        if r.status
+        in (JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED)
+    ]
+    for request in affected:
+        _for_request(
+            db,
+            request,
+            T.LISTING_CANCELLED,
+            "Etkinlik iptal edildi",
+            f'"{listing.title}" ({_when(listing)}) iptal edildi.',
+        )
+    return len(affected)
+
+
+def content_under_review(db: Session, listing: Listing) -> None:
+    """FR-45: işaretlenen ilanın organizatörüne."""
+    notify(
+        db,
+        listing.organizer_id,
+        T.CONTENT_UNDER_REVIEW,
+        "İlanın incelemede",
+        f'"{listing.title}" bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.',
+        listing_id=listing.id,
+    )
+
+
+def _approved(listing: Listing) -> list[JoinRequest]:
+    return [r for r in listing.join_requests if r.status is JoinRequestStatus.APPROVED]
+
+
+# ───────── hatırlatmalar (FR-29) ─────────
+
+
+def _remaining(listing: Listing, now: datetime) -> str:
+    minutes = max(1, round((listing.start_time - now) / timedelta(minutes=1)))
+    if minutes < 60:
+        return f"{minutes} dakika"
+    return f"{(minutes + 30) // 60} saat"
+
+
+def send_reminders(db: Session, now: datetime) -> int:
+    """Başlangıcına 24 veya 2 saatten az kalan ilanların onaylı katılımcılarına birer hatırlatma.
+
+    Her (ilan, katılımcı, süre) için bir kez gönderilir (`dedup_key`). Son 2 saatte onaylanan
+    katılımcıya 24 saat hatırlatması gitmez; metinde gerçekten kalan süre yazar. Gönderilen
+    sayıyı döner.
+    """
+    sent = 0
+    window_start = now
+    for before, label in REMINDERS:
+        listings = db.scalars(
+            select(Listing).where(
+                Listing.status.in_([ListingStatus.OPEN, ListingStatus.FULL]),
+                Listing.moderation_status != ModerationStatus.REMOVED,
+                Listing.start_time > window_start,
+                Listing.start_time <= now + before,
+            )
+        ).all()
+        window_start = now + before
+        for listing in listings:
+            for request in _approved(listing):
+                key = f"reminder:{label}:{listing.id}:{request.applicant_id}"
+                if db.scalar(select(Notification.id).where(Notification.dedup_key == key)):
+                    continue
+                notify(
+                    db,
+                    request.applicant_id,
+                    T.ACTIVITY_REMINDER,
+                    "Etkinlik yaklaşıyor",
+                    f'"{listing.title}" yaklaşık {_remaining(listing, now)} sonra başlıyor '
+                    f"({_when(listing)}).",
+                    listing_id=listing.id,
+                    join_request_id=request.id,
+                    dedup_key=key,
+                )
+                sent += 1
+    try:
+        db.commit()
+    except IntegrityError:  # Başka bir örnek aynı hatırlatmayı aynı anda yazdı.
+        db.rollback()
+    return sent
+
+
+# ───────── push gönderimi (FR-28) ─────────
+
+
+def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit: int = 100) -> int:
+    """Bekleyen bildirimleri push olarak gönderir; gönderilen sayıyı döner."""
+    pending = db.scalars(
+        select(Notification)
+        .where(
+            Notification.push_status == PushStatus.PENDING.value,
+            Notification.push_next_attempt_at <= now,
+        )
+        .order_by(Notification.created_at)
+        .limit(limit)
+    ).all()
+    delivered = 0
+    for notification in pending:
+        disabled = db.get(DisabledPushType, (notification.user_id, notification.type))
+        tokens = list(
+            db.scalars(select(PushToken.token).where(PushToken.user_id == notification.user_id))
+        )
+        if disabled is not None or not tokens:
+            notification.push_status = PushStatus.SKIPPED.value
+            continue
+        message = PushMessage(
+            tokens=tokens,
+            title=notification.title,
+            body=notification.text,
+            data={
+                key: str(value)
+                for key, value in (
+                    ("notificationId", notification.id),
+                    ("type", notification.type),
+                    ("listingId", notification.listing_id),
+                    ("joinRequestId", notification.join_request_id),
+                )
+                if value is not None
+            },
+        )
+        try:
+            sender.send(message)
+        except Exception:
+            notification.push_attempts += 1
+            if notification.push_attempts >= MAX_PUSH_ATTEMPTS:
+                notification.push_status = PushStatus.FAILED.value
+            else:
+                delay = PUSH_RETRY_BASE * 2 ** (notification.push_attempts - 1)
+                notification.push_next_attempt_at = now + delay
+            continue
+        notification.push_status = PushStatus.SENT.value
+        delivered += 1
+    db.commit()
+    return delivered
+
+
+# ───────── kullanıcı uç noktaları ─────────
+
+
+def list_for_user(
+    db: Session, user_id: uuid.UUID, unread_only: bool, page: int, page_size: int
+) -> tuple[list[Notification], int, int]:
+    """(sayfadaki bildirimler, toplam, okunmamış sayısı); en yeni önce."""
+    base = select(Notification).where(Notification.user_id == user_id)
+    if unread_only:
+        base = base.where(Notification.read_at.is_(None))
+    total = db.scalar(select(func.count()).select_from(base.subquery()))
+    unread = db.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+    )
+    items = db.scalars(
+        base.order_by(Notification.created_at.desc(), Notification.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return list(items), total, unread
+
+
+def mark_read(db: Session, user_id: uuid.UUID, notification_id: uuid.UUID) -> None:
+    notification = db.get(Notification, notification_id)
+    if notification is None or notification.user_id != user_id:
+        raise ApiError(404, "NOT_FOUND", "Not found", "This notification does not exist.")
+    if notification.read_at is None:
+        notification.read_at = clock.now()
+        db.commit()
+
+
+def mark_all_read(db: Session, user_id: uuid.UUID) -> None:
+    db.execute(
+        update(Notification)
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .values(read_at=clock.now())
+    )
+    db.commit()
+
+
+def delete_all_for_user(db: Session, user_id: uuid.UUID) -> None:
+    """Hesap silmede (FR-06.1): bildirimler, push tercihleri ve cihaz token'ları silinir;
+    silinmiş hesabın cihazına push gitmez. Commit çağırana aittir."""
+    db.execute(delete(Notification).where(Notification.user_id == user_id))
+    db.execute(delete(DisabledPushType).where(DisabledPushType.user_id == user_id))
+    db.execute(delete(PushToken).where(PushToken.user_id == user_id))
+
+
+def disabled_types(db: Session, user_id: uuid.UUID) -> set[str]:
+    return set(db.scalars(select(DisabledPushType.type).where(DisabledPushType.user_id == user_id)))
+
+
+def set_preferences(db: Session, user_id: uuid.UUID, prefs: dict[NotificationType, bool]) -> None:
+    """Listede olmayan türler açık kalır (API sözleşmesi)."""
+    db.execute(delete(DisabledPushType).where(DisabledPushType.user_id == user_id))
+    for type, enabled in prefs.items():
+        if not enabled:
+            db.add(DisabledPushType(user_id=user_id, type=type.value))
+    db.commit()
+
+
+def register_token(db: Session, user_id: uuid.UUID, token: str, platform: str) -> None:
+    """Aynı token için tekrar çağrılabilir; token başka hesaptaysa bu hesaba geçer."""
+    record = db.get(PushToken, token)
+    if record is None:
+        db.add(PushToken(token=token, user_id=user_id, platform=platform, updated_at=clock.now()))
+    else:
+        record.user_id = user_id
+        record.platform = platform
+        record.updated_at = clock.now()
+    db.commit()
+
+
+def remove_token(db: Session, user_id: uuid.UUID, token: str) -> None:
+    db.execute(delete(PushToken).where(PushToken.token == token, PushToken.user_id == user_id))
+    db.commit()
+
+
+# ───────── mesaj panosu (#45) ─────────
+
+
+def new_message(
+    db: Session, listing: Listing, recipient_ids: list[uuid.UUID], author_id: uuid.UUID
+) -> None:
+    """Panodaki diğer üyelere. Okunmamış bir `new_message` bildirimi varsa yenisi eklenmez:
+    hareketli bir panoda kullanıcı her mesaj için ayrı bildirim almaz."""
+    for user_id in recipient_ids:
+        unread = db.scalar(
+            select(Notification.id).where(
+                Notification.user_id == user_id,
+                Notification.listing_id == listing.id,
+                Notification.type == T.NEW_MESSAGE.value,
+                Notification.read_at.is_(None),
+            )
+        )
+        if unread is None:
+            notify(
+                db,
+                user_id,
+                T.NEW_MESSAGE,
+                "Yeni mesaj",
+                f'"{listing.title}" panosuna yazdı.',
+                listing_id=listing.id,
+                actor_id=author_id,
+            )
+
+
+def message_under_review(db: Session, listing: Listing, author_id: uuid.UUID) -> None:
+    """FR-45: işaretlenen mesajın yazarına."""
+    notify(
+        db,
+        author_id,
+        T.CONTENT_UNDER_REVIEW,
+        "Mesajın incelemede",
+        f'"{listing.title}" panosuna yazdığın mesaj bir moderatör inceleyene kadar '
+        "diğer üyelere gösterilmiyor.",
+        listing_id=listing.id,
+    )

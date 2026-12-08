@@ -1,0 +1,79 @@
+"""Arka plan görevi (#42): uygulama çalışırken düzenli aralıklarla zamana bağlı işleri yapar.
+
+* Süresi dolan teklifler ve başlayan ilanlardaki bekleyen istekler (FR-25, US-18-S7)
+* Etkinlik hatırlatmaları (FR-29)
+* Bekleyen push bildirimleri ve yeniden denemeler (FR-28, US-22-S4)
+* Öneriler için ilan ve kategori embedding'leri (#35; services/listing_embeddings.py); servis
+  art arda hata verirse yalnızca bu adım bazı turları atlar (listing_embeddings.Backoff)
+
+Ayrı bir cron servisi gerekmez: Render'daki örnek uyuyup uyandığında birikenler işlenir.
+Birden çok örnek çalışsa da güvenlidir: ilanlar satır kilidiyle, hatırlatmalar `dedup_key`
+ile korunur; push bir bildirim için en kötü durumda iki kez gidebilir.
+"""
+
+import asyncio
+import contextlib
+import logging
+
+from anyio import to_thread
+
+from app.core import clock
+from app.core.config import get_settings
+from app.core.database import SessionLocal
+from app.recommendations import Embedder, build_embedder
+from app.services import listing_embeddings, notification_service, participation_service
+from app.services.push import PushSender, build_push_sender
+
+log = logging.getLogger(__name__)
+
+
+def run_once(
+    push_sender: PushSender | None = None,
+    embedder: Embedder | None = None,
+    embedding_backoff: listing_embeddings.Backoff | None = None,
+) -> None:
+    """Tüm zamana bağlı işleri bir kez çalıştırır; her iş kendi oturumunu kullanır.
+    `embedder` yoksa (API anahtarı yok) embedding adımı atlanır. `embedding_backoff` turdan tura
+    taşınır: servis art arda hata verince yalnızca embedding adımı bazı turları atlar."""
+    sender = push_sender or build_push_sender()
+    for name, job in (
+        (
+            "refresh listings",
+            lambda db: participation_service.refresh_due_listings(db, clock.now()),
+        ),
+        ("reminders", lambda db: notification_service.send_reminders(db, clock.now())),
+        ("push", lambda db: notification_service.deliver_pending_pushes(db, sender, clock.now())),
+        (
+            "embeddings",
+            lambda db: listing_embeddings.refresh(db, embedder, clock.now(), embedding_backoff),
+        ),
+    ):
+        try:
+            with SessionLocal() as db:
+                job(db)
+        except Exception:
+            log.exception("background job failed: %s", name)
+
+
+async def _loop(interval: float) -> None:
+    sender = build_push_sender()
+    embedder = build_embedder()
+    backoff = listing_embeddings.Backoff()
+    while True:
+        await to_thread.run_sync(run_once, sender, embedder, backoff)
+        await asyncio.sleep(interval)
+
+
+@contextlib.asynccontextmanager
+async def background_jobs(app):  # noqa: ARG001  (FastAPI lifespan imzası)
+    settings = get_settings()
+    task = None
+    if settings.background_jobs_enabled:
+        task = asyncio.create_task(_loop(settings.background_jobs_interval_seconds))
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task

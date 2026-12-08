@@ -6,11 +6,12 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import text
 
-from app.api.deps import get_moderation_service
-from app.core.config import Settings
+from app.api.deps import get_text_classifier
 from app.models.category import Category, category_id_for
+from app.models.moderation import ModerationKeyword
 from app.models.university import University
-from app.moderation import build_moderation_service
+from app.moderation import DEFAULT_KEYWORDS
+from app.moderation.text import normalize
 from app.recommendations.default_categories import DEFAULT_CATEGORIES
 
 from ..auth import conftest as auth_fixtures
@@ -49,11 +50,27 @@ def seed_categories(session_factory):
 
 
 @pytest.fixture(autouse=True)
-def keyword_moderation(client):
-    """Gemini'ye istek gitmesin: yalnızca anahtar kelime listesiyle denetim (FR-46)."""
-    service = build_moderation_service(settings=Settings(gemini_api_key=None))
-    client.app.dependency_overrides[get_moderation_service] = lambda: service
-    return service
+def keyword_moderation(client, session_factory):
+    """Gemini'ye istek gitmesin: yalnızca anahtar kelime listesiyle denetim (FR-46). Liste,
+    migration 0007'deki gibi varsayılan kelimelerle doldurulur."""
+    client.app.dependency_overrides[get_text_classifier] = lambda: None
+    with session_factory() as db:
+        seen = set()
+        for keyword in DEFAULT_KEYWORDS:
+            key = normalize(keyword.text)
+            if key in seen:
+                continue
+            seen.add(key)
+            db.add(
+                ModerationKeyword(
+                    id=uuid.uuid4(),
+                    keyword=keyword.text,
+                    normalized=key,
+                    category=keyword.category.value,
+                    created_at=datetime.now(UTC),
+                )
+            )
+        db.commit()
 
 
 @pytest.fixture

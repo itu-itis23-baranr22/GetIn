@@ -38,14 +38,6 @@ describe('routes (giriş yapmamış)', () => {
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('şifremi unuttum bağlantısı yer tutucu sayfaya gider', async () => {
-    renderApp('/login')
-
-    await userEvent.click(screen.getByRole('link', { name: 'Forgot password?' }))
-
-    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeInTheDocument()
-  })
-
   it('tema düğmesi koyudan açığa geçirir', async () => {
     renderApp('/')
 
@@ -90,6 +82,21 @@ describe('routes (giriş yapmış)', () => {
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Profile' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  it('navbar’daki Profile bağlantısı kendi profile götürür', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      'GET /categories': jsonResponse({ items: [] }),
+    })
+    const router = renderApp('/profile/edit')
+    await screen.findByRole('heading', { name: 'Edit profile' })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Profile' }))
+
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile')
   })
 
   it('istekler kayıtlı token ile Authorization başlığı taşır', async () => {

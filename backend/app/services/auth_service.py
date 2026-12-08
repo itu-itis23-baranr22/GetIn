@@ -19,7 +19,7 @@ from app.core.security import (
 from app.models.user import User, UserRole
 from app.repositories import auth_records, users
 from app.schemas.auth import LoginRequest, RegisterRequest
-from app.services import bans
+from app.services import bans, moderation_admin
 
 # FR-02: 15 dakika içinde 5 hatalı denemeden sonra 15 dakika kilit.
 MAX_FAILED_ATTEMPTS = 5
@@ -91,6 +91,9 @@ def login(db: Session, data: LoginRequest) -> tuple[User, AccessToken]:
             "Sign-in failed",
             "Email address or password is wrong",
         )
+    # FR-50: askıya alınmış veya banlanmış hesap giriş yapamaz. Şifre doğruysa söylenir.
+    if moderation_admin.is_suspended(user, now):
+        raise moderation_admin.suspended_error(user)
     return user, create_access_token(user.id)
 
 

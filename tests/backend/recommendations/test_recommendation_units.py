@@ -118,10 +118,21 @@ def test_gemini_embedder_logs_http_status_without_text(caplog):
     error.code = 429
     emb, _ = _embedder(error=error)
 
-    with caplog.at_level(logging.WARNING), pytest.raises(EmbeddingUnavailable):
+    with caplog.at_level(logging.WARNING), pytest.raises(EmbeddingUnavailable) as raised:
         emb.embed(["secret text"])
 
     assert "HTTP 429" in caplog.text and "secret text" not in caplog.text
+    # The background job waits longer after a quota error (services/listing_embeddings.py).
+    assert raised.value.status == 429
+
+
+def test_gemini_embedder_error_without_http_status_has_no_status():
+    emb, _ = _embedder(error=TimeoutError("timeout"))
+
+    with pytest.raises(EmbeddingUnavailable) as raised:
+        emb.embed(["a"])
+
+    assert raised.value.status is None
 
 
 def test_gemini_embedder_rejects_empty_text():

@@ -1,4 +1,5 @@
-"""ORM ilanını, bakan kullanıcıya göre ListingDetail yanıtına çevirir (FR-13)."""
+"""ORM ilanını, bakan kullanıcıya göre ListingDetail ya da ListingSummary yanıtına çevirir
+(FR-13)."""
 
 from app.core import clock
 from app.models.listing import Listing, ListingStatus
@@ -6,10 +7,12 @@ from app.models.participation import JoinRequestStatus
 from app.models.user import User
 from app.schemas.listing import (
     CategoryRef,
+    ClubBadge,
     CostOut,
     ExactLocationOut,
     GeoPoint,
     ListingDetail,
+    ListingSummary,
     PublicAreaOut,
     UniversityRef,
     UserSummary,
@@ -17,6 +20,62 @@ from app.schemas.listing import (
 )
 from app.schemas.user import VerifiedStudentBadge
 from app.services import listing_service, participation_service
+from app.services.geo import distance_km
+
+
+def _summary_values(listing: Listing, status: ListingStatus) -> dict:
+    """ListingSummary ve ListingDetail'in ortak alanları (FR-13: tam nokta yok)."""
+    return {
+        "id": listing.id,
+        "title": listing.title,
+        "category": CategoryRef(id=listing.category.id, name=listing.category.name),
+        "start_time": listing.start_time,
+        "duration_minutes": listing.duration_minutes,
+        "public_area": PublicAreaOut(
+            district=listing.area_district,
+            city=listing.area_city,
+            center=GeoPoint(lat=listing.area_center_lat, lng=listing.area_center_lng),
+        ),
+        "capacity": listing.capacity,
+        "places_left": max(listing.capacity - listing_service.taken_places(listing), 0),
+        "waitlist_only": status is ListingStatus.FULL,
+        "difficulty": listing.difficulty,
+        "cost": CostOut(
+            type=listing.cost_type,
+            amount_per_person=float(listing.cost_amount)
+            if listing.cost_amount is not None
+            else None,
+            currency="TRY" if listing.cost_amount is not None else None,
+        ),
+        "join_mode": listing.join_mode,
+        "audience": listing.audience,
+        "status": status,
+        "organizer": UserSummary(
+            id=listing.organizer.id,
+            display_name=listing.organizer.display_name,
+            verified_student=VerifiedStudentBadge.of(listing.organizer),
+        ),
+    }
+
+
+def listing_summary(
+    listing: Listing,
+    club: ClubBadge | None = None,
+    point: tuple[float, float] | None = None,
+) -> ListingSummary:
+    """Keşif, arama ve önerilerdeki görünüm; `club` resmi kulüp etkinliğinin rozeti. `point`
+    (enlem, boylam) verilirse ilçe merkezine tam km olarak mesafe de döner (FR-13.2)."""
+    status = listing_service.effective_status(listing, clock.now())
+    distance = None
+    if point is not None:
+        distance = round(distance_km(*point, listing.area_center_lat, listing.area_center_lng))
+    return ListingSummary(**_summary_values(listing, status), club=club, distance_km=distance)
+
+
+def club_badge(listing: Listing) -> ClubBadge | None:
+    """FR-16.1: resmi etkinlikte kulübün adı ve rozeti."""
+    club = listing.club
+    return ClubBadge(id=club.id, name=club.name, logo_url=club.logo_url) if club else None
 
 
 def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
@@ -28,41 +87,14 @@ def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
         )
     university = listing.restricted_university
     return ListingDetail(
-        id=listing.id,
-        title=listing.title,
-        category=CategoryRef(id=listing.category.id, name=listing.category.name),
-        start_time=listing.start_time,
-        duration_minutes=listing.duration_minutes,
-        public_area=PublicAreaOut(
-            district=listing.area_district,
-            city=listing.area_city,
-            center=GeoPoint(lat=listing.area_center_lat, lng=listing.area_center_lng),
-        ),
-        capacity=listing.capacity,
-        places_left=max(listing.capacity - listing_service.taken_places(listing), 0),
-        waitlist_only=status is ListingStatus.FULL,
-        difficulty=listing.difficulty,
-        cost=CostOut(
-            type=listing.cost_type,
-            amount_per_person=float(listing.cost_amount)
-            if listing.cost_amount is not None
-            else None,
-            currency="TRY" if listing.cost_amount is not None else None,
-        ),
-        join_mode=listing.join_mode,
-        audience=listing.audience,
-        status=status,
-        organizer=UserSummary(
-            id=listing.organizer.id,
-            display_name=listing.organizer.display_name,
-            verified_student=VerifiedStudentBadge.of(listing.organizer),
-        ),
+        **_summary_values(listing, status),
         description=listing.description,
         exact_location=exact,
         requirements=listing.requirements,
         restricted_university=(
             UniversityRef(id=university.id, name=university.name) if university else None
         ),
+        club=club_badge(listing),
         viewer=viewer_relation(listing, viewer),
         moderation_status=listing.moderation_status,
         created_at=listing.created_at,

@@ -4,25 +4,53 @@ buraya da import edin."""
 from app.models.auth import LoginAttempt, RevokedToken
 from app.models.base import Base
 from app.models.category import Category
+from app.models.club import Club, ClubMember, MembershipRequest
+from app.models.embedding import CategoryEmbedding, ListingEmbedding
 from app.models.listing import Listing
+from app.models.listing_parse import ListingParseRequest
+from app.models.message import BoardMessage
+from app.models.moderation import (
+    ModerationCaseRecord,
+    ModerationKeyword,
+    ModeratorAction,
+    Report,
+)
+from app.models.notification import DisabledPushType, Notification, PushToken
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.university import University, UniversityDomain
-from app.models.user import User, UserRole
+from app.models.user import BioStatus, ExperienceLevel, User, UserInterest, UserRole
 from app.models.verification import BannedEmail, PasswordResetToken, StudentVerificationRequest
 
 __all__ = [
+    "Report",
+    "ModeratorAction",
+    "ModerationKeyword",
+    "ModerationCaseRecord",
     "BannedEmail",
     "Base",
+    "BioStatus",
+    "BoardMessage",
     "Category",
+    "CategoryEmbedding",
+    "ListingEmbedding",
+    "Club",
+    "ClubMember",
+    "DisabledPushType",
+    "ExperienceLevel",
     "JoinRequest",
     "JoinRequestStatus",
     "Listing",
+    "ListingParseRequest",
     "LoginAttempt",
+    "MembershipRequest",
+    "Notification",
     "PasswordResetToken",
+    "PushToken",
     "RevokedToken",
     "StudentVerificationRequest",
     "University",
     "UniversityDomain",
     "User",
+    "UserInterest",
     "UserRole",
 ]

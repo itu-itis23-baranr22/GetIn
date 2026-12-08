@@ -8,6 +8,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from sqlalchemy import ColumnElement, and_, case, literal
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -29,7 +30,8 @@ from app.schemas.listing import (
     ListingUpdateRequest,
     LocationInput,
 )
-from app.services import participation_service
+from app.services import club_service, participation_service
+from app.services import notification_service as notices
 from app.services.geo import resolve_public_area
 
 # FR-55 (Should): kullanıcı başına günde en fazla 5 yeni ilan (İstanbul günü).
@@ -80,6 +82,20 @@ def effective_status(listing: Listing, now: datetime) -> ListingStatus:
     return listing.status
 
 
+def effective_status_sql(now: datetime) -> ColumnElement[ListingStatus]:
+    """effective_status'un SQL biçimi; ikisi birlikte değişmeli."""
+    status = Listing.status
+    final = status.in_((ListingStatus.CANCELLED, ListingStatus.COMPLETED))
+    hidden = Listing.moderation_status != ModerationStatus.VISIBLE
+    started = and_(status.in_((ListingStatus.OPEN, ListingStatus.FULL)), Listing.start_time <= now)
+    return case(
+        (final, status),
+        (hidden, literal(ListingStatus.UNDER_REVIEW, status.type)),
+        (started, literal(ListingStatus.STARTED, status.type)),
+        else_=status,
+    )
+
+
 def is_organizer(listing: Listing, user: User | None) -> bool:
     return user is not None and listing.organizer_id == user.id
 
@@ -96,6 +112,8 @@ def _is_visible_to(listing: Listing, viewer: User | None) -> bool:
     """FR-45: incelemedeki veya kaldırılmış ilanı yalnızca organizatör ve onaylılar görür."""
     if listing.moderation_status is ModerationStatus.VISIBLE:
         return listing.status is not ListingStatus.DRAFT or is_organizer(listing, viewer)
+    if listing.moderation_status is ModerationStatus.REMOVED:
+        return is_organizer(listing, viewer)  # US-31-S1: moderatörün kaldırdığı ilan
     return can_see_exact_location(listing, viewer)
 
 
@@ -133,10 +151,7 @@ def _resolve_audience(
     club_id: uuid.UUID | None,
 ) -> uuid.UUID | None:
     """FR-09, FR-16: kitle ile üniversite/kulüp alanlarının uyumu. Saklanacak üniversiteyi döner."""
-    if club_id is not None:
-        # Kulüp hesapları #40 (WBS-7.1) ile gelecek; o zamana kadar hiçbir kulüp yoktur.
-        raise field_error("clubId", "unknown_club", "This club does not exist.")
-    if audience is Audience.CLUB_MEMBERS:
+    if audience is Audience.CLUB_MEMBERS and club_id is None:
         raise field_error(
             "audience",
             "club_event_required",
@@ -196,7 +211,9 @@ def _apply_cost(listing: Listing, cost: CostInput) -> None:
     listing.cost_amount = cost.amount_per_person
 
 
-def _moderate(moderation: ModerationService, listing: Listing, *, is_edit: bool) -> None:
+def _moderate(
+    db: Session, moderation: ModerationService, listing: Listing, *, is_edit: bool
+) -> None:
     """FR-44, FR-45: işaretlenen ilan incelemeye alınır ve keşiften çıkar; silinmez."""
     text = "\n".join(
         part for part in (listing.title, listing.description, listing.requirements) if part
@@ -211,6 +228,8 @@ def _moderate(moderation: ModerationService, listing: Listing, *, is_edit: bool)
         )
     )
     if result.visibility is not Visibility.PUBLIC:
+        if listing.moderation_status is ModerationStatus.VISIBLE:
+            notices.content_under_review(db, listing)  # FR-45
         listing.moderation_status = ModerationStatus.UNDER_REVIEW
 
 
@@ -225,6 +244,8 @@ def create_listing(
     _check_start_time(data.start_time, now)
     _check_daily_limit(db, organizer, now)
     _check_category(db, data.category_id)
+    if data.club_id is not None:
+        club_service.check_can_publish(db, data.club_id, organizer)
     university_id = _resolve_audience(
         db, data.audience, data.restricted_university_id, data.club_id
     )
@@ -243,6 +264,7 @@ def create_listing(
         join_mode=data.join_mode,
         audience=data.audience,
         restricted_university_id=university_id,
+        club_id=data.club_id,
         status=ListingStatus.OPEN,
         moderation_status=ModerationStatus.VISIBLE,
         created_at=now,
@@ -250,9 +272,13 @@ def create_listing(
     )
     _apply_location(listing, data.location)
     _apply_cost(listing, data.cost)
-    _moderate(moderation, listing, is_edit=False)
-
     db.add(listing)
+    _moderate(db, moderation, listing, is_edit=False)
+    if data.club_id is not None:
+        # Moderasyon (yapay zekâ çağrısı) sürerken yöneticilik kalkmış olabilir: üye satırı
+        # kilitlenerek yeniden bakılır.
+        club_service.check_can_publish(db, data.club_id, organizer, lock=True)
+
     db.commit()
     db.refresh(listing)
     return listing
@@ -305,7 +331,18 @@ def update_listing(
         else:
             # Kitle değişince eski üniversite kısıtı kendiliğinden kalkar.
             university_id = None
-        listing.restricted_university_id = _resolve_audience(db, audience, university_id, None)
+        if listing.club_id is not None and (
+            (audience is Audience.CLUB_MEMBERS) != (listing.audience is Audience.CLUB_MEMBERS)
+        ):
+            # Sözleşme: kulüp üyelerine açık olma düzenlemeyle değişmez.
+            raise field_error(
+                "audience",
+                "club_members_fixed",
+                "Whether an event is limited to club members cannot be changed after publishing.",
+            )
+        listing.restricted_university_id = _resolve_audience(
+            db, audience, university_id, listing.club_id
+        )
         listing.audience = audience
 
     old_schedule = (listing.start_time, listing.duration_minutes)
@@ -337,7 +374,7 @@ def update_listing(
     )
 
     if (listing.title, listing.description, listing.requirements) != old_text:
-        _moderate(moderation, listing, is_edit=True)
+        _moderate(db, moderation, listing, is_edit=True)
 
     changed = (listing.start_time, listing.duration_minutes) != old_schedule or (
         listing.location_lat,
@@ -345,8 +382,9 @@ def update_listing(
         listing.location_address,
     ) != old_place
     if changed:
-        # FR-26: daha önce onaylananlar son dakika cezası almadan ayrılabilir. Bildirim (#42).
+        # FR-11: onaylı katılımcılara bildirim; FR-26: onlar son dakika cezası almadan ayrılabilir.
         listing.schedule_changed_at = now
+        notices.listing_changed(db, listing)
     # FR-23, US-36-S5: `open` moda geçince bekleyenler sırayla onaylanır; kapasite arttıysa
     # boş yerler bekleme listesine teklif edilir.
     participation_service.apply_listing_change(listing, now, opened=opened)
@@ -382,12 +420,26 @@ def cancel_listing(
         _approved_participant_count(listing) > 0
         and listing.start_time - now < LATE_CANCELLATION_WINDOW
     )
+    notified = cancel_without_check(db, listing, now, reason)
+    db.commit()
+    db.refresh(listing)
+    return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
+
+
+def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: str | None) -> int:
+    """İlanı iptal eder; organizatör ve zaman kontrolü çağırana aittir (cancel_listing, hesap
+    silme). Bildirimlerin (#42) tek yolu burasıdır. Commit çağırana aittir.
+
+    Onaylı, bekleme listesindeki ve teklif almış kullanıcı sayısını döner (FR-12).
+    """
     listing.status = ListingStatus.CANCELLED
     listing.cancelled_at = now
     listing.cancel_reason = reason or None
     listing.updated_at = now
-    db.commit()
-    db.refresh(listing)
-    # Onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim (#42).
-    notified = participation_service.notified_on_cancel(listing)
-    return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
+    # FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim.
+    return notices.listing_cancelled(db, listing)
+
+
+def can_view(listing: Listing, viewer: User | None) -> bool:
+    """İlan bu kullanıcıya gösterilebilir mi (moderasyon ve taslak kuralları, FR-45)."""
+    return _is_visible_to(listing, viewer)
