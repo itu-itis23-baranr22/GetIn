@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
 import PageLoader from '@/components/PageLoader'
+import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { getPublicProfile, type PublicProfile } from '@/lib/auth-api'
@@ -71,7 +72,7 @@ export default function PublicProfilePage() {
     <section className="mx-auto grid w-full max-w-2xl gap-8 py-12 md:py-20">
       <div className="flex items-center gap-5">
         <Avatar name={profile.displayName} photoUrl={profile.photoUrl} />
-        <div className="grid gap-1">
+        <div className="grid flex-1 gap-1">
           <h1 className="font-display text-4xl font-bold tracking-tight">{profile.displayName}</h1>
           {profile.verifiedStudent && (
             <p className="text-sm font-semibold text-secondary">
@@ -79,6 +80,7 @@ export default function PublicProfilePage() {
             </p>
           )}
         </div>
+        <ReportDialog targetType="user" targetId={profile.id} />
       </div>
 
       <dl className="rounded-card border bg-card px-6 text-card-foreground">

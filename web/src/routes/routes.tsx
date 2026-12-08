@@ -10,7 +10,13 @@ import RegisterPage from '@/pages/RegisterPage'
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
 import PrivacyPage from '@/pages/PrivacyPage'
 import ResetPasswordPage from '@/pages/ResetPasswordPage'
+import AuditLogPage from '@/pages/moderation/AuditLogPage'
+import KeywordsPage from '@/pages/moderation/KeywordsPage'
+import ModerationLayout from '@/pages/moderation/ModerationLayout'
+import ModerationQueuePage from '@/pages/moderation/ModerationQueuePage'
+import UniversityDomainsPage from '@/pages/moderation/UniversityDomainsPage'
 import GuestRoute from '@/routes/GuestRoute'
+import ModeratorRoute from '@/routes/ModeratorRoute'
 import ProtectedRoute from '@/routes/ProtectedRoute'
 
 /**
@@ -36,6 +42,22 @@ export const routes: RouteObject[] = [
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/edit', element: <ProfileEditPage /> },
           { path: 'users/:userId', element: <PublicProfilePage /> },
+          {
+            // Yalnızca moderatörler (FR-03); diğer kullanıcılar "Access denied" görür.
+            path: 'moderation',
+            element: <ModeratorRoute />,
+            children: [
+              {
+                element: <ModerationLayout />,
+                children: [
+                  { index: true, element: <ModerationQueuePage /> },
+                  { path: 'domains', element: <UniversityDomainsPage /> },
+                  { path: 'keywords', element: <KeywordsPage /> },
+                  { path: 'audit-log', element: <AuditLogPage /> },
+                ],
+              },
+            ],
+          },
         ],
       },
       // Şifre sıfırlama linki e-postadan gelir; oturum açık olsun olmasın açılabilir.
