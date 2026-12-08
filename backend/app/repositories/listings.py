@@ -1,10 +1,10 @@
 """İlan, kategori ve üniversite sorguları."""
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.models.category import Category
@@ -14,6 +14,23 @@ from app.models.university import University
 
 def get(db: Session, listing_id: uuid.UUID) -> Listing | None:
     return db.get(Listing, listing_id)
+
+
+def search(
+    db: Session,
+    conditions: Sequence[ColumnElement[bool]],
+    order_by: Sequence[ColumnElement],
+    offset: int,
+    limit: int,
+) -> tuple[list[Listing], int]:
+    """Koşullara uyan ilanların bir sayfası ve toplam sayısı."""
+    total = db.scalar(select(func.count()).select_from(Listing).where(*conditions))
+    if offset >= total:
+        return [], total
+    items = db.scalars(
+        select(Listing).where(*conditions).order_by(*order_by).offset(offset).limit(limit)
+    )
+    return list(items), total
 
 
 def count_created_since(db: Session, organizer_id: uuid.UUID, since: datetime) -> int:

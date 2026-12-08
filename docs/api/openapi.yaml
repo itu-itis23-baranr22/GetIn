@@ -30,9 +30,10 @@ info:
 
     ## Status of the groups
 
-    Auth, users and profiles, listings and search, participation and waitlist, and clubs are fully
-    specified with examples. Message board, ratings, notifications and moderation have their endpoints
-    and basic schemas but are marked **Detaylandırılacak** (to be detailed) and have short examples.
+    Auth, users and profiles, listings and search, participation and waitlist, clubs, and ratings
+    (attendance, ratings, no-show disputes, blocking) are fully specified. Message board,
+    notifications and moderation have their endpoints and basic schemas but are marked
+    **Detaylandırılacak** (to be detailed) and have short examples.
   contact:
     name: Iterate team (BLG 411E)
 
@@ -63,7 +64,11 @@ tags:
   - name: message-board
     description: "**Detaylandırılacak.** Per-listing message board (T-10)."
   - name: ratings
-    description: "**Detaylandırılacak.** Attendance, ratings and no-show disputes (T-11)."
+    description: |
+      Attendance, ratings and no-show disputes (T-11). Times are measured from the end of the
+      activity (`startTime + durationMinutes`): the organizer marks attendance until end + 24 h, then
+      attendance is final and the rating window opens; it closes at end + 72 h. A no-show can be
+      disputed until the rating window closes.
   - name: recommendations
     description: Personal recommendations (T-12).
   - name: notifications
@@ -536,7 +541,9 @@ paths:
         **FR:** FR-38.
 
         Idempotent. The blocked user no longer sees the blocker's listings and neither can send join
-        requests to the other's activities; activities both already joined are kept.
+        requests to the other's activities (`BLOCKED`); activities both already joined are kept.
+        Blocking yourself is refused with 422 (field `userId`, code `own_account`); an unknown or
+        deleted account is 404.
       x-requirements: [FR-38]
       responses:
         '204':
@@ -1019,7 +1026,9 @@ paths:
         date, time or location notifies approved participants (and lets them leave without a
         last-minute penalty, FR-26). The capacity cannot go below the number of places already taken
         (`CAPACITY_BELOW_PARTICIPANTS`). Changing `joinMode` to `open` approves pending requests while
-        places are free (FR-23). `clubId` and `audience: club_members` cannot be changed here.
+        places are free (FR-23). `clubId` cannot be changed here. For a club event, changing
+        `audience` to or from `club_members` is refused with 422 (field `audience`, code
+        `club_members_fixed`).
       x-requirements: [FR-11, FR-23, FR-44, FR-45, FR-26]
       requestBody:
         required: true
@@ -1513,7 +1522,11 @@ paths:
       tags: [clubs]
       operationId: listMembershipRequests
       summary: List membership requests
-      description: '**FR:** FR-15. Club administrators only. Oldest first.'
+      description: |
+        **FR:** FR-15.
+
+        Club administrators only. Oldest first. `INVALID_REQUEST_STATE` (409) if the club is not
+        active.
       x-requirements: [FR-15]
       parameters:
         - name: status
@@ -1535,6 +1548,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
     post:
       tags: [clubs]
       operationId: requestMembership
@@ -1543,7 +1558,9 @@ paths:
         **FR:** FR-17, FR-27.
 
         The club administrators are notified. Refused if the caller is already a member
-        (`ALREADY_MEMBER`) or has a pending request (`MEMBERSHIP_ALREADY_REQUESTED`).
+        (`ALREADY_MEMBER`), has a pending request (`MEMBERSHIP_ALREADY_REQUESTED`) or the club is not
+        active (`INVALID_REQUEST_STATE`). The requester is not notified of the decision; the result
+        is visible in `Club.viewer`.
       x-requirements: [FR-17, FR-27]
       requestBody:
         required: false
@@ -1575,7 +1592,11 @@ paths:
       tags: [clubs]
       operationId: acceptMembershipRequest
       summary: Accept a membership request
-      description: '**FR:** FR-15. Club administrators only; the requester becomes a member.'
+      description: |
+        **FR:** FR-15.
+
+        Club administrators only; the requester becomes a member. `INVALID_REQUEST_STATE` (409) if
+        the request was already decided or the club is not active.
       x-requirements: [FR-15]
       responses:
         '200':
@@ -1601,7 +1622,11 @@ paths:
       tags: [clubs]
       operationId: rejectMembershipRequest
       summary: Reject a membership request
-      description: '**FR:** FR-15. Club administrators only.'
+      description: |
+        **FR:** FR-15.
+
+        Club administrators only. `INVALID_REQUEST_STATE` (409) if the request was already decided or
+        the club is not active.
       x-requirements: [FR-15]
       responses:
         '200':
@@ -1626,7 +1651,11 @@ paths:
       tags: [clubs]
       operationId: listClubMembers
       summary: List club members
-      description: '**FR:** FR-15, FR-17. Administrators first, then by join date.'
+      description: |
+        **FR:** FR-15, FR-17.
+
+        Administrators first, then by join date. `INVALID_REQUEST_STATE` (409) if the club is not
+        active.
       x-requirements: [FR-15, FR-17]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -1642,6 +1671,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /clubs/{clubId}/members/me:
     parameters:
@@ -1665,7 +1696,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The caller is the last administrator (`LAST_ADMIN`) or not a member (`NOT_A_MEMBER`).
+          description: |
+            The caller is the last administrator (`LAST_ADMIN`), not a member (`NOT_A_MEMBER`), or the
+            club is not active (`INVALID_REQUEST_STATE`).
           content:
             application/problem+json:
               schema:
@@ -1689,6 +1722,7 @@ paths:
         **FR:** FR-15.
 
         Club administrators only. The last administrator cannot be demoted (`LAST_ADMIN`).
+        `INVALID_REQUEST_STATE` (409) if the club is not active.
       x-requirements: [FR-15]
       requestBody:
         required: true
@@ -1721,6 +1755,7 @@ paths:
         **FR:** FR-15.
 
         Club administrators only. The last administrator cannot be removed (`LAST_ADMIN`).
+        `INVALID_REQUEST_STATE` (409) if the club is not active.
       x-requirements: [FR-15]
       responses:
         '204':
@@ -1849,7 +1884,11 @@ paths:
       tags: [ratings]
       operationId: getAttendance
       summary: Get attendance of a completed listing
-      description: '**FR:** FR-33. **Detaylandırılacak.** Organizer only.'
+      description: |
+        **FR:** FR-33.
+
+        Organizer only (`FORBIDDEN`). Until attendance is final, participants not yet marked are
+        `unmarked`; after `windowClosesAt` they are shown as `attended`.
       x-requirements: [FR-33]
       responses:
         '200':
@@ -1869,10 +1908,14 @@ paths:
       operationId: markAttendance
       summary: Mark participants as attended or no-show
       description: |
-        **FR:** FR-33, FR-57, FR-27. **Detaylandırılacak.**
+        **FR:** FR-33, FR-57, FR-27.
 
-        Organizer only, within 24 hours after the end (`ATTENDANCE_WINDOW_CLOSED`). Unmarked
-        participants count as attended when the window ends.
+        Organizer only (`FORBIDDEN`), after the activity ends and within 24 hours of the end; before
+        the end, after the window or for a cancelled activity the answer is 409
+        `ATTENDANCE_WINDOW_CLOSED`. A participant can be marked again while the window is open.
+        Unmarked participants count as attended when the window ends. A participant newly marked
+        `no_show` gets a `marked_no_show` notification with the right to dispute. Field errors
+        (422): `entries.{i}.userId` with `not_a_participant` or `duplicate`.
       x-requirements: [FR-33, FR-57, FR-27]
       requestBody:
         required: true
@@ -1906,9 +1949,11 @@ paths:
       operationId: getMyRatingTasks
       summary: Attendees I can still rate
       description: |
-        **FR:** FR-34, FR-35. **Detaylandırılacak.**
+        **FR:** FR-34, FR-35.
 
-        Only shows whether the caller has rated each attendee, never the stars received.
+        Only shows whether the caller has rated each attendee, never the stars received. The organizer
+        and approved participants may call it; others and participants marked `no_show` get 403
+        `NOT_AN_ATTENDEE`. `attendees` is empty until attendance is final.
       x-requirements: [FR-34, FR-35]
       responses:
         '200':
@@ -1932,10 +1977,11 @@ paths:
       operationId: rateAttendee
       summary: Rate another attendee
       description: |
-        **FR:** FR-34, FR-35, FR-36. **Detaylandırılacak.**
+        **FR:** FR-34, FR-35, FR-36.
 
-        Attendees only, once per other attendee, while the rating window is open
-        (`NOT_AN_ATTENDEE`, `ALREADY_RATED`, `RATING_WINDOW_CLOSED`).
+        Attendees only (403 `NOT_AN_ATTENDEE`), once per other attendee (409 `ALREADY_RATED`), while
+        the rating window is open (409 `RATING_WINDOW_CLOSED`). Field errors (422): `rateeId` with
+        `own_account` or `not_an_attendee`.
       x-requirements: [FR-34, FR-35, FR-36]
       requestBody:
         required: true
@@ -1969,9 +2015,12 @@ paths:
       operationId: disputeNoShow
       summary: Dispute a no-show marking
       description: |
-        **FR:** FR-57, FR-48. **Detaylandırılacak.**
+        **FR:** FR-57, FR-48.
 
-        Only the participant marked as no-show, until the rating window closes; one dispute per listing.
+        Only the participant marked as no-show (403 `FORBIDDEN`), until the rating window closes (409
+        `RATING_WINDOW_CLOSED`); one dispute per listing (409 `DISPUTE_ALREADY_EXISTS`). The dispute
+        goes to the moderation queue as `no_show_dispute`. If the organizer corrects the marking to
+        `attended` first, the pending dispute is accepted automatically.
       x-requirements: [FR-57, FR-48]
       requestBody:
         required: true
@@ -2233,7 +2282,12 @@ paths:
       tags: [moderation]
       operationId: decideDispute
       summary: Accept or reject a no-show dispute
-      description: '**FR:** FR-57, FR-36, FR-27, NFR-20. **Detaylandırılacak.** An accepted dispute removes the no-show and recalculates the trust score.'
+      description: |
+        **FR:** FR-57, FR-36, FR-27, NFR-20.
+
+        An accepted dispute removes the no-show and recalculates the trust score. The user gets a
+        `dispute_decided` notification either way, and the decision is written to the audit log
+        (`dispute_accept` / `dispute_reject`). 409 `INVALID_REQUEST_STATE` if already decided.
       x-requirements: [FR-57, FR-36, FR-27, NFR-20]
       requestBody:
         required: true
@@ -3391,18 +3445,14 @@ components:
     Category:
       type: object
       description: |
-        `id` is derived from `key` (`uuid5`, fixed namespace), so it is the same in every environment.
+        `id` is derived from the category's internal key (`uuid5`, fixed namespace), so it is the
+        same in every environment.
       required: [id, name, description]
       properties:
         id:
           type: string
           format: uuid
           examples: [acf3dc9b-9dc2-5ba2-8515-266a6f2cdad1]
-        key:
-          type: string
-          maxLength: 40
-          description: Stable, unique key of the category, also used by the recommendation engine.
-          examples: [hiking]
         name:
           type: string
           examples: [Hiking]
@@ -4207,7 +4257,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/DateTime'
 
-    # ───────── ratings (Detaylandırılacak) ─────────
+    # ───────── ratings ─────────
     AttendanceStatus:
       type: string
       enum: [attended, no_show, unmarked]
@@ -4215,7 +4265,9 @@ components:
 
     Attendance:
       type: object
-      description: '**Detaylandırılacak.**'
+      description: |
+        Attendance of an activity. `windowClosesAt` is end + 24 h; after it `finalized` is `true`
+        and `unmarked` entries are shown as `attended`.
       required: [windowClosesAt, finalized, entries]
       properties:
         windowClosesAt:
@@ -4241,6 +4293,7 @@ components:
         entries:
           type: array
           minItems: 1
+          maxItems: 100
           items:
             type: object
             required: [userId, status]
@@ -4254,7 +4307,10 @@ components:
 
     RatingTasks:
       type: object
-      description: '**Detaylandırılacak.**'
+      description: |
+        `windowClosesAt` (end + 72 h) is `null` only when the activity did not take place (cancelled
+        or removed). `windowOpen` is `true` from the moment attendance is final until
+        `windowClosesAt`.
       required: [windowOpen, windowClosesAt, attendees]
       properties:
         windowOpen:
@@ -4290,7 +4346,7 @@ components:
 
     Rating:
       type: object
-      description: '**Detaylandırılacak.** Returned only to the rater.'
+      description: Returned only to the rater.
       required: [id, rateeId, stars, createdAt]
       properties:
         id:
@@ -4317,7 +4373,7 @@ components:
 
     Dispute:
       type: object
-      description: '**Detaylandırılacak.**'
+      description: A no-show dispute (FR-57).
       required: [id, listingId, status, createdAt]
       properties:
         id:
@@ -4552,7 +4608,7 @@ components:
         decision:
           type: [string, 'null']
           description: '`null` while the item is open.'
-          enum: [restore, remove, approve, reject, suspend, ban, null]
+          enum: [restore, remove, approve, reject, accept, suspend, ban, null]
           examples: [null]
         decisionReason:
           type: [string, 'null']

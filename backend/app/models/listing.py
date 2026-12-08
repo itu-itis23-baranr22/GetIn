@@ -34,6 +34,7 @@ from app.models.university import University
 from app.models.user import User
 
 if TYPE_CHECKING:
+    from app.models.club import Club
     from app.models.participation import JoinRequest
 
 
@@ -120,6 +121,8 @@ class Listing(Base):
         Index("ix_listings_status_start_time", "status", "start_time"),
         # Günlük ilan sınırı (FR-55) ve "ilanlarım".
         Index("ix_listings_organizer_id_created_at", "organizer_id", "created_at"),
+        # Kulüp sayfasındaki yaklaşan etkinlikler (FR-17.1).
+        Index("ix_listings_club_id_start_time", "club_id", "start_time"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -156,8 +159,10 @@ class Listing(Base):
     restricted_university_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("universities.id", name="fk_listings_restricted_university_id")
     )
-    # Kulüp etkinlikleri (#40, WBS-7.1); kulüp tablosu gelince yabancı anahtar eklenecek.
-    club_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # Resmi kulüp etkinliği (FR-16, #40). Yayımlandıktan sonra değişmez.
+    club_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("clubs.id", name="fk_listings_club_id")
+    )
 
     status: Mapped[ListingStatus] = mapped_column(_enum(ListingStatus), default=ListingStatus.OPEN)
     moderation_status: Mapped[ModerationStatus] = mapped_column(
@@ -177,6 +182,7 @@ class Listing(Base):
     organizer: Mapped[User] = relationship(lazy="joined")
     category: Mapped[Category] = relationship(lazy="joined")
     restricted_university: Mapped[University | None] = relationship(lazy="joined")
+    club: Mapped["Club | None"] = relationship()
     # Kapasite ve bakan kullanıcının ilişkisi için (#34). Sayı kapasiteyle sınırlıdır.
     join_requests: Mapped[list["JoinRequest"]] = relationship(
         back_populates="listing", lazy="selectin", order_by="JoinRequest.requested_at"

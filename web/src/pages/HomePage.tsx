@@ -1,7 +1,10 @@
 import { Link } from 'react-router'
+import { useAuth } from '@/auth/useAuth'
 import { Button } from '@/components/ui/button'
 
 export default function HomePage() {
+  const { status } = useAuth()
+
   return (
     <section className="grid gap-6 py-16 md:py-24">
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-secondary">
@@ -14,12 +17,21 @@ export default function HomePage() {
         Meet university students who share your interests, post listings and join activities.
       </p>
       <div className="flex flex-wrap gap-3">
-        <Button asChild size="lg">
-          <Link to="/register">Join GetIn</Link>
-        </Button>
-        <Button asChild variant="outline" size="lg">
-          <Link to="/login">I already have an account</Link>
-        </Button>
+        {status === 'anonymous' && (
+          <>
+            <Button asChild size="lg">
+              <Link to="/register">Join GetIn</Link>
+            </Button>
+            <Button asChild variant="outline" size="lg">
+              <Link to="/login">I already have an account</Link>
+            </Button>
+          </>
+        )}
+        {status === 'authenticated' && (
+          <Button asChild size="lg">
+            <Link to="/profile">View your profile</Link>
+          </Button>
+        )}
       </div>
     </section>
   )
