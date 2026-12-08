@@ -37,6 +37,6 @@ describe('moderasyon rotası (FR-03)', () => {
     expect(await screen.findByRole('heading', { name: 'Queue' })).toBeInTheDocument()
     expect(await screen.findByText('Nothing to review.')).toBeInTheDocument()
     const sections = screen.getByRole('navigation', { name: 'Moderation sections' })
-    expect(sections).toHaveTextContent('QueueDomainsKeywordsAudit log')
+    expect(sections).toHaveTextContent('QueueSuspended usersDomainsKeywordsAudit log')
   })
 })

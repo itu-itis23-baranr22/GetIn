@@ -14,6 +14,7 @@ import AuditLogPage from '@/pages/moderation/AuditLogPage'
 import KeywordsPage from '@/pages/moderation/KeywordsPage'
 import ModerationLayout from '@/pages/moderation/ModerationLayout'
 import ModerationQueuePage from '@/pages/moderation/ModerationQueuePage'
+import SuspendedUsersPage from '@/pages/moderation/SuspendedUsersPage'
 import UniversityDomainsPage from '@/pages/moderation/UniversityDomainsPage'
 import GuestRoute from '@/routes/GuestRoute'
 import ModeratorRoute from '@/routes/ModeratorRoute'
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
                 element: <ModerationLayout />,
                 children: [
                   { index: true, element: <ModerationQueuePage /> },
+                  { path: 'suspended', element: <SuspendedUsersPage /> },
                   { path: 'domains', element: <UniversityDomainsPage /> },
                   { path: 'keywords', element: <KeywordsPage /> },
                   { path: 'audit-log', element: <AuditLogPage /> },

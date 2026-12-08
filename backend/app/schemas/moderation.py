@@ -29,6 +29,16 @@ class ReportOut(CamelModel):
     created_at: IstanbulDateTime
 
 
+class QueueReport(CamelModel):
+    """Bir şikayet (US-30-S1). Hesabı silinen şikayetçide `reporter` null."""
+
+    id: uuid.UUID
+    reporter: UserSummary | None
+    reason: Literal["spam", "harassment", "unsafe_behaviour", "fake_listing", "other"]
+    comment: str | None
+    created_at: IstanbulDateTime
+
+
 class QueueSubject(CamelModel):
     type: Literal["listing", "message", "bio", "user", "club", "no_show"]
     id: uuid.UUID
@@ -45,6 +55,8 @@ class QueueItem(CamelModel):
     reason: str
     # Aynı hedef için gelen şikayet sayısı (yalnızca `report`).
     report_count: int
+    # Şikayetler ve şikayet edenler, en eskiden yeniye (yalnızca `report`; diğerlerinde boş).
+    reports: list[QueueReport] = []
     available_actions: list[
         Literal["restore", "remove", "approve", "reject", "accept", "suspend", "ban"]
     ]
@@ -94,6 +106,25 @@ class SuspensionRequest(CamelModel):
         if self.type == "permanent" and self.until is not None:
             raise ValueError("A permanent ban has no end date.")
         return self
+
+
+class SuspendedUser(CamelModel):
+    """Askıdaki ya da yasaklı kullanıcı (FR-50.3). `until` ban'de null. Karar veren ve zamanı
+    işlem kaydındaki (NFR-20) son askı/ban kararından gelir."""
+
+    user: UserSummary
+    status: Literal["suspended", "banned"]
+    until: IstanbulDateTime | None
+    reason: str | None
+    decided_by: UserSummary | None
+    decided_at: IstanbulDateTime | None
+
+
+class SuspendedUserPage(CamelModel):
+    page: int
+    page_size: int
+    total_items: int
+    items: list[SuspendedUser]
 
 
 class SuspensionOut(CamelModel):

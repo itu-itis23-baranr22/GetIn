@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 
 const TABS = [
   { to: '/moderation', label: 'Queue', end: true },
+  { to: '/moderation/suspended', label: 'Suspended users', end: false },
   { to: '/moderation/domains', label: 'Domains', end: false },
   { to: '/moderation/keywords', label: 'Keywords', end: false },
   { to: '/moderation/audit-log', label: 'Audit log', end: false },

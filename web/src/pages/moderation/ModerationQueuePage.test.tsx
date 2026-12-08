@@ -24,6 +24,7 @@ function caseItem(overrides: Partial<QueueItem>): QueueItem {
     concernedUser: MERT,
     reason: 'spam',
     reportCount: 1,
+    reports: [],
     availableActions: ['restore', 'remove', 'suspend', 'ban'],
     decision: null,
     decisionReason: null,
@@ -44,6 +45,16 @@ const MESSAGE_REPORT = caseItem({
   subject: { type: 'message', id: MESSAGE_ID, preview: 'You are all idiots' },
   reason: 'harassment',
   reportCount: 2,
+  reports: [
+    {
+      id: 'r1',
+      reporter: { id: 'veli', displayName: 'Veli Reporter' },
+      reason: 'harassment',
+      comment: 'Insults everyone on the board.',
+      createdAt: '2026-12-02T10:00:00+03:00',
+    },
+    { id: 'r2', reporter: null, reason: 'spam', comment: null, createdAt: '2026-12-02T11:30:00+03:00' },
+  ],
   createdAt: '2026-12-02T10:00:00+03:00',
 })
 const USER_REPORT = caseItem({
@@ -131,14 +142,24 @@ describe('US-30: moderasyon kuyruğu', () => {
 
     await pick(/User report · Message/)
     expect(within(detail()).getByText('You are all idiots')).toBeInTheDocument()
-    expect(within(detail()).getByText('Harassment')).toBeInTheDocument()
-    expect(detail()).toHaveTextContent('Reports: 2')
+    // İlk neden vaka rozetinde, ayrıca ilk şikayette.
+    expect(within(detail()).getAllByText('Harassment')).toHaveLength(2)
+    expect(within(detail()).getByRole('heading', { name: 'Reports (2)' })).toBeInTheDocument()
     expect(within(detail()).getByRole('link', { name: 'Mert Participant' })).toHaveAttribute(
       'href',
       `/users/${MERT.id}`,
     )
-    // Backend şikayet edenleri ve tüm nedenleri henüz göndermiyor: arayüz bunu söyler.
-    expect(detail()).toHaveTextContent(/does not send reporter names/)
+    // Her şikayet: şikayet eden, neden, açıklama ve tarih; silinmiş hesap "Deleted user".
+    const reports = within(within(detail()).getByRole('list', { name: 'Reports' })).getAllByRole('listitem')
+    expect(reports).toHaveLength(2)
+    expect(within(reports[0]!).getByRole('link', { name: 'Veli Reporter' })).toHaveAttribute('href', '/users/veli')
+    expect(reports[0]).toHaveTextContent('Harassment')
+    expect(reports[0]).toHaveTextContent('Insults everyone on the board.')
+    expect(reports[0]).toHaveTextContent('2 Dec 2026, 10:00')
+    expect(reports[1]).toHaveTextContent('Deleted user')
+    expect(reports[1]).toHaveTextContent('Spam')
+    expect(within(reports[1]!).queryByRole('link')).not.toBeInTheDocument()
+    expect(detail()).not.toHaveTextContent(/does not send/)
 
     await pick(/AI flag · Listing/)
     expect(detail()).toHaveTextContent('AI flag: hidden automatically as “Spam”')
@@ -250,12 +271,12 @@ describe('US-31: içerik kaldırma, askıya alma ve yasaklama', () => {
     expect(days).toBeLessThan(7.01)
   })
 
-  it('ilan şikayetinde askı kararının öğeyi kapatmadığını not olarak söyler', async () => {
+  it('ilan şikayetinde askı kararının içerik kararının yerini tutmadığını söyler (UC-19)', async () => {
     setup([MESSAGE_REPORT])
     await openQueue()
 
     await pick(/User report · Message/)
-    expect(detail()).toHaveTextContent('Suspending or banning does not close this case')
+    expect(detail()).toHaveTextContent('Suspending or banning the author does not close this case')
   })
 
   it('US-31-S3: kullanıcıyı kalıcı olarak yasaklar', async () => {
@@ -286,14 +307,16 @@ describe('US-31: içerik kaldırma, askıya alma ve yasaklama', () => {
     await user().selectOptions(screen.getByLabelText('Status'), 'resolved')
     await pick(/User report · User/)
     expect(detail()).toHaveTextContent('Decision: Account suspended')
-    expect(detail()).toHaveTextContent('There is no list of suspended accounts yet')
 
-    await user().click(screen.getByRole('button', { name: 'Reinstate account' }))
+    await user().click(screen.getByRole('button', { name: 'Reinstate Mert Participant' }))
     expect(bodies).toEqual([]) // onaydan önce istek yok
     expect(detail()).toHaveTextContent('Reinstate Mert Participant? They can sign in again right away.')
     await user().click(screen.getByRole('button', { name: 'Confirm reinstatement' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Account reinstated. The user can sign in again.')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Mert Participant’s account was reinstated. They can sign in again.',
+    )
+    expect(document.body).not.toHaveTextContent('There is no list of suspended accounts')
     expect(bodies.map((entry) => entry.key)).toEqual([`DELETE /moderation/users/${MERT.id}/suspension`])
     // Reinstate'in gerekçe alanı yok (backend almıyor).
     expect(screen.queryByLabelText('Decision reason')).not.toBeInTheDocument()

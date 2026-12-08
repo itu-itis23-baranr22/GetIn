@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { Badge, BackendNote, Select } from '@/components/moderation/parts'
+import { Badge, Note, Select } from '@/components/moderation/parts'
+import ReinstateButton from '@/components/moderation/ReinstateButton'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -12,7 +13,6 @@ import {
   formatDateTime,
   reasonLabel,
   REASON_MAX,
-  reinstateUser,
   suspendUser,
   validateReason,
   type ModerationAction,
@@ -75,7 +75,6 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [days, setDays] = useState(7)
-  const [confirmReinstate, setConfirmReinstate] = useState(false)
   const user = item.concernedUser
   const open = item.status === 'open'
   const actions = item.availableActions.filter(
@@ -128,14 +127,6 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
     })
   }
 
-  function reinstate() {
-    void submit(async () => {
-      await reinstateUser(user!.id)
-      setConfirmReinstate(false)
-      return 'Account reinstated. The user can sign in again.'
-    })
-  }
-
   return (
     <article
       aria-labelledby={`${reasonId}-title`}
@@ -177,13 +168,28 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
 
       {item.kind === 'report' && (
         <div className="grid gap-2">
-          <p className="text-sm">
-            <span className="font-semibold">Reports:</span> {item.reportCount}
-          </p>
-          <BackendNote>
-            The server does not send reporter names or every report’s reason and comment yet; the
-            reason shown is from the first report.
-          </BackendNote>
+          <h3 className="text-sm font-semibold">Reports ({item.reportCount})</h3>
+          <ul aria-label="Reports" className="grid gap-2">
+            {item.reports.map((entry) => (
+              <li key={entry.id} className="grid gap-0.5 rounded-xl border px-3 py-2 text-sm">
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  {entry.reporter ? (
+                    <Link
+                      to={`/users/${encodeURIComponent(entry.reporter.id)}`}
+                      className="font-semibold underline-offset-2 hover:underline"
+                    >
+                      {entry.reporter.displayName}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold">Deleted user</span>
+                  )}
+                  <Badge>{reasonLabel(entry.reason)}</Badge>
+                  <span className="text-xs text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
+                </span>
+                {entry.comment && <span className="break-words whitespace-pre-wrap">{entry.comment}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -197,7 +203,7 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
       )}
 
       {item.kind === 'no_show_dispute' && open && (
-        <BackendNote>Dispute decisions need the ratings and trust update (#104) on the server.</BackendNote>
+        <Note>Dispute decisions need the ratings and trust update (#104) on the server.</Note>
       )}
 
       {error && <Alert>{error}</Alert>}
@@ -264,9 +270,10 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
 
           {(item.subject.type === 'listing' || item.subject.type === 'message') &&
             actions.includes('suspend') && (
-              <BackendNote>
-                Suspending or banning does not close this case; restore or remove the content as well.
-              </BackendNote>
+              <Note>
+                Suspending or banning the author does not close this case: decide on the content too
+                (restore or remove), so the author is told what happened to it.
+              </Note>
             )}
         </div>
       )}
@@ -285,30 +292,7 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
       )}
 
       {!open && user && (item.decision === 'suspend' || item.decision === 'ban') && (
-        <div className="grid gap-2">
-          {confirmReinstate ? (
-            <div className="grid gap-2 rounded-xl border p-3">
-              <p className="text-sm">
-                Reinstate {user.displayName}? They can sign in again right away.
-              </p>
-              <div className="flex gap-2">
-                <Button size="sm" disabled={busy} onClick={reinstate}>
-                  Confirm reinstatement
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmReinstate(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Button variant="outline" className="justify-self-start" onClick={() => setConfirmReinstate(true)}>
-              Reinstate account
-            </Button>
-          )}
-          <BackendNote>
-            There is no list of suspended accounts yet; reinstate accounts from resolved cases.
-          </BackendNote>
-        </div>
+        <ReinstateButton user={user} onDone={onDecided} onError={setError} />
       )}
     </article>
   )

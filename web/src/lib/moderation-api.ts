@@ -60,6 +60,15 @@ export type ModerationAction =
   | 'suspend'
   | 'ban'
 
+/** Bir şikayet (US-30-S1). Hesabı silinen şikayetçide `reporter` null. */
+export interface QueueReport {
+  id: string
+  reporter: UserRef | null
+  reason: ReportReason
+  comment: string | null
+  createdAt: string
+}
+
 export interface QueueItem {
   id: string
   kind: QueueKind
@@ -69,6 +78,8 @@ export interface QueueItem {
   /** Şikayet nedeni, moderasyon sınıfı ya da itiraz metni. */
   reason: string
   reportCount: number
+  /** Şikayetler, en eskiden yeniye; şikayet dışındaki türlerde boş. */
+  reports: QueueReport[]
   availableActions: ModerationAction[]
   decision: ModerationAction | null
   decisionReason: string | null
@@ -152,6 +163,20 @@ export function suspendUser(userId: string, input: SuspensionInput) {
     input,
     'PUT',
   )
+}
+
+/** Askıdaki ya da yasaklı kullanıcı (FR-50.3); `until` ban'de null. */
+export interface SuspendedUser {
+  user: UserRef
+  status: 'suspended' | 'banned'
+  until: string | null
+  reason: string | null
+  decidedBy: UserRef | null
+  decidedAt: string | null
+}
+
+export function getSuspensions(page: number, pageSize = 20): Promise<Page<SuspendedUser>> {
+  return apiFetch(`${API_PREFIX}/moderation/suspensions?page=${page}&pageSize=${pageSize}`)
 }
 
 /** FR-50.3: askıyı veya yasağı kaldırır. Backend gerekçe almaz. */

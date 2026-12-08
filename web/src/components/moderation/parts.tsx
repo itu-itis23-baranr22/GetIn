@@ -15,8 +15,8 @@ export function Select({ className, ...props }: ComponentProps<'select'>) {
   )
 }
 
-/** Backend'de henüz olmayan bir şeyi moderatöre söyleyen kısa not. */
-export function BackendNote({ children }: { children: ReactNode }) {
+/** Moderatöre akışla ilgili kısa bilgi (ör. kararın neyi kapsamadığı). */
+export function Note({ children }: { children: ReactNode }) {
   return (
     <p className="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">
       <span className="font-semibold text-foreground">Note: </span>
