@@ -22,7 +22,6 @@ from app.core import clock
 from app.core.errors import ApiError, unauthenticated, validation_failed
 from app.models.category import Category
 from app.models.moderation import ModerationCaseRecord
-from app.models.notification import NotificationType
 from app.models.user import BioStatus, User, UserInterest
 from app.moderation import ContentRef, ContentType, ModerationService
 from app.repositories import listings as listings_repo
@@ -127,6 +126,14 @@ def _bio_flagged(user: User, bio: str | None, moderation: ModerationService) -> 
     return result.under_review
 
 
+def mark_bio_under_review(db: Session, user: User) -> None:
+    """FR-45: işaretlenen bio'yu incelemeye alır ve yazara bildirim gönderir."""
+    if user.bio_status is not BioStatus.UNDER_REVIEW:
+        notices.bio_under_review(db, user.id)
+    user.bio_status = BioStatus.UNDER_REVIEW
+    flag_modified(user, "bio_status")
+
+
 def _set_bio(db: Session, user: User, bio: str | None, *, flagged: bool) -> None:
     """`user` kilitli ve tazelenmiş olmalı: yeni durum güncel `bio_status`'a göre verilir.
 
@@ -142,13 +149,7 @@ def _set_bio(db: Session, user: User, bio: str | None, *, flagged: bool) -> None
     if status is BioStatus.UNDER_REVIEW and user.bio_status is not BioStatus.UNDER_REVIEW:
         # FR-45.1, FR-27.3: incelemeye alındığı anda (visible ya da removed'dan); incelemedeyken
         # yapılan düzenlemeler yeni bildirim doğurmaz.
-        notices.notify(
-            db,
-            user.id,
-            NotificationType.CONTENT_UNDER_REVIEW,
-            "Bio'n incelemede",
-            "Profilindeki bio bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.",
-        )
+        notices.bio_under_review(db, user.id)
     if bio is None and user.bio_status is BioStatus.UNDER_REVIEW:
         close_bio_cases(db, user.id, BIO_DELETED_REASON, clock.now())
     user.bio = bio

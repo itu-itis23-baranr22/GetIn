@@ -88,6 +88,8 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0011_listing_parse_requests` | Açıklamadan ilan formu doldurma isteklerinin günlük sayımı (#48) |
 | `0012_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
 | `0013_club_memberships` | Kulüp üyelik istekleri ve `listings.club_id` yabancı anahtarı (#40) |
+| `0014_ratings_trust` | Yoklama, puanlar, engelleme ve no-show itirazları (#49) |
+| `0015_moderation_recheck` | `pending_moderation_checks`, `moderation_cases.source` güncellemesi ve genişletilen varsayılan anahtar kelimeler (#112) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -269,8 +271,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
   Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
 - Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
-  hatırlatmaları (24 ve 2 saat kala) ve push'ları işler. `BACKGROUND_JOBS_ENABLED=false` ile
-  kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()` ile elle çalıştırır.
+  hatırlatmaları (24 ve 2 saat kala), puanlama pencerelerini, push'ları, öneri embedding'lerini
+  ve anahtar kelime yedeğiyle yayınlanan içeriklerin AI yeniden kontrollerini (#112) işler.
+  `BACKGROUND_JOBS_ENABLED=false` ile kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()`
+  ile elle çalıştırır.
 - Testlerdeki SQLite veritabanı yabancı anahtarları denetler (`PRAGMA foreign_keys=ON`,
   `tests/backend/conftest.py`), PostgreSQL gibi.
 
@@ -326,8 +330,23 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   hakkındaki açık şikayetler kapanır),
   `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
 - Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
-  `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı
-  işlemde kuyruğa yazılır. Testler yalnızca Gemini'yi kapatır (`get_text_classifier` → `None`).
+  `DbModerationQueue`, `DbKeywordStore` ve `DbPendingModerationStore` ile kurulur; işaretlenen
+  ya da yeniden kontrol bekleyen içerik değişiklikle aynı işlemde yazılır. Testler yalnızca
+  Gemini'yi kapatır (`get_text_classifier` → `None`).
+- Anahtar kelime yedeği ve AI yeniden kontrolü (#112 — **PO decision, 9 Dec 2026**: önce yayınla,
+  sonra yeniden kontrol et): Gemini erişilemezken (zaman aşımı, 429, 5xx, geçersiz yanıt veya
+  anahtar yok) içerik (ilan, pano mesajı, biyografi) anahtar kelime listesiyle denetlenir ve
+  işaretlenmezse bekletilmeden yayınlanır; türü ve kimliğiyle `pending_moderation_checks`
+  tablosuna (içerik başına tek kayıt) eklenir. `jobs.run_once` içindeki yeniden kontrol adımı
+  (`app/services/moderation_recheck.py`, aynı `listing_embeddings.Backoff` ile) tur başına en
+  fazla 50 bekleyen kaydın güncel metnini Gemini'ye gönderir, silinmiş/kaldırılmış içeriği atlar;
+  işaretlenen içerik doğrudan işaretlemeyle aynı yoldan geçer (FR-45 görünürlüğü,
+  `gemini_recheck` kaynaklı kuyruk kaydı ve yazara bildirim).
+- Moderasyon kaynağı (#112): her otomatik işaretleme kararı kaynağını saklar (`gemini`,
+  `keyword_fallback`, `gemini_recheck`) ve `GET /moderation/queue` yanıtındaki `QueueItem.source`
+  alanında döndürür (şikayet, kulüp başvurusu ve itirazlarda `null`). Anahtar kelime yedeğinin
+  kaç kez kullanıldığı ve bekleyen kontrol sayısı `INFO` düzeyinde kişisel veri olmadan loglanır
+  (NFR-05).
 - Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
   da reddedilir; yaklaşan ilanları iptal edilir. Başkalarının etkinliği başladığında hâlâ askıda
   olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,

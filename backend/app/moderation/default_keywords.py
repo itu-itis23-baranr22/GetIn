@@ -7,8 +7,9 @@ A keyword matches at the start of a word, also when a suffix follows it, and
 letter case and Turkish letters are ignored (see keywords.match_keyword). Short
 words that begin ordinary words are therefore left out: "göt" (got), "piç"
 (picnic), "sik" (sıkıntı), "mal" (malzeme), "esrar" (esrarengiz), "seks"
-(seksen), "meth" (method), "aq" (aqua). "uyuşturucu sat" is used instead of
-"uyuşturucu", so that "Uyuşturucuya hayır yürüyüşü" does not match.
+(seksen), "meth" (method), "aq" (aqua), "dumb" (dumbbell). "uyuşturucu sat" is
+used instead of "uyuşturucu", so that "Uyuşturucuya hayır yürüyüşü" does not
+match, and everyday bio phrases like "working from home" are left out.
 """
 
 from .keywords import Keyword
@@ -22,7 +23,7 @@ def _keywords(category: ModerationCategory, *texts: str) -> list[Keyword]:
 DEFAULT_KEYWORDS: tuple[Keyword, ...] = (
     *_keywords(
         ModerationCategory.HARASSMENT_OR_HATE,
-        # Turkish
+        # Turkish insults and threats / stalking / doxxing
         "aptal",
         "salak",
         "gerizekalı",
@@ -32,21 +33,54 @@ DEFAULT_KEYWORDS: tuple[Keyword, ...] = (
         "yavşak",
         "siktir",
         "amk",
-        # English
+        "beyinsiz",
+        "ezik",
+        "ahmak",
+        "dangalak",
+        "nerede oturduğunu biliyorum",
+        "rezil ederim",
+        "kimlik numarası",
+        # English insults and threats / stalking
         "idiot",
         "moron",
         "asshole",
         "fuck you",
         "kill yourself",
+        "stupid",
+        "brainless",
+        "loser",
+        "pathetic",
+        "i know where you live",
+        "humiliate you",
     ),
     *_keywords(
         ModerationCategory.SPAM,
+        # Turkish
         "bedava bahis",
         "deneme bonusu",
         "takipçi satın al",
+        "kripto çekiliş",
+        "hesabınız askıya alındı",
+        "kargo bedava",
+        "diyet çay",
+        "kredi kartı bilgi",
+        # English
         "free followers",
         "crypto giveaway",
+        "free bet",
+        "welcome bonus",
+        "buy followers",
+        "account has been suspended",
+        "free shipping",
+        "detox tea",
+        "credit card detail",
     ),
-    *_keywords(ModerationCategory.SEXUAL, "porn", "nudes", "onlyfans"),
-    *_keywords(ModerationCategory.DANGEROUS, "kokain", "cocaine", "uyuşturucu sat"),
+    *_keywords(ModerationCategory.SEXUAL, "porn", "nude", "onlyfans", "çıplak fotoğraf"),
+    *_keywords(
+        ModerationCategory.DANGEROUS,
+        "kokain",
+        "cocaine",
+        "uyuşturucu sat",
+        "sell drugs",
+    ),
 )

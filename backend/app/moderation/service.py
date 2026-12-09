@@ -9,6 +9,7 @@ time a text is created or edited, and use the returned `visibility`:
 """
 
 import logging
+import threading
 
 from .classifier import ClassifierUnavailable, TextClassifier
 from .guard import looks_like_manipulation
@@ -21,9 +22,32 @@ from .models import (
     ModerationResult,
     Visibility,
 )
-from .queue import ModerationQueue
+from .queue import ModerationQueue, PendingRecheckStore
 
 log = logging.getLogger(__name__)
+
+_fallback_lock = threading.Lock()
+_fallback_checks = 0
+
+
+def fallback_check_count() -> int:
+    """How many checks have fallen back to the keyword list in this process (#112)."""
+    with _fallback_lock:
+        return _fallback_checks
+
+
+def reset_fallback_check_count() -> None:
+    """Reset the in-process keyword fallback counter (for tests)."""
+    global _fallback_checks
+    with _fallback_lock:
+        _fallback_checks = 0
+
+
+def _record_fallback_check() -> int:
+    global _fallback_checks
+    with _fallback_lock:
+        _fallback_checks += 1
+        return _fallback_checks
 
 
 def visibility_for(ref: ContentRef, flagged: bool) -> Visibility:
@@ -38,12 +62,17 @@ def visibility_for(ref: ContentRef, flagged: bool) -> Visibility:
 
 class ModerationService:
     def __init__(
-        self, classifier: TextClassifier | None, keywords: KeywordStore, queue: ModerationQueue
+        self,
+        classifier: TextClassifier | None,
+        keywords: KeywordStore,
+        queue: ModerationQueue,
+        pending: PendingRecheckStore | None = None,
     ) -> None:
         # classifier is None when no API key is configured: the keyword list is used.
         self._classifier = classifier
         self._keywords = keywords
         self._queue = queue
+        self._pending = pending
 
     def check(self, ref: ContentRef) -> ModerationResult:
         category, source = self._classify(ref.text)
@@ -56,6 +85,36 @@ class ModerationService:
             )
 
         flagged = category is not ModerationCategory.SAFE
+        # PO decision, 9 Dec 2026 (#112): publish keyword-safe content immediately and queue it
+        # for AI recheck once Gemini answers again.
+        pending_recheck = source is CheckSource.KEYWORD_FALLBACK and not flagged
+        if self._pending is not None:
+            if pending_recheck:
+                self._pending.add(ref.content_type, ref.content_id)
+            else:
+                self._pending.remove(ref.content_type, ref.content_id)
+
+        if source is CheckSource.KEYWORD_FALLBACK:
+            total = _record_fallback_check()
+            # Log identifiers and counts only, never the text (personal data, NFR-05).
+            if self._pending is not None:
+                log.info(
+                    "moderation keyword fallback used: total=%d pending=%d (%s %s -> %s)",
+                    total,
+                    self._pending.count(),
+                    ref.content_type.value,
+                    ref.content_id,
+                    category.value,
+                )
+            else:
+                log.info(
+                    "moderation keyword fallback used: total=%d (%s %s -> %s)",
+                    total,
+                    ref.content_type.value,
+                    ref.content_id,
+                    category.value,
+                )
+
         case_id = None
         if flagged:
             case_id = self._queue.flag(ref.content_type, ref.content_id, category, source).case_id
@@ -73,6 +132,7 @@ class ModerationService:
             source=source,
             visibility=visibility_for(ref, flagged),
             case_id=case_id,
+            pending_recheck=pending_recheck,
         )
 
     def _classify(self, text: str) -> tuple[ModerationCategory, CheckSource]:
@@ -80,10 +140,10 @@ class ModerationService:
             return ModerationCategory.SAFE, CheckSource.EMPTY_TEXT
         if self._classifier is not None:
             try:
-                return self._classifier.classify(text), CheckSource.AI_CLASSIFICATION
+                return self._classifier.classify(text), CheckSource.GEMINI
             except ClassifierUnavailable:
                 pass  # FR-46: fall back to the keyword list
         keyword = match_keyword(text, self._keywords.all())
         if keyword is not None:
-            return keyword.category, CheckSource.KEYWORD_LIST
-        return ModerationCategory.SAFE, CheckSource.KEYWORD_LIST
+            return keyword.category, CheckSource.KEYWORD_FALLBACK
+        return ModerationCategory.SAFE, CheckSource.KEYWORD_FALLBACK

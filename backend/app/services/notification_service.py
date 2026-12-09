@@ -495,3 +495,14 @@ def message_under_review(db: Session, listing: Listing, author_id: uuid.UUID) ->
         "diğer üyelere gösterilmiyor.",
         listing_id=listing.id,
     )
+
+
+def bio_under_review(db: Session, user_id: uuid.UUID) -> None:
+    """FR-45: işaretlenen bio'nun yazarına."""
+    notify(
+        db,
+        user_id,
+        T.CONTENT_UNDER_REVIEW,
+        "Bio'n incelemede",
+        "Profilindeki bio bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.",
+    )

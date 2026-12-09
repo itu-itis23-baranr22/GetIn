@@ -211,26 +211,37 @@ def _apply_cost(listing: Listing, cost: CostInput) -> None:
     listing.cost_amount = cost.amount_per_person
 
 
+def moderation_text(listing: Listing) -> str:
+    """Moderasyona gönderilen ilan metni (yalnızca kullanıcı metni, NFR-05.3)."""
+    return "\n".join(
+        part for part in (listing.title, listing.description, listing.requirements) if part
+    )
+
+
+def mark_under_review(db: Session, listing: Listing, now: datetime | None = None) -> None:
+    """FR-45: işaretlenen ilan incelemeye alınır ve keşiften çıkar; silinmez."""
+    if listing.moderation_status is ModerationStatus.VISIBLE:
+        notices.content_under_review(db, listing)  # FR-45
+    listing.moderation_status = ModerationStatus.UNDER_REVIEW
+    if now is not None:
+        listing.updated_at = now
+
+
 def _moderate(
     db: Session, moderation: ModerationService, listing: Listing, *, is_edit: bool
 ) -> None:
     """FR-44, FR-45: işaretlenen ilan incelemeye alınır ve keşiften çıkar; silinmez."""
-    text = "\n".join(
-        part for part in (listing.title, listing.description, listing.requirements) if part
-    )
     result = moderation.check(
         ContentRef(
             ContentType.LISTING,
             str(listing.id),
-            text,
+            moderation_text(listing),
             is_edit=is_edit,
             has_approved_participants=_approved_participant_count(listing) > 0,
         )
     )
     if result.visibility is not Visibility.PUBLIC:
-        if listing.moderation_status is ModerationStatus.VISIBLE:
-            notices.content_under_review(db, listing)  # FR-45
-        listing.moderation_status = ModerationStatus.UNDER_REVIEW
+        mark_under_review(db, listing)
 
 
 # ───────── işlemler ─────────

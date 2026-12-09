@@ -1,0 +1,690 @@
+"""AI moderation recheck of content published via keyword fallback (#112; PO decision, 9 Dec 2026).
+
+PO decision (publish first, recheck later): while Gemini is unreachable (timeout, 429, 5xx,
+invalid answer, or no API key), content checked by the keyword list and judged "safe" is
+published right away and queued in `pending_moderation_checks` (one row per content). A
+background step in `jobs.run_once` sends up to N waiting items to Gemini once it answers,
+using the current text and skipping deleted content. Flagged items follow the direct-flag path:
+FR-45 visibility, moderation case with `source="gemini_recheck"`, and author notification.
+"""
+
+import logging
+import uuid
+
+import pytest
+from sqlalchemy import select
+
+from app.api.deps import get_text_classifier
+from app.models.listing import Listing
+from app.models.moderation import PendingModerationCheck
+from app.moderation import (
+    CheckSource,
+    ClassifierUnavailable,
+    ModerationCategory,
+    fallback_check_count,
+    reset_fallback_check_count,
+)
+from app.services import jobs, listing_embeddings, moderation_recheck
+
+from .conftest import (
+    API,
+    LISTINGS,
+    PASSWORD,
+    board,
+    decide,
+    joined,
+    new_listing,
+    notification_types,
+    posted,
+    queue,
+    read,
+    report,
+)
+
+ME = f"{API}/users/me"
+# Harmful texts that do not hit the keyword list; only Gemini catches them.
+HIDDEN_HARM_LISTING = "Seni etkinlikte bir daha görürsem fena olur, haberin olsun."
+HIDDEN_HARM_MESSAGE = "Etkinliğe gelmeyen o kızın telefon numarası 0555 000 00 01, arayın."
+HIDDEN_HARM_BIO = "Özelden fotoğraflarını atarsan seni listede ilk sıraya alırım."
+SAFE_TEXT = "Cumartesi sabah 9'da Belgrad Ormanı'nda yürüyüş yapıyoruz."
+
+
+class ToggleClassifier:
+    """Fake classifier that can switch between unavailable (with optional HTTP status) and live."""
+
+    def __init__(
+        self,
+        answers: dict[str, ModerationCategory] | None = None,
+        *,
+        default: ModerationCategory = ModerationCategory.SAFE,
+        unavailable: bool = True,
+        status: int | None = 503,
+    ) -> None:
+        self.answers = answers or {}
+        self.default = default
+        self.unavailable = unavailable
+        self.status = status
+        self.calls: list[str] = []
+
+    def classify(self, text: str) -> ModerationCategory:
+        self.calls.append(text)
+        if self.unavailable:
+            raise ClassifierUnavailable("service down", status=self.status)
+        for fragment, category in self.answers.items():
+            if fragment in text:
+                return category
+        return self.default
+
+
+class _NoPush:
+    def send(self, messages):  # pragma: no cover
+        return []
+
+
+def pending_rows(session_factory) -> list[tuple[str, uuid.UUID]]:
+    with session_factory() as db:
+        rows = db.scalars(
+            select(PendingModerationCheck).order_by(
+                PendingModerationCheck.created_at,
+                PendingModerationCheck.content_type,
+                PendingModerationCheck.content_id,
+            )
+        ).all()
+        return [(r.content_type, r.content_id) for r in rows]
+
+
+def notifications(client, headers) -> list[dict]:
+    return client.get(f"{API}/notifications", headers=headers).json()["items"]
+
+
+def use_classifier(client, classifier) -> None:
+    client.app.dependency_overrides[get_text_classifier] = lambda: classifier
+
+
+def run_recheck(
+    session_factory, classifier, clock, backoff=None, *, limit: int = moderation_recheck.BATCH_SIZE
+) -> int:
+    with session_factory() as db:
+        return moderation_recheck.recheck_pending(db, classifier, clock.now(), backoff, limit=limit)
+
+
+@pytest.fixture(autouse=True)
+def _reset_fallback_counter():
+    reset_fallback_check_count()
+    yield
+    reset_fallback_check_count()
+
+
+# ───────── 1. Pending record on every unavailability cause ─────────
+
+
+@pytest.mark.parametrize(
+    "setup_classifier",
+    [
+        lambda: ToggleClassifier(unavailable=True, status=None),  # timeout / bad JSON
+        lambda: ToggleClassifier(unavailable=True, status=429),  # quota
+        lambda: ToggleClassifier(unavailable=True, status=503),  # 5xx
+        lambda: None,  # no API key configured
+    ],
+    ids=["timeout_or_invalid", "http_429", "http_503", "no_api_key"],
+)
+def test_unavailable_classifier_publishes_keyword_safe_listing_and_queues_recheck(
+    client, people, session_factory, setup_classifier
+):
+    use_classifier(client, setup_classifier())
+    organizer = people.add("Ece")
+
+    item = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
+
+    # PO decision (9 Dec 2026): publish immediately, queue for AI recheck.
+    assert item["moderationStatus"] == "visible"
+    assert item["status"] == "open"
+    assert pending_rows(session_factory) == [("listing", uuid.UUID(item["id"]))]
+
+
+def test_keyword_flagged_content_is_not_queued_for_recheck_and_records_source(
+    client, people, moderator, session_factory
+):
+    use_classifier(client, ToggleClassifier(unavailable=True, status=503))
+    organizer = people.add("Ece")
+
+    item = new_listing(client, organizer, description="Salak olan gelmesin.")
+
+    assert item["moderationStatus"] == "under_review"
+    assert pending_rows(session_factory) == []
+    [case] = queue(client, moderator)
+    assert case["kind"] == "flagged_content"
+    assert case["source"] == CheckSource.KEYWORD_FALLBACK.value
+
+
+# ───────── 2. Recheck for listing, board message, and bio ─────────
+
+
+def test_listing_recheck_flags_hides_queues_case_and_notifies(
+    client, people, moderator, session_factory, clock
+):
+    clf = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=True
+    )
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    viewer = people.add("Ali")
+
+    listing = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
+    assert client.get(f"{LISTINGS}/{listing['id']}", headers=viewer).status_code == 200
+    assert queue(client, moderator) == []
+
+    # Gemini comes back.
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert pending_rows(session_factory) == []
+    # FR-45: hidden from other users and discovery, visible to organizer as under_review.
+    assert client.get(f"{LISTINGS}/{listing['id']}", headers=viewer).status_code == 404
+    own = client.get(f"{LISTINGS}/{listing['id']}", headers=organizer).json()
+    assert own["status"] == "under_review"
+    assert own["moderationStatus"] == "under_review"
+    # Moderation case carries gemini_recheck source.
+    [case] = queue(client, moderator)
+    assert case["kind"] == "flagged_content"
+    assert case["reason"] == "harassment_or_hate"
+    assert case["source"] == "gemini_recheck"
+    assert case["subject"]["id"] == listing["id"]
+    # Author notified like a direct flag.
+    assert "content_under_review" in notification_types(client, organizer)
+
+
+def test_listing_with_approved_participants_stays_visible_to_them_on_recheck(
+    client, people, moderator, session_factory, clock
+):
+    """FR-45 / US-28-S7: a listing with approved participants stays accessible to them."""
+    clf = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=True
+    )
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+    stranger = people.add("Veli")
+
+    listing = new_listing(client, organizer, joinMode="open", description=HIDDEN_HARM_LISTING)
+    joined(client, member, listing["id"])
+
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert client.get(f"{LISTINGS}/{listing['id']}", headers=stranger).status_code == 404
+    assert client.get(f"{LISTINGS}/{listing['id']}", headers=member).status_code == 200
+    assert client.get(f"{LISTINGS}/{listing['id']}", headers=organizer).status_code == 200
+
+
+def test_safe_listing_recheck_clears_pending_and_keeps_visible(
+    client, people, moderator, session_factory, clock
+):
+    clf = ToggleClassifier(unavailable=True)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    viewer = people.add("Ali")
+
+    listing = new_listing(client, organizer, description=SAFE_TEXT)
+    assert pending_rows(session_factory) == [("listing", uuid.UUID(listing["id"]))]
+
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert pending_rows(session_factory) == []
+    assert client.get(f"{LISTINGS}/{listing['id']}", headers=viewer).status_code == 200
+    assert queue(client, moderator) == []
+    assert notification_types(client, organizer) == []
+
+
+def test_board_message_recheck_flags_hides_queues_case_and_notifies(
+    client, people, moderator, session_factory, clock
+):
+    clf = ToggleClassifier(
+        {HIDDEN_HARM_MESSAGE: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=True
+    )
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+
+    # Create listing while Gemini works (safe), then Gemini goes down for the message.
+    clf.unavailable = False
+    listing = new_listing(client, organizer, joinMode="open")
+    joined(client, member, listing["id"])
+
+    clf.unavailable = True
+    posted_at = clock.now().isoformat()
+    message = posted(client, member, listing["id"], HIDDEN_HARM_MESSAGE)
+    assert message["moderationStatus"] == "visible"
+    assert read(client, organizer, listing["id"])["items"][0]["body"] == HIDDEN_HARM_MESSAGE
+    assert pending_rows(session_factory) == [("message", uuid.UUID(message["id"]))]
+
+    # Gemini answers again.
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert pending_rows(session_factory) == []
+    # Other member no longer sees body; author still sees body; changedSince sees update.
+    org_msg = read(client, organizer, listing["id"])["items"][0]
+    assert org_msg["moderationStatus"] == "under_review"
+    assert org_msg["body"] is None
+    author_msg = read(client, member, listing["id"])["items"][0]
+    assert author_msg["body"] == HIDDEN_HARM_MESSAGE
+    changed = read(client, organizer, listing["id"], changedSince=posted_at)["items"]
+    assert [m["id"] for m in changed] == [message["id"]]
+    # Case + source + notification.
+    [case] = queue(client, moderator)
+    assert case["kind"] == "flagged_content"
+    assert case["subject"]["type"] == "message"
+    assert case["subject"]["id"] == message["id"]
+    assert case["reason"] == "harassment_or_hate"
+    assert case["source"] == "gemini_recheck"
+    assert [
+        n["title"] for n in notifications(client, member) if n["type"] == "content_under_review"
+    ] == ["Mesajın incelemede"]
+
+
+def test_bio_recheck_flags_hides_queues_case_and_notifies(
+    client, people, moderator, session_factory, clock
+):
+    clf = ToggleClassifier({HIDDEN_HARM_BIO: ModerationCategory.SEXUAL}, unavailable=True)
+    use_classifier(client, clf)
+    author = people.add("Ali")
+    viewer = people.add("Veli")
+    author_id = client.get(ME, headers=author).json()["id"]
+
+    res = client.patch(ME, json={"bio": HIDDEN_HARM_BIO}, headers=author)
+    assert res.status_code == 200
+    assert res.json()["bioStatus"] == "visible"
+    assert client.get(f"{API}/users/{author_id}", headers=viewer).json()["bio"] == HIDDEN_HARM_BIO
+    assert pending_rows(session_factory) == [("bio", uuid.UUID(author_id))]
+
+    # Gemini comes back.
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert pending_rows(session_factory) == []
+    me = client.get(ME, headers=author).json()
+    assert me["bio"] == HIDDEN_HARM_BIO
+    assert me["bioStatus"] == "under_review"
+    assert client.get(f"{API}/users/{author_id}", headers=viewer).json()["bio"] is None
+    [case] = queue(client, moderator)
+    assert case["kind"] == "flagged_content"
+    assert case["subject"]["type"] == "bio"
+    assert case["subject"]["id"] == author_id
+    assert case["reason"] == "sexual"
+    assert case["source"] == "gemini_recheck"
+    assert [
+        n["title"] for n in notifications(client, author) if n["type"] == "content_under_review"
+    ] == ["Bio'n incelemede"]
+
+
+# ───────── 3. Single pending record, edits, and deletions ─────────
+
+
+def test_edited_listing_keeps_single_pending_record_and_checks_current_text(
+    client, people, moderator, session_factory, clock
+):
+    clf = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=True
+    )
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+
+    listing = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
+    # Edit while Gemini is still down: now safe text.
+    response = client.patch(
+        f"{LISTINGS}/{listing['id']}", json={"description": SAFE_TEXT}, headers=organizer
+    )
+    assert response.status_code == 200
+    assert len(pending_rows(session_factory)) == 1
+
+    clf.calls.clear()
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert len(clf.calls) == 1
+    assert SAFE_TEXT in clf.calls[0]
+    assert HIDDEN_HARM_LISTING not in clf.calls[0]
+    assert pending_rows(session_factory) == []
+    assert queue(client, moderator) == []
+
+
+def test_edit_when_gemini_is_available_clears_stale_pending_record(
+    client, people, session_factory, clock
+):
+    clf = ToggleClassifier(unavailable=True)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+
+    listing = new_listing(client, organizer, description=SAFE_TEXT)
+    assert len(pending_rows(session_factory)) == 1
+
+    # Gemini comes back and handles the edit directly.
+    clf.unavailable = False
+    response = client.patch(
+        f"{LISTINGS}/{listing['id']}",
+        json={"description": "Pazar günü Polonezköy'e bisiklet turu."},
+        headers=organizer,
+    )
+    assert response.status_code == 200
+    assert pending_rows(session_factory) == []
+
+    clf.calls.clear()
+    assert run_recheck(session_factory, clf, clock) == 0
+    assert clf.calls == []
+
+
+def test_edited_bio_keeps_single_pending_record_and_checks_latest_bio(
+    client, people, moderator, session_factory, clock
+):
+    clf = ToggleClassifier({HIDDEN_HARM_BIO: ModerationCategory.SEXUAL}, unavailable=True)
+    use_classifier(client, clf)
+    author = people.add("Ali")
+
+    client.patch(ME, json={"bio": SAFE_TEXT}, headers=author)
+    client.patch(ME, json={"bio": HIDDEN_HARM_BIO}, headers=author)
+    assert len(pending_rows(session_factory)) == 1
+
+    clf.calls.clear()
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+
+    assert clf.calls == [HIDDEN_HARM_BIO]
+    assert client.get(ME, headers=author).json()["bioStatus"] == "under_review"
+    assert queue(client, moderator)[0]["source"] == "gemini_recheck"
+
+
+def test_deleted_message_bio_and_listing_are_skipped_without_calling_gemini(
+    client, people, session_factory, clock
+):
+    clf = ToggleClassifier(unavailable=True)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    bio_user = people.add("Ali")
+    deleted_account = people.add("Veli")
+
+    listing = new_listing(client, organizer, joinMode="open")
+    message = posted(client, organizer, listing["id"], HIDDEN_HARM_MESSAGE)
+    client.patch(ME, json={"bio": HIDDEN_HARM_BIO}, headers=bio_user)
+    client.patch(ME, json={"bio": HIDDEN_HARM_BIO}, headers=deleted_account)
+    assert len(pending_rows(session_factory)) == 4
+
+    # Delete message, clear bio, delete account, and hard-delete listing.
+    assert (
+        client.delete(f"{board(listing['id'])}/{message['id']}", headers=organizer).status_code
+        == 204
+    )
+    assert client.patch(ME, json={"bio": None}, headers=bio_user).status_code == 200
+    assert (
+        client.request(
+            "DELETE", ME, json={"password": PASSWORD}, headers=deleted_account
+        ).status_code
+        == 204
+    )
+    with session_factory() as db:
+        row = db.get(Listing, uuid.UUID(listing["id"]))
+        db.delete(row)
+        db.commit()
+
+    clf.calls.clear()
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 0
+    assert clf.calls == []
+    assert pending_rows(session_factory) == []
+
+
+def test_concurrent_edit_during_recheck_is_not_dropped(client, people, session_factory, clock):
+    """If the author edits a pending listing while Gemini classifies the old text, the pending
+    row stays so the next run classifies the new text."""
+    organizer = people.add("Ece")
+    use_classifier(client, ToggleClassifier(unavailable=True))
+    listing = new_listing(client, organizer, description=SAFE_TEXT)
+
+    class EditingClassifier:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+            self._edited = False
+
+        def classify(self, text: str) -> ModerationCategory:
+            self.calls.append(text)
+            if not self._edited:
+                self._edited = True
+                # Author edits listing while Gemini is still down for request path.
+                client.patch(
+                    f"{LISTINGS}/{listing['id']}",
+                    json={"description": HIDDEN_HARM_LISTING},
+                    headers=organizer,
+                )
+                return ModerationCategory.SAFE
+            return (
+                ModerationCategory.HARASSMENT_OR_HATE
+                if HIDDEN_HARM_LISTING in text
+                else ModerationCategory.SAFE
+            )
+
+    clf = EditingClassifier()
+    clock.advance(minutes=1)
+    run_recheck(session_factory, clf, clock)
+    # Pending row was NOT deleted because the text changed mid-check.
+    assert len(pending_rows(session_factory)) == 1
+
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, clf, clock) == 1
+    assert pending_rows(session_factory) == []
+    assert (
+        client.get(f"{LISTINGS}/{listing['id']}", headers=organizer).json()["moderationStatus"]
+        == "under_review"
+    )
+
+
+# ───────── 4. Source field in QueueItem ─────────
+
+
+def test_queue_item_reports_source_for_flagged_content_and_null_for_other_kinds(
+    client, people, moderator, session_factory, clock
+):
+    organizer = people.add("Ece")
+    reporter = people.add("Ali")
+
+    # 1. Direct Gemini flag
+    use_classifier(
+        client, ToggleClassifier({"direct-spam": ModerationCategory.SPAM}, unavailable=False)
+    )
+    direct = new_listing(client, organizer, description="direct-spam content here")
+
+    # 2. Keyword fallback flag
+    use_classifier(client, ToggleClassifier(unavailable=True))
+    kw = new_listing(client, organizer, description="Salak olan gelmesin.")
+
+    # 3. Gemini recheck flag
+    recheck_clf = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.DANGEROUS}, unavailable=True
+    )
+    use_classifier(client, recheck_clf)
+    rechecked = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
+
+    # 4. User report (non-flagged_content)
+    clean_clf = ToggleClassifier(unavailable=False)
+    use_classifier(client, clean_clf)
+    reported = new_listing(client, organizer, description=SAFE_TEXT)
+    assert report(client, reporter, "listing", reported["id"], "fake_listing").status_code == 201
+
+    recheck_clf.unavailable = False
+    clock.advance(minutes=1)
+    assert run_recheck(session_factory, recheck_clf, clock) == 1
+
+    items = {item["subject"]["id"]: item for item in queue(client, moderator)}
+    assert items[direct["id"]]["source"] == "gemini"
+    assert items[kw["id"]]["source"] == "keyword_fallback"
+    assert items[rechecked["id"]]["source"] == "gemini_recheck"
+    assert items[reported["id"]]["source"] is None
+
+    # Decision endpoint also returns QueueItem with source preserved.
+    decided = decide(client, moderator, items[rechecked["id"]]["id"], "restore", "Yanlış alarm.")
+    assert decided.status_code == 200
+    assert decided.json()["source"] == "gemini_recheck"
+
+
+# ───────── 5. Batch limit, Backoff, jobs.run_once, and observability logs ─────────
+
+
+def test_recheck_processes_at_most_limit_per_run(client, people, session_factory, clock):
+    clf = ToggleClassifier(unavailable=True)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+
+    clf.unavailable = False
+    listing = new_listing(client, organizer, joinMode="open")
+    joined(client, member, listing["id"])
+
+    clf.unavailable = True
+    for i in range(5):
+        posted(client, member, listing["id"], f"Mesaj {i}")
+    assert len(pending_rows(session_factory)) == 5
+
+    clf.calls.clear()
+    clf.unavailable = False
+    assert moderation_recheck.BATCH_SIZE == 50
+    assert run_recheck(session_factory, clf, clock, limit=2) == 2
+    assert len(pending_rows(session_factory)) == 3
+    assert run_recheck(session_factory, clf, clock, limit=2) == 2
+    assert len(pending_rows(session_factory)) == 1
+    assert run_recheck(session_factory, clf, clock, limit=2) == 1
+    assert pending_rows(session_factory) == []
+
+
+def test_recheck_backoff_on_failures_and_429_and_reset_on_success(
+    client, people, session_factory, clock
+):
+    clf = ToggleClassifier(unavailable=True, status=503)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    new_listing(client, organizer, description=SAFE_TEXT)
+    backoff = listing_embeddings.Backoff()
+
+    tried = []
+    for run_number in range(1, 20):
+        before = len(clf.calls)
+        run_recheck(session_factory, clf, clock, backoff)
+        if len(clf.calls) > before:
+            tried.append(run_number)
+
+    # 1, 2, 4, 8 skipped runs -> tried on 1, 3, 6, 11.
+    assert tried == [1, 3, 6, 11]
+    assert len(pending_rows(session_factory)) == 1
+
+    # Service recovers on run 20 -> resets backoff.
+    clf.unavailable = False
+    assert run_recheck(session_factory, clf, clock, backoff) == 1
+    assert (backoff.failures, backoff.runs_to_skip) == (0, 0)
+    assert pending_rows(session_factory) == []
+
+    # Quota error (HTTP 429) waits 10x longer (10, 20, ... skipped runs).
+    clf.unavailable, clf.status = True, 429
+    new_listing(client, organizer, description=SAFE_TEXT)
+    tried_429 = []
+    for run_number in range(1, 40):
+        before = len(clf.calls)
+        run_recheck(session_factory, clf, clock, backoff)
+        if len(clf.calls) > before:
+            tried_429.append(run_number)
+    assert tried_429 == [1, 12, 33]
+
+
+def test_jobs_run_once_runs_moderation_recheck_and_backoff_isolates_other_jobs(
+    client, people, session_factory, monkeypatch
+):
+    from app.services import notification_service, participation_service
+
+    clf = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=True, status=503
+    )
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    listing = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
+
+    monkeypatch.setattr(jobs, "SessionLocal", session_factory)
+    ran: list[str] = []
+    monkeypatch.setattr(
+        participation_service, "refresh_due_listings", lambda db, now: ran.append("listings")
+    )
+    monkeypatch.setattr(notification_service, "send_reminders", lambda db, now: ran.append("rem"))
+    monkeypatch.setattr(
+        notification_service, "deliver_pending_pushes", lambda db, sender, now: ran.append("push")
+    )
+    backoff = listing_embeddings.Backoff()
+
+    # Without classifier: skipped cleanly, pending stays.
+    jobs.run_once(_NoPush())
+    assert len(pending_rows(session_factory)) == 1
+
+    # With unavailable classifier: backoff skips runs 2, 4, 5 while other jobs run every time.
+    ran.clear()
+    clf.calls.clear()
+    tried = []
+    for number in range(1, 7):
+        before = len(clf.calls)
+        jobs.run_once(_NoPush(), classifier=clf, moderation_backoff=backoff)
+        if len(clf.calls) > before:
+            tried.append(number)
+    assert ran == ["listings", "rem", "push"] * 6
+    assert tried == [1, 3, 6]
+
+    # When classifier answers on the next allowed run (after 4 skipped runs: 7..10, run 11),
+    # the listing is flagged.
+    clf.unavailable = False
+    for _ in range(5):
+        jobs.run_once(_NoPush(), classifier=clf, moderation_backoff=backoff)
+    assert pending_rows(session_factory) == []
+    assert (
+        client.get(f"{LISTINGS}/{listing['id']}", headers=organizer).json()["moderationStatus"]
+        == "under_review"
+    )
+
+
+def test_observability_logs_fallback_and_pending_counts_without_personal_data(
+    client, people, session_factory, clock, caplog
+):
+    clf = ToggleClassifier(unavailable=True, status=503)
+    use_classifier(client, clf)
+    organizer = people.add("EceOzelIsim")
+    secret_text = "GizliYürüyüşMetni12345"
+
+    with caplog.at_level(logging.INFO, logger="app"):
+        new_listing(client, organizer, title="Yürüyüş", description=secret_text)
+        new_listing(client, organizer, title="Yürüyüş 2", description="Salak olan gelmesin.")
+
+    assert fallback_check_count() == 2
+    fallback_logs = [
+        r.getMessage() for r in caplog.records if "keyword fallback" in r.getMessage().lower()
+    ]
+    assert len(fallback_logs) == 2
+    assert any("total=1" in msg and "pending=1" in msg for msg in fallback_logs)
+    assert any("total=2" in msg and "pending=1" in msg for msg in fallback_logs)
+
+    caplog.clear()
+    clf.unavailable = False
+    clock.advance(minutes=1)
+    with caplog.at_level(logging.INFO, logger="app.services.moderation_recheck"):
+        assert run_recheck(session_factory, clf, clock) == 1
+
+    recheck_logs = [
+        r.getMessage() for r in caplog.records if "moderation recheck" in r.getMessage()
+    ]
+    assert any("checked=1" in msg and "pending=0" in msg for msg in recheck_logs)
+    # NFR-05: no user text, name, or email in any log record.
+    for record in caplog.records:
+        msg = record.getMessage()
+        assert secret_text not in msg
+        assert "EceOzelIsim" not in msg
+        assert "@example.com" not in msg

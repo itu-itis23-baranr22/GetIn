@@ -51,6 +51,7 @@ export function createReport(input: ReportInput): Promise<{ id: string; status: 
 export type QueueKind = 'report' | 'flagged_content' | 'club_request' | 'no_show_dispute'
 export type QueueStatus = 'open' | 'resolved'
 export type SubjectType = 'listing' | 'message' | 'bio' | 'user' | 'club' | 'no_show'
+export type FlagSource = 'gemini' | 'keyword_fallback' | 'gemini_recheck'
 export type ModerationAction =
   | 'restore'
   | 'remove'
@@ -77,6 +78,8 @@ export interface QueueItem {
   concernedUser: UserRef | null
   /** Şikayet nedeni, moderasyon sınıfı ya da itiraz metni. */
   reason: string
+  /** İçeriği işaretleyen kontrol (yalnızca `flagged_content`; diğerlerinde null, #112). */
+  source?: FlagSource | null
   reportCount: number
   /** Şikayetler, en eskiden yeniye; şikayet dışındaki türlerde boş. */
   reports: QueueReport[]
@@ -118,6 +121,16 @@ const REASON_LABEL: Record<string, string> = {
 
 export function reasonLabel(reason: string): string {
   return REASON_LABEL[reason] ?? reason
+}
+
+const SOURCE_LABEL: Record<FlagSource, string> = {
+  gemini: 'Gemini',
+  keyword_fallback: 'Keyword fallback',
+  gemini_recheck: 'Gemini recheck',
+}
+
+export function sourceLabel(source: FlagSource): string {
+  return SOURCE_LABEL[source]
 }
 
 export interface QueueQuery {

@@ -7,11 +7,15 @@ yazılır (commit çağırana aittir). Moderatörün eklediği kelime bir sonrak
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.models.moderation import ModerationCaseRecord, ModerationKeyword
+from app.models.moderation import (
+    ModerationCaseRecord,
+    ModerationKeyword,
+    PendingModerationCheck,
+)
 from app.moderation import (
     CaseStatus,
     CheckSource,
@@ -92,3 +96,53 @@ class DbKeywordStore:
     def all(self) -> list[Keyword]:
         rows = self._db.scalars(select(ModerationKeyword).order_by(ModerationKeyword.keyword))
         return [Keyword(row.keyword, ModerationCategory(row.category)) for row in rows]
+
+
+class DbPendingModerationStore:
+    """Gemini erişilemezken anahtar kelime yedeğiyle yayınlanan içerikleri tutar (#112).
+
+    Aynı (content_type, content_id) için tek satır tutulur; eşzamanlı düzenlemelerde benzersizlik
+    hatası çıkmaması için ON CONFLICT DO NOTHING kullanılır.
+    """
+
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def add(self, content_type: ContentType, content_id: str) -> None:
+        content_uuid = uuid.UUID(content_id)
+        values = {
+            "content_type": content_type.value,
+            "content_id": content_uuid,
+            "created_at": clock.now(),
+        }
+        dialect = self._db.get_bind().dialect.name
+        if dialect == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert
+
+            self._db.execute(
+                insert(PendingModerationCheck)
+                .values(**values)
+                .on_conflict_do_nothing(index_elements=["content_type", "content_id"])
+            )
+        elif dialect == "sqlite":
+            from sqlalchemy.dialects.sqlite import insert
+
+            self._db.execute(
+                insert(PendingModerationCheck)
+                .values(**values)
+                .on_conflict_do_nothing(index_elements=["content_type", "content_id"])
+            )
+        elif self._db.get(PendingModerationCheck, (content_type.value, content_uuid)) is None:
+            self._db.add(PendingModerationCheck(**values))
+
+    def remove(self, content_type: ContentType, content_id: str) -> None:
+        content_uuid = uuid.UUID(content_id)
+        self._db.execute(
+            delete(PendingModerationCheck).where(
+                PendingModerationCheck.content_type == content_type.value,
+                PendingModerationCheck.content_id == content_uuid,
+            )
+        )
+
+    def count(self) -> int:
+        return self._db.scalar(select(func.count()).select_from(PendingModerationCheck)) or 0

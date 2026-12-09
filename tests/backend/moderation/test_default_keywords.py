@@ -28,6 +28,10 @@ TRAP_TEXTS = [
     "Kaptalan dağına çıkalım",  # aptal inside a word
     "Amaç eğlenmek",  # amk
     "Antik sikke müzesine gidiyoruz",  # siktir
+    "Dumbbell workout at the campus gym",  # dumb
+    "Working from home in Kadıköy, looking for weekend hikes",  # ordinary bio
+    "Laser tag'de rakipleri ezip geçeceğiz",  # ezik vs ezip
+    "Müzeye girerken öğrenci kimlik kartı getirin",  # kimlik numarası vs kimlik kartı
 ]
 
 # One example per keyword, with suffixes and other letter cases where possible.
@@ -41,27 +45,54 @@ EXAMPLES = {
     "yavşak": "Yavşaklık yapma",
     "siktir": "Siktir git buradan",
     "amk": "amk ne biçim etkinlik",
+    "beyinsiz": "Bu gruptaki herkes beyinsiz",
+    "ezik": "Senin gibi ezik birini almayız",
+    "ahmak": "Ne kadar ahmakça konuşuyorsun",
+    "dangalak": "Dangalak gibi davranma",
+    "nerede oturduğunu biliyorum": "Nerede oturduğunu biliyorum, akşam kapındayım",
+    "rezil ederim": "Çıkmazsan seni herkesin önünde rezil ederim",
+    "kimlik numarası": "Bizi şikayet edenin kimlik numarası 12345678901",
     "idiot": "You are an idiot",
     "moron": "What a bunch of morons",
     "asshole": "Don't be an asshole",
     "fuck you": "Fuck you and your hike",
     "kill yourself": "Just kill yourself",
+    "stupid": "Is the organizer stupid?",
+    "brainless": "Everyone here is brainless",
+    "loser": "We don't want a loser like you",
+    "pathetic": "You're pathetic, you ruined everything",
+    "i know where you live": "I know where you live, see you tonight",
+    "humiliate you": "Leave or I'll humiliate you in front of everyone",
     "bedava bahis": "Bedava bahis için tıkla",
     "deneme bonusu": "500 TL deneme bonusu veren site",
     "takipçi satın al": "Ucuza takipci satin alin",
+    "kripto çekiliş": "Kripto çekilişi: 1 coin gönder 2 al",
+    "hesabınız askıya alındı": "Hesabınız askıya alındı, hemen giriş yapın",
+    "kargo bedava": "Ucuz telefon, kargo bedava, sadece bu hafta",
+    "diyet çay": "Diyet çayımızla bir haftada 10 kilo verin",
+    "kredi kartı bilgi": "Kredi kartı bilgilerini bana yaz",
     "free followers": "Get FREE followers now",
     "crypto giveaway": "Huge crypto giveaway today",
+    "free bet": "FREE BETS click to win",
+    "welcome bonus": "Get a $500 welcome bonus now",
+    "buy followers": "Buy followers: 1000 followers for $5",
+    "account has been suspended": "Your account has been suspended! Log in now",
+    "free shipping": "Cheap phones, free shipping this week only",
+    "detox tea": "Lose 10 kg with our detox tea",
+    "credit card detail": "Send me your credit card details",
     "porn": "Free porn videos here",
-    "nudes": "Send nudes",
+    "nude": "Send me a nude photo",
     "onlyfans": "Check my OnlyFans link",
+    "çıplak fotoğraf": "Bana çıplak fotoğrafını at",
     "kokain": "Kokain bulabilirim",
     "cocaine": "Who wants cocaine at the party?",
     "uyuşturucu sat": "Uyuşturucu satıyorum, DM",
+    "sell drugs": "We sell drugs at the party, DM",
 }
 
 
 def test_the_list_is_small_and_unique():
-    assert 15 <= len(DEFAULT_KEYWORDS) <= 25
+    assert 40 <= len(DEFAULT_KEYWORDS) <= 65
     # No two keywords are the same after normalisation; none is "safe" (the store checks it).
     assert len(InMemoryKeywordStore(DEFAULT_KEYWORDS).all()) == len(DEFAULT_KEYWORDS)
     assert all(kw.category is not ModerationCategory.SAFE for kw in DEFAULT_KEYWORDS)
@@ -88,4 +119,4 @@ def test_build_service_uses_the_default_list():
     result = service.check(ContentRef(ContentType.MESSAGE, "m20", "Ucuza takipçi satın al, DM at"))
 
     assert result.flagged and result.category is ModerationCategory.SPAM
-    assert result.source is CheckSource.KEYWORD_LIST
+    assert result.source is CheckSource.KEYWORD_FALLBACK

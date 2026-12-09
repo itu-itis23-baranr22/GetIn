@@ -58,8 +58,14 @@ def create_report(
     return ReportOut(id=report.id, status="open", created_at=report.created_at)
 
 
+_FLAG_SOURCES = frozenset({"gemini", "keyword_fallback", "gemini_recheck"})
+
+
 def _item(entry: service.QueueEntry) -> QueueItem:
     case = entry.case
+    source = (
+        case.source if case.kind == "flagged_content" and case.source in _FLAG_SOURCES else None
+    )
     return QueueItem(
         id=case.id,
         kind=case.kind,
@@ -67,6 +73,7 @@ def _item(entry: service.QueueEntry) -> QueueItem:
         subject=QueueSubject(type=entry.subject_type, id=case.content_id, preview=entry.preview),
         concerned_user=user_summary(entry.concerned_user) if entry.concerned_user else None,
         reason=entry.reason,
+        source=source,
         report_count=entry.report_count,
         reports=[
             QueueReport(

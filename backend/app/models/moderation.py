@@ -11,6 +11,7 @@ from app.models.base import Base
 from app.models.types import UtcDateTime
 
 CONTENT_TYPES = ("listing", "message", "bio", "user", "club", "no_show")
+PENDING_CONTENT_TYPES = ("listing", "message", "bio")
 CASE_KINDS = ("flagged_content", "report", "club_request", "no_show_dispute")
 # `suspend` ve `ban`: kullanıcı şikayeti, askıya alma veya ban ile kapandı (FR-50).
 CASE_DECISIONS = ("restore", "remove", "approve", "reject", "accept", "suspend", "ban")
@@ -52,7 +53,7 @@ class ModerationCaseRecord(Base):
     content_type: Mapped[str] = mapped_column(String(20))
     content_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     reason: Mapped[str] = mapped_column(String(40))
-    # ai_classification, keyword_list, report veya club_request
+    # gemini, keyword_fallback, gemini_recheck, report, club_request veya dispute
     source: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(10), default="open")
     decision: Mapped[str | None] = mapped_column(String(10))
@@ -148,4 +149,26 @@ class ModeratorAction(Base):
     target_type: Mapped[str] = mapped_column(String(20))
     target_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     reason: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class PendingModerationCheck(Base):
+    """Gemini erişilemezken anahtar kelime yedeğiyle yayınlanan ve AI yeniden kontrolü
+    bekleyen içerik (#112; PO kararı, 9 Dec 2026: önce yayınla, sonra yeniden kontrol et).
+
+    Aynı içerik için tek kayıt tutulur (birincil anahtar: content_type + content_id).
+    İçerik düzenlenirse arka plan adımı güncel metni okur; silinmiş içerik atlanır.
+    """
+
+    __tablename__ = "pending_moderation_checks"
+    __table_args__ = (
+        CheckConstraint(
+            _in("content_type", PENDING_CONTENT_TYPES),
+            name="ck_pending_moderation_checks_content_type",
+        ),
+        Index("ix_pending_moderation_checks_created_at", "created_at"),
+    )
+
+    content_type: Mapped[str] = mapped_column(String(20), primary_key=True)
+    content_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
