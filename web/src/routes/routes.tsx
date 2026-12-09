@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import MainLayout from '@/layouts/MainLayout'
 import HomePage from '@/pages/HomePage'
 import LoginPage from '@/pages/LoginPage'
+import MessageBoardPage from '@/pages/MessageBoardPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PublicProfilePage from '@/pages/PublicProfilePage'
 import ProfileEditPage from '@/pages/ProfileEditPage'
@@ -46,6 +47,7 @@ export const routes: RouteObject[] = [
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/edit', element: <ProfileEditPage /> },
           { path: 'users/:userId', element: <PublicProfilePage /> },
+          { path: 'listings/:listingId/board', element: <MessageBoardPage /> },
           { path: 'clubs/new', element: <NewClubPage /> },
           {
             // Yalnızca moderatörler (FR-03); diğer kullanıcılar "Access denied" görür.
