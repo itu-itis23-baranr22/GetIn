@@ -40,6 +40,9 @@ export default function ReportDialog({ targetType, targetId, triggerLabel }: Rep
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>(null)
+  // Her açılışta artar (#107'deki AuthProvider `versionRef` yaklaşımı): diyalog kapatılıp yeniden
+  // açıldıysa, önceki açılışta gönderilen isteğin geç gelen yanıtı yeni formu değiştirmesin.
+  const versionRef = useRef(0)
   const noun = TARGET_LABEL[targetType]
 
   useEffect(() => {
@@ -48,6 +51,8 @@ export default function ReportDialog({ targetType, targetId, triggerLabel }: Rep
   }, [open])
 
   function show() {
+    versionRef.current += 1
+    setBusy(false) // önceki açılışın isteği sürüyorsa yeni form kilitli kalmasın
     setReason(null)
     setComment('')
     setReasonError(null)
@@ -68,15 +73,19 @@ export default function ReportDialog({ targetType, targetId, triggerLabel }: Rep
     }
     setBusy(true)
     setError(null)
+    const startedAt = versionRef.current
+    // Yanıt geldiğinde diyalog bu arada yeniden açıldıysa yanıt eskidir.
+    const isCurrent = () => versionRef.current === startedAt
     try {
       await createReport({ targetType, targetId, reason, comment: comment.trim() || null })
-      setOutcome('sent')
+      if (isCurrent()) setOutcome('sent')
     } catch (caught) {
+      if (!isCurrent()) return
       const problem = toProblem(caught)
       if (problem?.status === 409 && problem.code === 'ALREADY_EXISTS') setOutcome('duplicate')
       else setError(Object.values(fieldErrorMap(problem))[0] ?? errorMessage(caught))
     }
-    setBusy(false)
+    if (isCurrent()) setBusy(false)
   }
 
   return (
