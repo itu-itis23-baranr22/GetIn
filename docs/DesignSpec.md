@@ -765,7 +765,6 @@ classDiagram
         ONE_UNIVERSITY
         CLUB_MEMBERS
     }
-    class User
     class Category
     class University
     class ListingService {
@@ -787,9 +786,16 @@ classDiagram
         +decline_offer(db, request_id, user)
         +refresh(listing, now)
         +refresh_due_listings(db, now)
+        +refresh_listings_of(db, user_id, now)
+        +withdraw_all_for_user(db, user_id, now)
     }
     class NotificationService {
         <<module>>
+    }
+    class User {
+        +datetime suspended_until
+        +datetime banned_at
+        +is_suspended_at(moment) bool
     }
     Listing "0..*" --> "1" User : organizer
     Listing "0..*" --> "1" Category
@@ -806,9 +812,12 @@ classDiagram
     ParticipationService ..> JoinRequest
     ParticipationService ..> Listing : locks and syncs status
     ParticipationService ..> NotificationService : one notice per transition
+    ParticipationService ..> User : is_suspended_at
 ```
 
-`ParticipationService.refresh(listing, now)` is the single place where time-dependent state is settled: it expires offers that were not answered, offers free places to the waitlist in queue order and recomputes the listing status (`OPEN` or `FULL`). Every operation calls it first, and the background job calls `refresh_due_listings` for listings with an overdue offer.
+`ParticipationService.refresh(listing, now)` is the single place where time-dependent state is settled: it applies suspensions, expires offers that were not answered, offers free places to the waitlist in queue order and recomputes the listing status (`OPEN` or `FULL`). Every operation calls it first. The background job calls `refresh_due_listings` for listings with an overdue offer, a started listing with open requests, a free place with someone on the waitlist whose suspension has ended, or a participant who will still be suspended at the start.
+
+Suspensions and bans (FR-50) are part of the same rule, so they also hold when the start time or the length of a suspension changes. A user who is still suspended or banned at the start time loses the request or place without a penalty (status `WITHDRAWN`, no last-minute cancellation); if the place was approved the organizer is told (`participant_left`) and the place is offered to the waitlist. A user whose suspension ends before the start keeps the place and the queue position, but is skipped for offers while suspended, because they cannot answer; an open offer goes back to `WAITLISTED` and moves to the next in line. When a moderator suspends someone, `ModerationAdmin.suspend` calls `refresh_listings_of`, which locks that user's upcoming listings in a fixed order and applies the rule at once. On account deletion (US-06), `withdraw_all_for_user` withdraws all of the user's active requests without a penalty and runs `refresh` on each listing, so freed places go to the waitlist.
 
 #### 5.1.4 Notifications and message board (#42, #45)
 
@@ -820,6 +829,7 @@ classDiagram
         +str type
         +str title
         +str body
+        +text() str
         +datetime read_at
         +str push_status
         +int push_attempts
@@ -843,7 +853,7 @@ classDiagram
     class JoinRequest
     class NotificationService {
         <<module>>
-        +notify(db, user_id, type, title, body)
+        +notify(db, user_id, type, title, body, actor_id)
         +send_reminders(db, now)
         +deliver_pending_pushes(db, sender, now, limit)
         +list_for_user(db, user_id, unread_only, page, page_size)
@@ -869,6 +879,7 @@ classDiagram
         +background_jobs(app)
     }
     Notification "0..*" --> "1" User : recipient
+    Notification "0..*" --> "0..1" User : actor
     Notification "0..*" --> "0..1" Listing
     Notification "0..*" --> "0..1" JoinRequest
     PushToken "0..*" --> "1" User
@@ -887,7 +898,7 @@ classDiagram
     Jobs ..> ParticipationService : refresh_due_listings
 ```
 
-`notify` writes the in-app notification in the caller's transaction, so it commits or rolls back together with the change that caused it. The push is sent later by `Jobs`, never in the request. A `dedup_key` stops the same event from creating two notifications. Push preferences are stored as the list of types a user switched off, so a new notification type is on by default (FR-27 – FR-29).
+`notify` writes the in-app notification in the caller's transaction, so it commits or rolls back together with the change that caused it. The push is sent later by `Jobs`, never in the request. When another user caused the event (a join request, a participant leaving, a board message), their name is not stored in the notification: `notify` gets an `actor_id`, `body` holds only the rest of the sentence, and `text()` puts the actor's current display name in front of it when the notification is read or pushed. Account deletion renames the account to "Deleted user", so old notifications show that name instead of the person's (FR-06.1). A `dedup_key` stops the same event from creating two notifications. Push preferences are stored as the list of types a user switched off, so a new notification type is on by default (FR-27 – FR-29).
 
 #### 5.1.5 Content moderation (#51, WBS-14)
 
@@ -985,6 +996,7 @@ classDiagram
     ModerationAdmin ..> ModerationCaseRecord : decides
     ModerationAdmin ..> Report : creates
     ModerationAdmin ..> ModeratorAction : audit entry per action
+    ModerationAdmin ..> ParticipationService : suspend applies FR-50 to the user's listings
 ```
 
 The `InMemory` implementations are used by unit tests; the application wires the `Db` implementations per request (`get_moderation_service`), so a flagged case is written in the same transaction as the content it belongs to. Only the text of the content is sent to the AI service, wrapped as a JSON string, and the reply must be exactly one known category (NFR-17); no identifiers or personal data leave the system (NFR-05).
@@ -1271,6 +1283,7 @@ sequenceDiagram
     P->>DB: request status withdrawn
     P->>N: participant_left (to the organizer)
     P->>P: refresh(listing, now)
+    Note over P: waitlisted users who are suspended now are skipped, they keep their position
     P->>DB: first waitlisted request becomes offered, offer_expires_at set
     P->>N: offer_made (to the waitlisted applicant)
     P->>DB: commit
@@ -1296,7 +1309,7 @@ sequenceDiagram
     end
 ```
 
-Because the place is reserved when the offer is made, an accepted offer always succeeds within the deadline (US-20-S2); if the deadline has already passed, `accept_offer` answers `409 OFFER_EXPIRED`. When the activity starts, pending, waitlisted and offered requests expire and no new offers are made.
+Because the place is reserved when the offer is made, an accepted offer always succeeds within the deadline (US-20-S2); if the deadline has already passed, `accept_offer` answers `409 OFFER_EXPIRED`. When the activity starts, pending, waitlisted and offered requests expire and no new offers are made. A participant who will still be suspended at the start loses the place the same way as a withdrawal (5.1.3): `participant_left` goes to the organizer and the place is offered here. The background job also offers a free place once a waitlisted user's suspension ends.
 
 #### 5.2.8 Content moderation (FR-44 – FR-46, FR-48, NFR-17; UC-17)
 
