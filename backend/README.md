@@ -112,8 +112,9 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
 - İstek gövdeleri `CamelModel`'den (`app/schemas/common.py`) türeyen şemalardır: alan adları
   camelCase'dir ve NUL karakteri (U+0000) içeren her metin 422 ile reddedilir, çünkü PostgreSQL
-  bu karakteri saklayamaz (#88). Yol ve sorgu parametreleri bu denetimden geçmez; metin
-  alıyorlarsa NUL'u kendileri ele almalıdır (ör. `listing_search`'teki `q`).
+  bu karakteri saklayamaz (#88). Yol ve sorgu parametrelerindeki NUL (çözülmüş değerde) de
+  `create_app`'te tüm rotalara eklenen `reject_nul_in_parameters` (`app/api/deps.py`) bağımlılığı
+  ile aynı 422 yanıtıyla reddedilir (#109); yeni uç noktalar kendiliğinden kapsanır.
 - Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
 
 ## İlanlar (#28)
