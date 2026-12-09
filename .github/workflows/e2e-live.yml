@@ -1,0 +1,102 @@
+# Canlı sisteme karşı uçtan uca testler (WBS-3.3, #54). Elle başlatılır: Actions > E2E (canlı).
+# Ayrıntılar: tests/e2e/README.md
+name: E2E (canlı)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: API adresi
+        default: https://getin-api.onrender.com
+      web_url:
+        description: Web adresi
+        default: https://get-in-orpin.vercel.app
+      read_only:
+        description: Veritabanına yazma (yalnızca okuma kontrolleri; API senaryoları ve hesaplı web testleri atlanır)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  SMOKE_API_URL: ${{ inputs.api_url }}
+  SMOKE_WEB_URL: ${{ inputs.web_url }}
+
+jobs:
+  smoke:
+    name: Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Smoke testleri
+        env:
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          SMOKE_EMAIL_2: ${{ secrets.SMOKE_EMAIL_2 }}
+          SMOKE_PASSWORD_2: ${{ secrets.SMOKE_PASSWORD_2 }}
+        run: python tests/smoke/smoke.py ${{ inputs.read_only && '--read-only' || '' }}
+
+  api:
+    name: API senaryoları
+    needs: smoke
+    if: ${{ !inputs.read_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: API senaryoları
+        env:
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          SMOKE_EMAIL_2: ${{ secrets.SMOKE_EMAIL_2 }}
+          SMOKE_PASSWORD_2: ${{ secrets.SMOKE_PASSWORD_2 }}
+          SMOKE_EMAIL_3: ${{ secrets.SMOKE_EMAIL_3 }}
+          SMOKE_PASSWORD_3: ${{ secrets.SMOKE_PASSWORD_3 }}
+        run: python tests/e2e/api/scenarios.py
+
+  web:
+    name: Web (Playwright)
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tests/e2e/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/e2e/web/package-lock.json
+      - name: Bağımlılıkları kur
+        run: npm ci
+      - name: Tip kontrolü
+        run: npm run typecheck
+      - name: Chromium kur
+        run: npx playwright install --with-deps chromium
+      - name: Playwright
+        env:
+          E2E_WEB_URL: ${{ inputs.web_url }}
+          E2E_API_URL: ${{ inputs.api_url }}
+          # read_only seçiliyse hesap verilmez: hesaplı testler atlanır.
+          SMOKE_EMAIL: ${{ !inputs.read_only && secrets.SMOKE_EMAIL || '' }}
+          SMOKE_PASSWORD: ${{ !inputs.read_only && secrets.SMOKE_PASSWORD || '' }}
+          SMOKE_EMAIL_2: ${{ !inputs.read_only && secrets.SMOKE_EMAIL_2 || '' }}
+          SMOKE_PASSWORD_2: ${{ !inputs.read_only && secrets.SMOKE_PASSWORD_2 || '' }}
+        run: npx playwright test
+      - name: Raporu yükle
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/e2e/web/playwright-report/
+          retention-days: 14
