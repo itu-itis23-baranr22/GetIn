@@ -5,6 +5,8 @@ import type { AppNotification } from '@/lib/notifications-api'
 import { LISTING_ID, othersListing } from '@/test/listings'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
+/** Navbar'ın okunmamış sayısı için attığı istek. */
+const NAVBAR = 'GET /notifications?unreadOnly=true&page=1&pageSize=1'
 const N1 = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const N2 = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
@@ -35,6 +37,8 @@ async function open(pages: ReturnType<typeof page>[], extra: Parameters<typeof s
   startSignedIn()
   const fetchMock = stubApi({
     'GET /users/me': jsonResponse(USER),
+    // Navbar'ın okunmamış sayısı isteği ayrı tutulur; sayfanın istek sırasını bozmasın.
+    [NAVBAR]: () => jsonResponse(page([], pages[Math.min(call, pages.length - 1)].unreadCount)),
     'GET /notifications': () => jsonResponse(pages[Math.min(call++, pages.length - 1)]),
     ...extra,
   })
@@ -66,7 +70,9 @@ describe('NotificationsPage', () => {
       'href',
       `/listings/${LISTING_ID}`,
     )
-    const url = String(fetchMock.mock.calls.find(([u]) => String(u).includes('/notifications'))![0])
+    const url = String(
+      fetchMock.mock.calls.find(([u]) => String(u).includes('/notifications?page='))![0],
+    )
     expect(url).toContain('page=1')
     expect(url).toContain('pageSize=20')
   })
@@ -171,6 +177,7 @@ describe('NotificationsPage', () => {
     startSignedIn()
     stubApi({
       'GET /users/me': jsonResponse(USER),
+      [NAVBAR]: jsonResponse(page([], 1)),
       // 1. istek (All) bekletilir; 2. istek (Unread) hemen döner.
       'GET /notifications': () => {
         calls += 1
