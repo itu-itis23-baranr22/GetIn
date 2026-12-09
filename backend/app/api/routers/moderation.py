@@ -27,9 +27,12 @@ from app.schemas.moderation import (
     KeywordPage,
     QueueItem,
     QueuePage,
+    QueueReport,
     QueueSubject,
     ReportCreate,
     ReportOut,
+    SuspendedUser,
+    SuspendedUserPage,
     SuspensionOut,
     SuspensionRequest,
 )
@@ -65,6 +68,16 @@ def _item(entry: service.QueueEntry) -> QueueItem:
         concerned_user=user_summary(entry.concerned_user) if entry.concerned_user else None,
         reason=entry.reason,
         report_count=entry.report_count,
+        reports=[
+            QueueReport(
+                id=view.report.id,
+                reporter=user_summary(view.reporter) if view.reporter else None,
+                reason=view.report.reason,
+                comment=view.report.comment,
+                created_at=view.report.created_at,
+            )
+            for view in entry.reports
+        ],
         available_actions=entry.actions,
         decision=case.decision,
         decision_reason=case.decision_reason,
@@ -143,6 +156,34 @@ def suspend(
         status="banned" if result.user.banned_at else "suspended",
         until=result.user.suspended_until,
         cancelled_listings=result.cancelled_listings,
+    )
+
+
+@router.get("/suspensions", response_model=SuspendedUserPage)
+def list_suspensions(
+    page: int = PageQuery,
+    page_size: int = PageSizeQuery,
+    _moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
+) -> SuspendedUserPage:
+    """FR-50.3: askıdaki ve yasaklı kullanıcılar, en yeni karar önce; süresi dolan askı ve
+    silinmiş hesaplar listelenmez. Geri açma: DELETE /moderation/users/{userId}/suspension."""
+    rows, total = service.suspensions(db, page, page_size)
+    return SuspendedUserPage(
+        page=page,
+        page_size=page_size,
+        total_items=total,
+        items=[
+            SuspendedUser(
+                user=user_summary(row.user),
+                status="banned" if row.user.banned_at else "suspended",
+                until=None if row.user.banned_at else row.user.suspended_until,
+                reason=row.user.suspension_reason,
+                decided_by=user_summary(row.decided_by) if row.decided_by else None,
+                decided_at=row.decided_at,
+            )
+            for row in rows
+        ],
     )
 
 

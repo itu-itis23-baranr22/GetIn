@@ -18,9 +18,9 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core import clock
 from app.core.errors import ApiError, field_error
@@ -185,6 +185,14 @@ def create_report(
 
 
 @dataclass(frozen=True)
+class ReportView:
+    """Bir şikayet ve şikayet eden (US-30-S1). Hesabı silinen şikayetçide `reporter` None."""
+
+    report: Report
+    reporter: User | None
+
+
+@dataclass(frozen=True)
 class QueueEntry:
     case: ModerationCaseRecord
     subject_type: str
@@ -193,6 +201,8 @@ class QueueEntry:
     reason: str
     report_count: int
     actions: list[str]
+    # Şikayet kaydının şikayetleri, en eskiden yeniye; diğer türlerde boş.
+    reports: list[ReportView]
 
 
 def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]:
@@ -252,20 +262,44 @@ def queue(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    return [entry(db, case) for case in cases], total
+    reports = _reports_of(db, [case.id for case in cases])
+    return [entry(db, case, reports.get(case.id, [])) for case in cases], total
 
 
-def entry(db: Session, case: ModerationCaseRecord) -> QueueEntry:
+def _reports_of(db: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[ReportView]]:
+    """Verilen kayıtların şikayetleri ve şikayet edenler tek sorguda (sayfa başına sabit)."""
+    if not case_ids:
+        return {}
+    rows = db.execute(
+        select(Report, User)
+        .outerjoin(User, User.id == Report.reporter_id)
+        .where(Report.case_id.in_(case_ids))
+        .order_by(Report.created_at, Report.id)
+    ).all()
+    grouped: dict[uuid.UUID, list[ReportView]] = {}
+    for report, reporter in rows:
+        # Silinmiş hesap (anonimleştirilmiş) şikayetçi olarak gösterilmez.
+        shown = reporter if reporter is not None and not reporter.is_deleted else None
+        grouped.setdefault(report.case_id, []).append(ReportView(report=report, reporter=shown))
+    return grouped
+
+
+def entry(
+    db: Session, case: ModerationCaseRecord, reports: list[ReportView] | None = None
+) -> QueueEntry:
+    """`reports` verilmezse bu kaydınkiler yüklenir (tek kayıt yanıtı, ör. karar sonrası)."""
     preview, concerned = _subject(db, case)
-    count = db.scalar(select(func.count()).select_from(Report).where(Report.case_id == case.id))
+    if reports is None:
+        reports = _reports_of(db, [case.id]).get(case.id, [])
     return QueueEntry(
         case=case,
         subject_type=case.content_type,
         preview=preview,
         concerned_user=concerned,
         reason=case.reason,
-        report_count=count or 0,
+        report_count=len(reports),
         actions=_actions(case),
+        reports=reports,
     )
 
 
@@ -659,6 +693,57 @@ def suspend(
     db.commit()
     db.refresh(user)
     return SuspensionResult(user=user, cancelled_listings=cancelled)
+
+
+@dataclass(frozen=True)
+class SuspensionRow:
+    user: User
+    decided_by: User | None
+    decided_at: datetime | None
+
+
+def suspensions(db: Session, page: int, page_size: int) -> tuple[list[SuspensionRow], int]:
+    """FR-50.3: banlı ve süresi dolmamış askıdaki hesaplar, en yeni karar önce. Karar veren ve
+    zaman işlem kaydındaki son `suspend`/`ban` kaydından gelir (NFR-20); sorgu sayısı sabittir."""
+    now = clock.now()
+    restricted = and_(
+        User.deleted_at.is_(None),
+        or_(User.banned_at.is_not(None), User.suspended_until > now),
+    )
+    total = db.scalar(select(func.count()).select_from(User).where(restricted)) or 0
+
+    latest = (
+        select(
+            ModeratorAction.target_id,
+            ModeratorAction.moderator_id,
+            ModeratorAction.created_at,
+            func.row_number()
+            .over(
+                partition_by=ModeratorAction.target_id,
+                order_by=(ModeratorAction.created_at.desc(), ModeratorAction.id.desc()),
+            )
+            .label("rank"),
+        )
+        .where(
+            ModeratorAction.target_type == "user",
+            ModeratorAction.action.in_(["suspend", "ban"]),
+        )
+        .subquery()
+    )
+    moderator = aliased(User)
+    rows = db.execute(
+        select(User, moderator, latest.c.created_at)
+        .outerjoin(latest, and_(latest.c.target_id == User.id, latest.c.rank == 1))
+        .outerjoin(moderator, moderator.id == latest.c.moderator_id)
+        .where(restricted)
+        .order_by(func.coalesce(latest.c.created_at, User.banned_at).desc(), User.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return [
+        SuspensionRow(user=user, decided_by=decided_by, decided_at=decided_at)
+        for user, decided_by, decided_at in rows
+    ], total
 
 
 def reinstate(db: Session, moderator: User, user_id: uuid.UUID) -> None:

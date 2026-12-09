@@ -1,0 +1,245 @@
+import { useId, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
+import { useAuth } from '@/auth/useAuth'
+import PageLoader from '@/components/PageLoader'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { useMessageBoard } from '@/hooks/useMessageBoard'
+import { validateMessage, type BoardMessage } from '@/lib/board-api'
+import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
+
+interface MessageBoardProps {
+  listingId: string
+}
+
+/** İlanın mesaj panosu (UI-06; US-23, US-37). Giriş yapmış kullanıcı gerektirir. */
+export default function MessageBoard({ listingId }: MessageBoardProps) {
+  return <Board key={listingId} listingId={listingId} />
+}
+
+function Board({ listingId }: MessageBoardProps) {
+  const { user } = useAuth()
+  const { state, retry, send, remove } = useMessageBoard(listingId)
+
+  if (!user || state.phase === 'loading') return <PageLoader />
+  if (state.phase === 'denied') {
+    return <Alert>Only approved participants can see this message board.</Alert>
+  }
+  if (state.phase === 'failed') {
+    return <RetryAlert message={state.error} onRetry={state.retryable ? retry : undefined} />
+  }
+
+  const { listing, messages, pollError } = state
+  // Gövdesi gizlenen mesajı (incelemede ya da kaldırılmış) yalnızca yazarı, etiketiyle görür.
+  const shown = messages.filter((message) => message.body !== null || message.author?.id === user.id)
+
+  return (
+    <section className="grid gap-5 rounded-card border bg-card p-6 text-card-foreground">
+      <header className="grid gap-1 border-b pb-4">
+        <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
+        <p className="text-sm text-muted-foreground">
+          Message board · approved participants only · Automatically refreshed
+        </p>
+      </header>
+
+      {pollError && <RetryAlert message={pollError} onRetry={retry} />}
+
+      <div role="log" aria-label="Messages">
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No messages yet.</p>
+        ) : (
+          <ul className="grid gap-5">
+            {shown.map((message) => (
+              <MessageItem
+                key={message.id}
+                message={message}
+                own={message.author?.id === user.id}
+                byOrganizer={message.author?.id === listing.organizer.id}
+                onDelete={
+                  message.author?.id === user.id || listing.viewer.role === 'organizer'
+                    ? remove
+                    : undefined
+                }
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <MessageForm onSend={send} />
+    </section>
+  )
+}
+
+function RetryAlert({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <Alert className="flex flex-wrap items-center justify-between gap-3">
+      <span>{message}</span>
+      {onRetry && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </Alert>
+  )
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => [...part][0]!.toUpperCase())
+    .join('')
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Istanbul',
+  })
+}
+
+interface MessageItemProps {
+  message: BoardMessage
+  own: boolean
+  byOrganizer: boolean
+  /** Verilmezse kullanıcının silme yetkisi yoktur. */
+  onDelete?: (message: BoardMessage) => Promise<void>
+}
+
+function MessageItem({ message, own, byOrganizer, onDelete }: MessageItemProps) {
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const name = message.author?.displayName ?? 'Deleted user'
+
+  async function handleDelete() {
+    setDeleting(true)
+    setError(null)
+    try {
+      await onDelete?.(message)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    }
+    setDeleting(false)
+  }
+
+  return (
+    <li className="grid grid-cols-[auto_1fr_auto] items-start gap-x-4 gap-y-2">
+      <span
+        aria-hidden
+        className="grid size-10 place-items-center rounded-full bg-muted text-xs font-bold text-secondary"
+      >
+        {initials(name)}
+      </span>
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-semibold">
+            {message.author ? (
+              <Link
+                to={own ? '/profile' : `/users/${encodeURIComponent(message.author.id)}`}
+                className="hover:underline focus-visible:underline"
+              >
+                {own ? 'You' : name}
+              </Link>
+            ) : (
+              name
+            )}
+            {byOrganizer && ' · Organizer'}
+          </span>
+          <time dateTime={message.createdAt} className="text-xs text-muted-foreground">
+            {formatTime(message.createdAt)}
+          </time>
+        </div>
+        {message.body !== null && (
+          <p className="rounded-xl bg-muted px-4 py-2.5 text-sm break-words whitespace-pre-wrap">
+            {message.body}
+          </p>
+        )}
+        {message.moderationStatus === 'under_review' && (
+          <div className="text-xs text-muted-foreground">
+            <span className="font-semibold text-primary">Under review</span>{' '}
+            <span>Hidden from others until a moderator decides.</span>
+          </div>
+        )}
+        {message.moderationStatus === 'removed' && (
+          <div className="text-xs font-semibold text-primary">Removed by a moderator</div>
+        )}
+      </div>
+      {onDelete && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={deleting}
+          onClick={handleDelete}
+          aria-label={own ? 'Delete your message' : `Delete message from ${name}`}
+        >
+          Delete
+        </Button>
+      )}
+      {error && <Alert className="col-span-full">{error}</Alert>}
+    </li>
+  )
+}
+
+function MessageForm({ onSend }: { onSend: (text: string) => Promise<void> }) {
+  const [text, setText] = useState('')
+  const [fieldError, setFieldError] = useState<string | undefined>()
+  const [formError, setFormError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const id = useId()
+  const errorId = `${id}-error`
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    const invalid = validateMessage(text)
+    setFieldError(invalid)
+    setFormError(null)
+    if (invalid) return
+
+    setSending(true)
+    try {
+      await onSend(text.trim())
+      setText('')
+    } catch (error) {
+      const fromServer = fieldErrorMap(toProblem(error)).body
+      if (fromServer) setFieldError(fromServer)
+      else setFormError(errorMessage(error))
+    }
+    setSending(false)
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="grid gap-2 border-t pt-5">
+      {formError && <Alert>{formError}</Alert>}
+      <label htmlFor={id} className="sr-only">
+        Write a message
+      </label>
+      <div className="flex items-start gap-3">
+        <Textarea
+          id={id}
+          rows={1}
+          placeholder="Write a message…"
+          value={text}
+          // `disabled` olsaydı gönderince odak kaybolurdu.
+          readOnly={sending}
+          onChange={(event) => setText(event.target.value)}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={fieldError ? errorId : undefined}
+        />
+        <Button type="submit" disabled={sending}>
+          {sending ? 'Sending…' : 'Send'}
+        </Button>
+      </div>
+      {fieldError && (
+        <p id={errorId} className="text-xs text-primary">
+          {fieldError}
+        </p>
+      )}
+    </form>
+  )
+}
