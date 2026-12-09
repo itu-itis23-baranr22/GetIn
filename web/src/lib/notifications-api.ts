@@ -68,3 +68,18 @@ export function markNotificationRead(notificationId: string): Promise<void> {
 export function markAllNotificationsRead(): Promise<void> {
   return apiFetch<void>(`${API_PREFIX}/notifications/read-all`, { method: 'POST' })
 }
+
+// Okundu işaretlenince (ör. bildirimler sayfasında) navbar'daki okunmamış sayısı da yenilensin diye
+// küçük bir yayın: yeni bir context gerekmez.
+const listeners = new Set<() => void>()
+
+export function onNotificationsChanged(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+export function notifyNotificationsChanged() {
+  for (const listener of listeners) listener()
+}
