@@ -434,9 +434,9 @@ same transaction.
 #### 3.3.7 Later work
 
 - Attendance, ratings, no-show disputes and user blocks (WBS 11.1 / 15.1).
-- Club membership requests, official club events and the foreign key for `listings.club_id` (WBS 7.1).
+- Club membership requests, official club events and the foreign key for `listings.club_id` (WBS 7.1), merged in [PR #95](https://github.com/itu-itis23-baranr22/GetIn/pull/95).
 - No-show disputes in the moderation queue (WBS 11.1).
-- `listing_embeddings` and `category_embeddings` with pgvector (`vector(768)`), in review in [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) (see [Section 6.1](#61-recommendation-engine)).
+- `listing_embeddings` and `category_embeddings` with pgvector (`vector(768)`), merged in [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) (see [Section 6.1](#61-recommendation-engine)).
 
 ### 3.4 Privacy and data protection
 
@@ -467,8 +467,10 @@ The migrations form one linear chain: each revision depends on the one above it,
 | `0009_profiles` | `user_interests` and profile fields on `users`. Reuses `categories` and its stable IDs from `0002_listings`. | [#67](https://github.com/itu-itis23-baranr22/GetIn/pull/67) |
 | `0010_notification_actor` | `notifications.actor_id`; existing notification texts are rewritten without the name | [#79](https://github.com/itu-itis23-baranr22/GetIn/pull/79) |
 | `0011_listing_parse_requests` | `listing_parse_requests` | [#89](https://github.com/itu-itis23-baranr22/GetIn/pull/89) |
+| `0012_recommendation_embeddings` | pgvector extension, `listing_embeddings`, `category_embeddings` (`vector(768)`; text on SQLite) | [#90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) |
+| `0013_club_memberships` | `club_membership_requests` and the foreign key `listings.club_id` → `clubs` (not added on SQLite) | [#95](https://github.com/itu-itis23-baranr22/GetIn/pull/95) |
 
-Revisions 0001–0011 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) adds the next revision.
+Revisions 0001–0013 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #104](https://github.com/itu-itis23-baranr22/GetIn/pull/104) adds the next revision.
 
 ---
 
@@ -1190,9 +1192,9 @@ sequenceDiagram
 
 A flagged listing is not deleted and not rejected: the organizer still sees it and is told it is under review, other users do not see it until a moderator decides (FR-45).
 
-#### 5.2.5 Creating a listing from a natural-language description (FR-41) — planned
+#### 5.2.5 Creating a listing from a natural-language description (FR-41) — implemented
 
-Not implemented yet (WBS-13). The AI part is specified in Section 6.3; this diagram only shows where it sits next to the existing listing flow. The AI service fills a draft, it never publishes: the organizer reviews the form and the normal flow of 5.2.4 runs, including moderation.
+Implemented in [PR #89](https://github.com/itu-itis23-baranr22/GetIn/pull/89) (WBS-13). The AI part is specified in Section 6.3; this diagram only shows where it sits next to the existing listing flow. The AI service fills a draft, it never publishes: the organizer reviews the form and the normal flow of 5.2.4 runs, including moderation.
 
 ```mermaid
 sequenceDiagram
@@ -1601,13 +1603,13 @@ Components are those of Section 2.2, endpoints those of Section 4.2 (paths under
 | FR-04, FR-06, FR-53 | Profiles and student verification | `GET`, `PATCH`, `DELETE /users/me`; `GET /users/{id}`; `GET /categories` | `users`, `user_interests`, `categories` |
 | FR-07, FR-08, FR-52, FR-56 | Profiles and student verification | `POST /users/me/student-verification`, `/student-verification/confirm`; `GET /universities`; `/moderation/university-domains` | `universities`, `university_domains`, `student_verification_requests`, `banned_emails` |
 | FR-09–FR-13, FR-55 | Listings and categories | `POST /listings`; `GET`, `PATCH /listings/{id}`; `POST /listings/{id}/cancel` | `listings`, `categories` |
-| FR-14–FR-17, FR-51 | Clubs | `POST /clubs`; `GET /clubs/{id}`; `GET /clubs`, membership and member operations (in review, #95); `POST /moderation/club-requests/{id}/decision` | `clubs`, `club_members`, `listings.club_id` |
+| FR-14–FR-17, FR-51 | Clubs | `POST /clubs`; `GET /clubs/{id}`; `GET /clubs`, membership and member operations; `POST /moderation/club-requests/{id}/decision` | `clubs`, `club_members`, `listings.club_id` |
 | FR-18–FR-21 | Discovery and search | `GET /listings` | `listings`, `categories` |
 | FR-22–FR-26 | Participation and waitlist; background jobs | `POST`, `GET /listings/{id}/join-requests`; `GET /users/me/join-requests`; `POST /join-requests/{id}/…` actions; `GET /listings/{id}/participants` | `join_requests`, `listings` |
 | FR-27–FR-29 | Notifications; background jobs | `GET /notifications`; `POST /notifications/{id}/read`, `/read-all`; notification preferences and push tokens | `notifications`, `push_tokens`, `disabled_push_types` |
 | FR-30–FR-32 | Message board | `GET`, `POST /listings/{id}/messages`; `DELETE /listings/{id}/messages/{messageId}` | `board_messages` |
-| FR-33–FR-37, FR-54, FR-57 | Ratings and blocking (planned) | Attendance, ratings and no-show dispute endpoints; `POST /moderation/disputes/{id}/decision` (planned) | Planned (Section 3.3.7) |
-| FR-38 | Ratings and blocking (planned) | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` (planned) | Planned (Section 3.3.7) |
+| FR-33–FR-37, FR-54, FR-57 | Ratings and blocking (in review, #104) | Attendance, ratings and no-show dispute endpoints; `POST /moderation/disputes/{id}/decision` (in review, #104) | In review, #104 (Section 3.3.7) |
+| FR-38 | Ratings and blocking (in review, #104) | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` (in review, #104) | In review, #104 (Section 3.3.7) |
 | FR-39, FR-40 | Recommendations; background jobs | `GET /recommendations` | `listing_embeddings`, `category_embeddings`, `user_interests`, `join_requests` |
 | FR-41–FR-43, NFR-07, NFR-15.2, NFR-17.1 | Natural-language listing extraction | `POST /listings/parse-description` | `listing_parse_requests` |
 | FR-44–FR-46, NFR-17.2 | Content moderation and moderator tools | Inside the listing, message and profile endpoints; `/moderation/keywords` | `moderation_cases`, `moderation_keywords` |
