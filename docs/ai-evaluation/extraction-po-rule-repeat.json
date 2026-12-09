@@ -1,0 +1,577 @@
+{
+  "evaluated_at": "2026-12-06T08:43:50+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "samples_file": "samples.json",
+  "languages": {
+    "tr": 0,
+    "en": 2
+  },
+  "usage": {
+    "requests": 6,
+    "failed_requests": 0,
+    "prompt_tokens": 8778,
+    "output_tokens": 686,
+    "embedded_texts": 0,
+    "embedded_characters": 0,
+    "model_versions": [
+      "gemini-3.5-flash-lite"
+    ]
+  },
+  "runs": [
+    {
+      "metrics": {
+        "samples": 2,
+        "answered": 2,
+        "filled_correct": {
+          "correct": 10,
+          "filled": 11,
+          "share": 0.9090909090909091
+        },
+        "all_correct": {
+          "correct": 15,
+          "compared": 16,
+          "share": 0.9375
+        },
+        "invented": {
+          "count": 1,
+          "filled": 11,
+          "share": 0.09090909090909091
+        },
+        "fields": {
+          "category": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "startTimeOfDay": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 1,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 0,
+            "share": 0.5
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 15,
+            "compared": 16,
+            "share": 0.9375
+          }
+        },
+        "title": {
+          "suitable": 2,
+          "samples": 2,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 1,
+          "samples": 2,
+          "true_open": 5,
+          "said_open": 5,
+          "should_be_open": 6,
+          "exact_share": 0.5,
+          "precision": 1.0,
+          "recall": 0.8333333333333334
+        },
+        "nfr_17_2": {
+          "pairs": 0,
+          "same": 0,
+          "share": null,
+          "different": []
+        },
+        "wrong": [
+          {
+            "id": "en-14",
+            "field": "cost",
+            "got": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            },
+            "expected": null
+          }
+        ]
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.9252675999887288,
+        "p90_seconds": 0.9252675999887288,
+        "max_seconds": 0.9252675999887288,
+        "within_target": 2,
+        "calls": 2,
+        "retried_samples": 0
+      },
+      "results": {
+        "en-04": {
+          "fields": {
+            "category": "camping",
+            "startDate": "2026-12-05",
+            "startTimeOfDay": "10:00",
+            "durationMinutes": null,
+            "locationQuery": "Kilyos",
+            "capacity": 8,
+            "difficulty": "intermediate",
+            "cost": null
+          },
+          "title": "Kilyos camping",
+          "unfilled": [
+            "cost",
+            "durationMinutes"
+          ]
+        },
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            }
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    },
+    {
+      "metrics": {
+        "samples": 2,
+        "answered": 2,
+        "filled_correct": {
+          "correct": 10,
+          "filled": 11,
+          "share": 0.9090909090909091
+        },
+        "all_correct": {
+          "correct": 15,
+          "compared": 16,
+          "share": 0.9375
+        },
+        "invented": {
+          "count": 1,
+          "filled": 11,
+          "share": 0.09090909090909091
+        },
+        "fields": {
+          "category": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "startTimeOfDay": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 1,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 0,
+            "share": 0.5
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 15,
+            "compared": 16,
+            "share": 0.9375
+          }
+        },
+        "title": {
+          "suitable": 2,
+          "samples": 2,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 1,
+          "samples": 2,
+          "true_open": 5,
+          "said_open": 5,
+          "should_be_open": 6,
+          "exact_share": 0.5,
+          "precision": 1.0,
+          "recall": 0.8333333333333334
+        },
+        "nfr_17_2": {
+          "pairs": 0,
+          "same": 0,
+          "share": null,
+          "different": []
+        },
+        "wrong": [
+          {
+            "id": "en-14",
+            "field": "cost",
+            "got": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            },
+            "expected": null
+          }
+        ]
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.8255223999731243,
+        "p90_seconds": 0.8255223999731243,
+        "max_seconds": 0.8255223999731243,
+        "within_target": 2,
+        "calls": 2,
+        "retried_samples": 0
+      },
+      "results": {
+        "en-04": {
+          "fields": {
+            "category": "camping",
+            "startDate": "2026-12-05",
+            "startTimeOfDay": "10:00",
+            "durationMinutes": null,
+            "locationQuery": "Kilyos",
+            "capacity": 8,
+            "difficulty": "intermediate",
+            "cost": null
+          },
+          "title": "Kilyos camping",
+          "unfilled": [
+            "cost",
+            "durationMinutes"
+          ]
+        },
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            }
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    },
+    {
+      "metrics": {
+        "samples": 2,
+        "answered": 2,
+        "filled_correct": {
+          "correct": 10,
+          "filled": 11,
+          "share": 0.9090909090909091
+        },
+        "all_correct": {
+          "correct": 15,
+          "compared": 16,
+          "share": 0.9375
+        },
+        "invented": {
+          "count": 1,
+          "filled": 11,
+          "share": 0.09090909090909091
+        },
+        "fields": {
+          "category": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "startTimeOfDay": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 2,
+            "filled_correct": 2,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 2,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 1,
+            "samples": 2,
+            "filled": 1,
+            "filled_correct": 0,
+            "share": 0.5
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 15,
+            "compared": 16,
+            "share": 0.9375
+          }
+        },
+        "title": {
+          "suitable": 2,
+          "samples": 2,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 1,
+          "samples": 2,
+          "true_open": 5,
+          "said_open": 5,
+          "should_be_open": 6,
+          "exact_share": 0.5,
+          "precision": 1.0,
+          "recall": 0.8333333333333334
+        },
+        "nfr_17_2": {
+          "pairs": 0,
+          "same": 0,
+          "share": null,
+          "different": []
+        },
+        "wrong": [
+          {
+            "id": "en-14",
+            "field": "cost",
+            "got": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            },
+            "expected": null
+          }
+        ]
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.8475018001627177,
+        "p90_seconds": 0.8475018001627177,
+        "max_seconds": 0.8475018001627177,
+        "within_target": 2,
+        "calls": 2,
+        "retried_samples": 0
+      },
+      "results": {
+        "en-04": {
+          "fields": {
+            "category": "camping",
+            "startDate": "2026-12-05",
+            "startTimeOfDay": "10:00",
+            "durationMinutes": null,
+            "locationQuery": "Kilyos",
+            "capacity": 8,
+            "difficulty": "intermediate",
+            "cost": null
+          },
+          "title": "Kilyos camping",
+          "unfilled": [
+            "cost",
+            "durationMinutes"
+          ]
+        },
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            }
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "filled_correct": {
+      "mean": 0.9090909090909091,
+      "sd": 0.0
+    },
+    "all_correct": {
+      "mean": 0.9375,
+      "sd": 0.0
+    },
+    "title_suitable": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "unfilled_exact": {
+      "mean": 0.5,
+      "sd": 0.0
+    },
+    "field.category": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.startDate": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.startTimeOfDay": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.durationMinutes": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.locationQuery": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.capacity": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.difficulty": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.cost": {
+      "mean": 0.5,
+      "sd": 0.0
+    }
+  },
+  "unstable": []
+}
