@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import JoinPanel from '@/components/JoinPanel'
+import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -191,6 +192,14 @@ export default function ListingDetailPage() {
   }
 
   const { listing } = result
+
+  /** Katılım işleminden sonra: mesajı göster, ilanı yeniden yükle. */
+  function handleChanged(text: string) {
+    // Bu render'ın anahtarı; işlem başladıktan sonra oturum değiştiyse sonuç eskidir.
+    if (latestKey.current !== key) return
+    setMessage(text)
+    setReloadToken((current) => current + 1)
+  }
   const isOrganizer = listing.viewer.role === 'organizer'
   const changeable =
     isOrganizer &&
@@ -234,17 +243,10 @@ export default function ListingDetailPage() {
         </div>
       )}
 
-      {!isOrganizer && (
-        <JoinPanel
-          key={listing.id}
-          listing={listing}
-          onChanged={(text) => {
-            // Bu render'ın anahtarı; işlem başladıktan sonra oturum değiştiyse sonuç eskidir.
-            if (latestKey.current !== key) return
-            setMessage(text)
-            setReloadToken((current) => current + 1)
-          }}
-        />
+      {isOrganizer ? (
+        <OrganizerPanel key={listing.id} listing={listing} onChanged={handleChanged} />
+      ) : (
+        <JoinPanel key={listing.id} listing={listing} onChanged={handleChanged} />
       )}
 
       <p className="whitespace-pre-line">{listing.description}</p>

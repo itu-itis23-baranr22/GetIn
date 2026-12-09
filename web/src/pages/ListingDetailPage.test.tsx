@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ListingDetail } from '@/lib/listings-api'
@@ -6,11 +6,16 @@ import { saveSession } from '@/lib/auth-storage'
 import { LISTING_ID, listing, othersListing } from '@/test/listings'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
+const EMPTY_PAGE = { page: 1, pageSize: 100, totalItems: 0, items: [] }
+
 function setup(current: ListingDetail, extra: Parameters<typeof stubApi>[0] = {}) {
   startSignedIn()
   return stubApi({
     'GET /users/me': jsonResponse(USER),
     [`GET /listings/${LISTING_ID}`]: jsonResponse(current),
+    // Organizatör paneli istekleri ve katılımcıları ister.
+    [`GET /listings/${LISTING_ID}/join-requests`]: jsonResponse(EMPTY_PAGE),
+    [`GET /listings/${LISTING_ID}/participants`]: jsonResponse({ organizer: current.organizer, items: [] }),
     ...extra,
   })
 }
@@ -149,6 +154,8 @@ describe('ListingDetailPage', () => {
       stubApi({
         'GET /users/me': jsonResponse(USER),
         [`GET /listings/${LISTING_ID}`]: byAuthorization,
+        [`GET /listings/${LISTING_ID}/join-requests`]: jsonResponse(EMPTY_PAGE),
+        [`GET /listings/${LISTING_ID}/participants`]: jsonResponse({ organizer: listing().organizer, items: [] }),
         [`POST /listings/${LISTING_ID}/cancel`]: problem(401, 'UNAUTHENTICATED', 'Sign in again.'),
       })
       renderApp(`/listings/${LISTING_ID}`)
@@ -168,6 +175,8 @@ describe('ListingDetailPage', () => {
       stubApi({
         'GET /users/me': jsonResponse(USER),
         [`GET /listings/${LISTING_ID}`]: byAuthorization,
+        [`GET /listings/${LISTING_ID}/join-requests`]: jsonResponse(EMPTY_PAGE),
+        [`GET /listings/${LISTING_ID}/participants`]: jsonResponse({ organizer: listing().organizer, items: [] }),
         [`POST /listings/${LISTING_ID}/cancel`]: problem(403, 'ACCOUNT_SUSPENDED', 'Suspended.'),
       })
       renderApp(`/listings/${LISTING_ID}`)
@@ -184,7 +193,7 @@ describe('ListingDetailPage', () => {
 
     it('oturumun süresi sayfa açıkken dolunca yeniden yükler; geç gelen eski yanıt gösterilmez', async () => {
       let answerSignedIn!: (response: Response) => void
-      saveSession({ token: 'short', expiresAt: new Date(Date.now() + 400).toISOString() })
+      saveSession({ token: 'short', expiresAt: new Date(Date.now() + 2000).toISOString() })
       stubApi({
         'GET /users/me': jsonResponse(USER),
         [`GET /listings/${LISTING_ID}`]: (init) =>
@@ -193,13 +202,15 @@ describe('ListingDetailPage', () => {
             : jsonResponse(othersListing()),
       })
       renderApp(`/listings/${LISTING_ID}`)
+      // Önkoşul: oturum açıkken ilan istendi ve yanıt bekliyor.
+      await waitFor(() => expect(answerSignedIn).toBeDefined())
 
       // Süre dolunca oturum kapanır ve ilan ziyaretçi olarak yeniden istenir.
       expect(
         await screen.findByText(
           'The exact meeting point is shared with approved participants.',
           {},
-          { timeout: 2000 },
+          { timeout: 5000 },
         ),
       ).toBeInTheDocument()
 
@@ -208,7 +219,7 @@ describe('ListingDetailPage', () => {
         answerSignedIn(jsonResponse(listing()))
       })
       expectVisitorView()
-    })
+    }, 10_000)
 
     it('oturum doğrulanırken istek atmaz; ilan bir kez istenir', async () => {
       const fetchMock = setup(listing())

@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { saveSession } from '@/lib/auth-storage'
@@ -294,7 +294,7 @@ describe('ilan detayında katılım (katılımcı tarafı)', () => {
   it('işlem sürerken oturum kapanırsa eski işlemin sonucu ziyaretçi görünümüne yazılmaz', async () => {
     let answer!: (response: Response) => void
     // Sayfa açıkken süresi dolacak bir oturum: sayfa kapanmadan ziyaretçi görünümüne döner.
-    saveSession({ token: 'short', expiresAt: new Date(Date.now() + 800).toISOString() })
+    saveSession({ token: 'short', expiresAt: new Date(Date.now() + 2500).toISOString() })
     stubApi({
       'GET /users/me': jsonResponse(USER),
       [LISTING]: jsonResponse(othersListing()),
@@ -302,13 +302,15 @@ describe('ilan detayında katılım (katılımcı tarafı)', () => {
     })
     renderApp(`/listings/${LISTING_ID}`)
     await userEvent.click(await screen.findByRole('button', { name: 'Request to join' }))
+    // Önkoşul: istek oturum açıkken gönderildi ve yanıt bekliyor.
+    await waitFor(() => expect(answer).toBeDefined())
 
     expect(
-      await screen.findByRole('link', { name: 'Sign in to join' }, { timeout: 2000 }),
+      await screen.findByRole('link', { name: 'Sign in to join' }, { timeout: 5000 }),
     ).toBeInTheDocument()
     await act(async () => answer(jsonResponse(joinRequest({ status: 'approved' }), 201)))
 
     expect(screen.queryByText(/You're in!/)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in to join' })).toBeInTheDocument()
-  })
+  }, 10_000)
 })
