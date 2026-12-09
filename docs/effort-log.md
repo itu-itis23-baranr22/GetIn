@@ -5,6 +5,7 @@ This file is the weekly log of hours and AI-agent token usage required by WBS-2.
 ## How to fill it in
 
 - **Who:** every team member adds rows for their own work only and never edits another member's rows. The "hours and token log" owner (Elif Züleyha Taçyıldız) reminds the team and prepares the sprint summaries.
+- Each member's group starts with the table header row, otherwise GitHub shows it as plain text.
 - **When:** at least once a week and always before the sprint review. Add new rows to the section of the sprint in which the work happened.
 - **One row per day and WBS activity** (the issue you worked on). Write the activity as `WBS-x.y / #issue` and a short description. If the work belongs to no activity, leave the WBS cell empty and explain it in the Note.
 - **Hours:** time you worked on that activity that day, rounded to the nearest 0.5 hour. Include coding, review, testing, writing and meetings that belong to the activity. If you did not measure it, estimate it from your sessions, commits and pull requests and say so in the Note.
@@ -26,6 +27,8 @@ Sprint 2 milestone, closed.
 | 2026-11-19 | Elif Züleyha Taçyıldız | WBS-1.1 / #2 (PR #61) web project structure, API client and Vitest setup | 2.0 | Claude (claude.ai chat) | – | – | PR #61 opened 2026-11-19, merged 2026-11-25. The work was done in a claude.ai chat, not in Claude Code, so ccusage has no data for it and claude.ai shows no token count. Its only commit (7a4e54f) is authored as "Claude". Hours are the member's own estimate (about 2 h per item). |
 | 2026-11-20 | Elif Züleyha Taçyıldız | WBS-4.3 / #3 (planning) | 2.0 | Claude Code | 405,236 | 0.18 | One 20-minute session about how to approach #3 and whether #2 had to be merged first. WBS taken from the session topic. Hours are the member's own estimate (about 2 h per item). |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
 | 2026-11-16 | Elif Işıl Özhan | WBS-1.1 / #5 FastAPI backend skeleton (PR #59) | 2.0 | Claude (claude.ai chat) | 3,233,973 | 1.44 | Commit 9e3a195 (16:42), merged 2026-11-17. Code prepared in a claude.ai chat. Token detail: input 46 / output 16,584 / cache write 60,200 / cache read 3,157,143. Partial: collected 2026-11-16 15:53. Hours are the member's own estimate. |
 | 2026-11-20 | Elif Işıl Özhan | WBS-1.2 / #20 API contract, OpenAPI draft (PR #62) | 1.0 | Claude Code | 16,247,938 | 10.98 | Day total for all rows of this date (ccusage reports per day, not per task). Also contains the Claude Code settings (00:17–00:25) and a short planning of #28. Commits 1ed6dd6, 891002f. Token detail: input 198 / output 177,250 / cache write 551,363 / cache read 15,519,127. Hours are the member's own estimate. |
 | 2026-11-20 | Elif Işıl Özhan | WBS-1.1 / #60 Settings read a .env file outside the repository (PR #63, merged) | 0.5 | Claude Code | (in day total above) |  | Commit d3613cd. Hours are the member's own estimate. |
@@ -37,9 +40,13 @@ Sprint 2 milestone, closed.
 | 2026-11-22 | Elif Işıl Özhan | WBS-2.1 / Requirements Specification v1.1, review and corrections after the instructor feedback (PR #17) | 2.0 | Claude (claude.ai chat) | ≈12,200,000 (estimate) | ≈5.41 | Done on the weekend between Sprint 2 and Sprint 3 (Sunday). The v1.1 commit (13d7782) was made by Rojhat Baran. Day total of the claude.ai chat rows of this date. Estimated: claude.ai chat log for this day is no longer available; average of the measured chat days 2026-11-28, 11-29 and 12-01 (12,162,739 tokens, 5.41 USD; the logs of 11-28 and 12-01 are partial). Hours are the member's own estimate. |
 | 2026-11-22 | Elif Işıl Özhan | WBS-2.5 / #19 Effort-per-member tables (Project Plan) | 1.0 | Claude (claude.ai chat) | (in day total above) |  | Done on the weekend between Sprint 2 and Sprint 3 (Sunday). No commit or pull request. Hours are the member's own estimate. |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
 | 2026-11-19 | Aleyna Polat | WBS-1.1 / #2 (review of PR #61) | 0.5 | – | – | – | Hours estimated from commit and review times. No AI usage logged before 2026-11-25. |
 | 2026-11-20 | Aleyna Polat | WBS-4.1 / #24 (review of PR #64) | 0.5 | – | – | – | Hours estimated from commit and review times. No AI usage logged before 2026-11-25. |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
 | 2026-11-07 | Rojhat Baran |  | 0.0 | Claude Code | 21,854,736 | 11.00 | Cloned the repository on this computer and compared the branches with develop; no commit or issue, so no WBS activity. Session 13:16–13:17. Done on the weekend before Sprint 2 (Saturday). Day total of the member's Claude Code rows of this date. ccusage daily cannot separate GetIn from the member's other projects on this computer (all sessions are under one project folder), so the figures are sums of the member's per-task log, which has the ccusage session figures taken at the end of each task; cache write and read are from the same sessions. Cost is ccusage's estimate. Token detail: input 248 / output 190,622 / cache write 366,318 / cache read 21,297,548. Hours are estimated from session times. |
 | 2026-11-07 | Rojhat Baran | WBS-1.4 / #37 GitHub Pages for the web client (not possible) | 0.0 | Claude Code | (in day total above) |  | The free plan does not support GitHub Pages for a private repository, so the web client stays on Vercel as planned. Session 14:22–14:26. Done on the weekend before Sprint 2. Hours are estimated from session times. |
 | 2026-11-07 | Rojhat Baran | WBS-14.1 / #36 Content moderation service, review fixes and tests with the real Gemini API (PR #57) | 0.5 | Claude Code | (in day total above) |  | Commit f5679c1 (23:10), on top of the first commit 742e765 (22:28). Session 22:43–23:10. Done on the weekend before Sprint 2. Hours are estimated from session times. |
@@ -81,6 +88,8 @@ Sprint 3 milestone, in progress.
 | 2026-11-30 | Elif Züleyha Taçyıldız | WBS-4.3 / #26 Web auth and profile screens (PR #91, open) | 2.0 | Claude Code | 10,257,573 | 2.56 | Day total for all rows of this date (ccusage reports per day, not per task). Collected on 2026-11-30, so the day is not complete. Commits ab6cb6f, ee22e08, 87cd7c0 (01:09–01:29). Token detail: input 82 / output 37,623 / cache write 297,582 / cache read 9,922,286. Hours are the member's own estimate (about 2 h per item). |
 | 2026-11-30 | Elif Züleyha Taçyıldız | WBS-2.5 / #19 Effort and AI-usage log | 2.0 | Claude Code | (in day total above) |  | This file. Hours are the member's own estimate (about 2 h per item). |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
 | 2026-11-26 | Elif Işıl Özhan | WBS-5.1 / #29 (review of PR #69) | 0.5 | Claude (claude.ai chat) | ≈12,200,000 (estimate) | ≈5.41 | Review of PR #69, approved 01:03. Day total of the claude.ai chat rows of this date. Estimated: claude.ai chat log for this day is no longer available; average of the measured chat days 2026-11-28, 11-29 and 12-01 (12,162,739 tokens, 5.41 USD; the logs of 11-28 and 12-01 are partial). Hours are the member's own estimate. |
 | 2026-11-26 | Elif Işıl Özhan | WBS-9.1 / #34 (review of PR #70) | 0.5 | Claude (claude.ai chat) | (in day total above) |  | Review of PR #70, approved 01:04. Hours are the member's own estimate. |
 | 2026-11-26 | Elif Işıl Özhan | WBS-10.1 / #45 (review of PR #72) | 0.5 | Claude (claude.ai chat) | (in day total above) |  | Review of PR #72, approved 01:05. Hours are the member's own estimate. |
@@ -97,6 +106,8 @@ Sprint 3 milestone, in progress.
 | 2026-12-01 | Elif Işıl Özhan | WBS-2.5 / #19 Effort and AI-usage log | 0.5 | Claude Code | (in day total above) |  | This file. Hours are the member's own estimate. |
 | 2026-12-01 | Elif Işıl Özhan | WBS-2.5 / #19 claude.ai chat use of this date |  | Claude (claude.ai chat) | 9,269,033 | 4.74 | claude.ai chat used for prompts and review of #20 (PR #62), #33 (PR #97) and #19; hours included in the Claude Code rows of this date. Separate from the Claude Code total of this date. Token detail: input 62 / output 24,695 / cache write 307,272 / cache read 8,937,004. Partial: collected 2026-12-01 21:00. |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
 | 2026-11-25 | Aleyna Polat | WBS-1.3 / #21 CI pipeline (PR #65) | 1.0 | Claude Code | 118,027,600 | – | Commit 9a742b1; Node 22 check for PR #61. Day total for all rows of this date (UTC day), from a local script that sums the GetIn Claude Code sessions only; cost not computed. Token detail: input 694 / output 448,196 / cache write 766,780 / cache read 116,811,930. Hours estimated from commit and review times. |
 | 2026-11-25 | Aleyna Polat | WBS-6.1 / #28 Listing CRUD API (PR #66, merged) | 0.5 | Claude Code | (in day total above) |  | Commit b89ac76. Hours estimated from commit and review times. |
 | 2026-11-25 | Aleyna Polat | WBS-5.1 / #29 School email verification (PR #69, merged) | 0.5 | Claude Code | (in day total above) |  | Commits d2d5655, 29de79d. Hours estimated from commit and review times. |
@@ -141,6 +152,8 @@ Sprint 3 milestone, in progress.
 | 2026-12-04 | Aleyna Polat | WBS-3.3 / #54 Smoke test set against the deployed system (PR #108) | 0.5 | Claude Code | (in day total above) |  | Commit ed2df04. Read-only checks of the live API, database, web and CORS, plus a short listing → join → cancel flow with a test account. Hours estimated from session and commit times. |
 | 2026-12-04 | Aleyna Polat | WBS-3.3 / #54 End-to-end API and web scenarios, local stack, scenario catalogue (PR #108) | 2.0 | Claude Code | (in day total above) |  | Commit 373d0a4. 42 acceptance scenarios against the API, 14 Playwright scenarios (desktop and phone), local SQLite stack for develop, catalogue and findings in tests/e2e/README.md. All pass on develop; on the live system only the checks without accounts ran (test accounts not created yet). Hours estimated from session and commit times. |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
 | 2026-11-25 | Rojhat Baran | WBS-12.1 / #35 develop (with PR #64) merged into the PR #58 branch | 0.0 | Claude Code | 18,517,531 | 7.71 | Merge commit dd13d85 (13:12); PR #58 merged 13:13 (07269f9). Session 13:08–13:11. Day total of the member's Claude Code rows of this date. ccusage daily cannot separate GetIn from the member's other projects on this computer (all sessions are under one project folder), so the figures are sums of the member's per-task log, which has the ccusage session figures taken at the end of each task; cache write and read are from the same sessions. Cost is ccusage's estimate. Token detail: input 208 / output 107,003 / cache write 241,636 / cache read 18,168,684. Hours are estimated from session times. |
 | 2026-11-25 | Rojhat Baran | WBS-4.2 / #25 Profile and interests API (PR #67) | 0.5 | Claude Code | (in day total above) |  | Commit 7840a20 (14:39). Sessions 13:14–13:34 and 14:32–14:39; migration checked on PostgreSQL 16. Hours are estimated from session times. |
 | 2026-11-25 | Rojhat Baran | WBS-2.3 / #38 Design Specification, skeleton (PR #75) | 1.0 | Claude (claude.ai chat) | – | – | Commit 6eb71da (17:03); PR #75 opened 17:05. claude.ai shows no token count. Hours are the member's own estimate. |
