@@ -5,7 +5,11 @@ calendar and the category list are in the system instruction, and the answer mus
 response_schema(). The server checks every value again (service.build_draft).
 
 Relative dates are resolved by the model against a calendar of the next CALENDAR_DAYS days in
-Istanbul time, so that it does not have to count days itself (FR-43.2).
+Istanbul time, so that it does not have to count days itself (FR-43.2). Each day is labelled with
+the words that name it ("this Saturday / bu cumartesi", "next Saturday / haftaya cumartesi",
+calendar_lines()), so the model reads these dates instead of applying the rules itself; the AI
+evaluation (#53) found it gave next Sunday for "this Sunday" said on a Sunday and the coming
+Saturday for "next Saturday".
 """
 
 import json
@@ -16,7 +20,7 @@ from app.models.listing import Difficulty
 
 from .models import CategoryOption
 
-CALENDAR_DAYS = 14  # two weeks: enough for "next Saturday" / "haftaya cumartesi"
+CALENDAR_DAYS = 14  # reaches the end of the next week from any day (13 days after a Monday)
 WEEKDAYS = (
     ("Monday", "Pazartesi"),
     ("Tuesday", "Salı"),
@@ -85,9 +89,12 @@ Today is {weekday}, {today} (Europe/Istanbul). The next {days} days are:
 {calendar}
 - "bugün"/"today", "yarın"/"tomorrow" and "öbür gün"/"the day after tomorrow" are the dates \
 marked in the calendar.
-- A weekday name alone, or with "bu", "this", "önümüzdeki" or "coming", is the first date \
-with that weekday in the calendar; when today is that weekday, it is today.
-- "haftaya", "gelecek", "next" or "next week" with a weekday is 7 days after that first date.
+- A week runs from Monday to Sunday.
+- A weekday name alone, or with "bu", "this", "önümüzdeki" or "coming", is the date labelled \
+"this <weekday>" in the calendar: that weekday in the current week (today included), or the \
+next one when it has already passed this week.
+- "haftaya", "gelecek", "next" or "next week" with a weekday is the date labelled "next \
+<weekday>" in the calendar: that weekday in the next week.
 - A day and month without a year ("5 Aralık", "December 5") is the next such date, today or \
 later.
 - Anything less precise ("hafta sonu", "this weekend", "soon", "next month") is not a date: \
@@ -99,13 +106,26 @@ Categories (key: name, what it covers):
 
 
 def calendar_lines(today: date) -> list[str]:
-    """One line per day from today: "2026-11-21 Saturday / Cumartesi (tomorrow / yarın)"."""
+    """One line per day from today, with the words that name the day (FR-43.2; PO decision,
+    5 Dec 2026). A week runs from Monday to Sunday:
+    - "this <weekday>" / "bu <gün>" is that weekday in the current week, today included; once it
+      has passed this week, it is the one in the next week;
+    - "next <weekday>" / "haftaya <gün>" is that weekday in the next week.
+    On Friday 2026-11-20: "2026-11-21 Saturday / Cumartesi (tomorrow / yarın; this Saturday /
+    bu cumartesi)" and "2026-11-26 Thursday / Perşembe (this Thursday / bu perşembe; next
+    Thursday / haftaya perşembe)". Days after the next week have no label."""
     lines = []
     for offset in range(CALENDAR_DAYS):
         day = today + timedelta(days=offset)
         english, turkish = WEEKDAYS[day.weekday()]
-        note = f" ({_DAY_NOTES[offset]})" if offset < len(_DAY_NOTES) else ""
-        lines.append(f"{day.isoformat()} {english} / {turkish}{note}")
+        notes = [_DAY_NOTES[offset]] if offset < len(_DAY_NOTES) else []
+        week = (today.weekday() + offset) // 7  # 0: the current week, 1: the next week
+        if week == 0 or (week == 1 and day.weekday() < today.weekday()):
+            notes.append(f"this {english} / bu {turkish.lower()}")
+        if week == 1:
+            notes.append(f"next {english} / haftaya {turkish.lower()}")
+        label = f" ({'; '.join(notes)})" if notes else ""
+        lines.append(f"{day.isoformat()} {english} / {turkish}{label}")
     return lines
 
 
