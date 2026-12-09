@@ -10,10 +10,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base
 from app.models.types import UtcDateTime
 
-CONTENT_TYPES = ("listing", "message", "bio", "user", "club")
-CASE_KINDS = ("flagged_content", "report", "club_request")
+CONTENT_TYPES = ("listing", "message", "bio", "user", "club", "no_show")
+CASE_KINDS = ("flagged_content", "report", "club_request", "no_show_dispute")
 # `suspend` ve `ban`: kullanıcı şikayeti, askıya alma veya ban ile kapandı (FR-50).
-CASE_DECISIONS = ("restore", "remove", "approve", "reject", "suspend", "ban")
+CASE_DECISIONS = ("restore", "remove", "approve", "reject", "accept", "suspend", "ban")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -27,7 +27,9 @@ class ModerationCaseRecord(Base):
     `report`: kullanıcı şikayetleri; aynı hedef için açık tek kayıt vardır, şikayetler
     `reports` tablosunda ona bağlanır ve `reason` ilk şikayetin nedenidir.
     `club_request`: onay bekleyen kulüp (FR-51); `content_id` kulübün id'sidir ve karar
-    `approve` / `reject` olur. No-show itirazları (#49) kendi işiyle eklenecek.
+    `approve` / `reject` olur.
+    `no_show_dispute`: no-show itirazı (FR-57.3); `content_type` `no_show`, `content_id`
+    itirazın id'sidir ve karar `accept` / `reject` olur (#49).
     """
 
     __tablename__ = "moderation_cases"
