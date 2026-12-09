@@ -37,7 +37,7 @@ export const routes: RouteObject[] = [
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/edit', element: <ProfileEditPage /> },
           { path: 'users/:userId', element: <PublicProfilePage /> },
-          { path: 'listings/:id/board', element: <MessageBoardPage /> },
+          { path: 'listings/:listingId/board', element: <MessageBoardPage /> },
         ],
       },
       // Şifre sıfırlama linki e-postadan gelir; oturum açık olsun olmasın açılabilir.
