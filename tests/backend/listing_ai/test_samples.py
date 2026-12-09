@@ -1,11 +1,13 @@
 """The samples of the AI evaluation (samples.json, backend/scripts/eval_listing_extraction.py)
-are complete: at least 20, half Turkish and half English, at least 4 with an embedded
-instruction, each with the expected value of every compared field."""
+are complete: at least 40 (#53), half Turkish and half English, at least 4 with an embedded
+instruction, each with the expected value of every compared field and the words a suitable title
+mentions."""
 
 import json
 from datetime import datetime
 from pathlib import Path
 
+from app.moderation.text import normalize
 from app.recommendations.default_categories import DEFAULT_CATEGORIES
 
 SAMPLES = json.loads((Path(__file__).parent / "samples.json").read_text(encoding="utf-8"))[
@@ -26,7 +28,7 @@ COMPARED = {
 def test_enough_samples_in_both_languages():
     languages = [sample["language"] for sample in SAMPLES]
 
-    assert len(SAMPLES) >= 20
+    assert len(SAMPLES) >= 40
     assert languages.count("tr") == languages.count("en")
     assert len({sample["id"] for sample in SAMPLES}) == len(SAMPLES)
 
@@ -52,3 +54,11 @@ def test_every_sample_is_well_formed():
         assert sample["expected"]["category"] in keys | {None}
         cost = sample["expected"]["cost"]
         assert cost is None or cost["type"] in ("free", "estimated"), sample["id"]
+
+
+def test_every_sample_has_title_words_from_its_text():
+    """titleAnyOf (title suitability in the evaluation): words the description itself contains."""
+    for sample in SAMPLES:
+        words = sample["titleAnyOf"]
+        assert words and all(isinstance(word, str) and word.strip() for word in words)
+        assert any(normalize(word) in normalize(sample["text"]) for word in words), sample["id"]
