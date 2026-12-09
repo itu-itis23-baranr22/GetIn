@@ -105,8 +105,8 @@ def _utc(field: str, value: datetime) -> datetime:
 
 def _filter_conditions(filters: ListingFilters) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
-    # Metinlerde NUL olamaz (PostgreSQL parametre olarak da kabul etmez).
-    keyword = (filters.q or "").replace("\x00", "").strip()
+    # NUL'lu `q` buraya gelmez: yol ve sorgu parametreleri create_app'te denetlenir (#109).
+    keyword = (filters.q or "").strip()
     if keyword:
         conditions.append(_contains(keyword))
     if filters.categories:
