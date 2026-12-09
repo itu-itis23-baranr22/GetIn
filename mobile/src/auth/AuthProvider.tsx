@@ -1,0 +1,129 @@
+import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { setAccessToken, setUnauthorizedHandler } from '../api/client';
+import { getMe, login, logout, register, updateMe } from '../api/endpoints';
+import type { CurrentUser, RegisterRequest, TokenResponse, UpdateProfileRequest } from '../api/types';
+import { Alert, Button, Loading, Screen } from '../components/ui';
+
+type AuthValue = {
+  user: CurrentUser | null;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (data: RegisterRequest) => Promise<void>;
+  signOut: () => Promise<void>;
+  saveProfile: (data: UpdateProfileRequest) => Promise<void>;
+};
+
+const AuthContext = createContext<AuthValue | null>(null);
+const SESSION_KEY = 'getin.accessToken';
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [startup, setStartup] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const token = useRef<string | null>(null);
+  const storage = useRef(Promise.resolve());
+
+  const persist = useCallback((value: string | null) => {
+    const pending = storage.current.then(() =>
+      value === null ? deleteItemAsync(SESSION_KEY) : setItemAsync(SESSION_KEY, value),
+    );
+    storage.current = pending.catch(() => undefined);
+    return pending;
+  }, []);
+
+  const clear = useCallback(() => {
+    token.current = null;
+    setAccessToken(null);
+    setUser(null);
+    return persist(null);
+  }, [persist]);
+
+  useEffect(() => {
+    let active = true;
+    setUnauthorizedHandler(() => {
+      void clear().catch(() => undefined);
+    });
+
+    async function restore() {
+      try {
+        const stored = await getItemAsync(SESSION_KEY);
+        if (!active) return;
+        if (stored) {
+          token.current = stored;
+          setAccessToken(stored);
+          try {
+            const profile = await getMe();
+            if (active && token.current === stored) setUser(profile);
+          } catch (error) {
+            // The API client clears an expired or suspended session. Keep the
+            // stored session on a network failure so the user can retry.
+            if (token.current !== null) throw error;
+          }
+        }
+        if (active) setStartup('ready');
+      } catch {
+        if (active) {
+          token.current = null;
+          setAccessToken(null);
+          setStartup('error');
+        }
+      }
+    }
+
+    void restore();
+    return () => {
+      active = false;
+      token.current = null;
+      setUnauthorizedHandler(null);
+      setAccessToken(null);
+    };
+  }, [attempt, clear]);
+
+  const startSession = useCallback(async (session: TokenResponse) => {
+    await persist(session.accessToken);
+    token.current = session.accessToken;
+    setAccessToken(session.accessToken);
+    setUser(session.user);
+  }, [persist]);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    await startSession(await login({ email, password }));
+  }, [startSession]);
+
+  const signUp = useCallback(async (data: RegisterRequest) => {
+    await startSession(await register(data));
+  }, [startSession]);
+
+  const signOut = useCallback(async () => {
+    // Capture the authorization before clearing the local session.
+    void logout().catch(() => undefined);
+    await clear();
+  }, [clear]);
+
+  const saveProfile = useCallback(async (data: UpdateProfileRequest) => {
+    const currentToken = token.current;
+    const profile = await updateMe(data);
+    if (token.current === currentToken) setUser(profile);
+  }, []);
+
+  const value = useMemo(() => ({ user, signIn, signUp, signOut, saveProfile }), [user, signIn, signUp, signOut, saveProfile]);
+  if (startup === 'loading') return <Screen><Loading label="Restoring session…" /></Screen>;
+  if (startup === 'error') {
+    return (
+      <Screen>
+        <Alert>Could not restore your session. Try again.</Alert>
+        <Button label="Try again" onPress={() => {
+          setStartup('loading');
+          setAttempt((value) => value + 1);
+        }} />
+      </Screen>
+    );
+  }
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth must be used inside AuthProvider');
+  return value;
+}
