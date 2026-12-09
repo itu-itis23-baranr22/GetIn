@@ -7,6 +7,8 @@ import ListingDetailPage from '@/pages/ListingDetailPage'
 import LoginPage from '@/pages/LoginPage'
 import MessageBoardPage from '@/pages/MessageBoardPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import StudentVerificationPage from '@/pages/StudentVerificationPage'
+import VerifyStudentPage from '@/pages/VerifyStudentPage'
 import PublicProfilePage from '@/pages/PublicProfilePage'
 import ProfileEditPage from '@/pages/ProfileEditPage'
 import ProfilePage from '@/pages/ProfilePage'
@@ -49,6 +51,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/edit', element: <ProfileEditPage /> },
+          { path: 'profile/verify', element: <StudentVerificationPage /> },
           { path: 'users/:userId', element: <PublicProfilePage /> },
           { path: 'listings/new', element: <CreateListingPage /> },
           { path: 'listings/:listingId/edit', element: <EditListingPage /> },
@@ -75,6 +78,8 @@ export const routes: RouteObject[] = [
       },
       // Şifre sıfırlama linki e-postadan gelir; oturum açık olsun olmasın açılabilir.
       { path: 'reset-password', element: <ResetPasswordPage /> },
+      // Okul e-postasındaki doğrulama linki; giriş yapılmamış bir cihazda da açılabilir.
+      { path: 'verify-student', element: <VerifyStudentPage /> },
       // Kulüp listesi ve sayfası herkese açık (FR-17); üyelik işlemleri oturum ister.
       { path: 'clubs', element: <ClubsPage /> },
       { path: 'clubs/:clubId', element: <ClubPage /> },

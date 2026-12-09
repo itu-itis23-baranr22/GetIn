@@ -110,6 +110,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir. Belirli bir alana ait
   iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`;
   `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
+- İstek gövdeleri `CamelModel`'den (`app/schemas/common.py`) türeyen şemalardır: alan adları
+  camelCase'dir ve NUL karakteri (U+0000) içeren her metin 422 ile reddedilir, çünkü PostgreSQL
+  bu karakteri saklayamaz (#88). Yol ve sorgu parametreleri bu denetimden geçmez; metin
+  alıyorlarsa NUL'u kendileri ele almalıdır (ör. `listing_search`'teki `q`).
 - Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
 
 ## İlanlar (#28)
