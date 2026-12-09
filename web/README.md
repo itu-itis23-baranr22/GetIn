@@ -4,7 +4,8 @@ Vite + React + TypeScript web istemcisi. Arayüz Tailwind CSS v4 ve shadcn/ui ta
 
 ## Gereksinimler
 
-- Node.js **22.12+** (Vite 8 ve Vitest 5 için)
+- Node.js **22.22.2+ ya da 24.15+**. Vite 8 22.12+ ister; testlerdeki jsdom 31 ve undici daha yenisini
+  ister, eski sürümde `npm test` başlamaz.
 
 ## Çalıştırma
 
@@ -106,3 +107,19 @@ src/
 - İçe aktarmalarda `@/` takma adı `src/`'yi gösterir: `import { apiFetch } from '@/lib/api'`.
 - Testler test ettikleri dosyanın yanında durur: `api.ts` → `api.test.ts`.
 - Backend'e istekler `@/lib/api` içindeki `apiFetch` ile atılır; 2xx dışı yanıtlarda `ApiError` (status + body) fırlatır.
+
+## İlanlar (#30)
+
+- Rotalar: `/listings/new` (oluşturma) ve `/listings/:listingId/edit` (düzenleme) yalnızca girişliler için;
+  `/listings/:listingId` (ilan detayı) herkese açık. Menüde girişliler için "Create listing" düğmesi var.
+- Form (`ListingForm`) oluşturma ve düzenlemede ortaktır; doğrulama ve dönüşümler `@/lib/listing-form`'da,
+  uçlar `@/lib/listings-api`'de. Sınırlar backend'deki `app/schemas/listing.py` ile aynıdır.
+- Zaman her zaman İstanbul saatidir (sabit UTC+3): `datetime-local` değeri `+03:00` ile gönderilir ve
+  gösterim `Europe/Istanbul` ile yapılır, tarayıcının saat dilimi önemsizdir.
+- Buluşma noktası Leaflet (react-leaflet) haritasına tıklanarak seçilir; harita OpenStreetMap
+  karolarını kullanır ve yalnızca formu açan sayfada yüklenir (`lazy`). Tam nokta API'den yalnızca
+  organizatöre ve onaylı katılımcılara döner; diğerleri ilçeyi görür (FR-13).
+- Düzenlemede `PATCH` ile yalnızca değişen alanlar gider; kitle değişirse `restrictedUniversityId` de gönderilir.
+  Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
+- Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
+  ilan örnekleri `@/test/listings`'te.

@@ -1,6 +1,9 @@
 import type { RouteObject } from 'react-router'
 import MainLayout from '@/layouts/MainLayout'
+import CreateListingPage from '@/pages/CreateListingPage'
+import EditListingPage from '@/pages/EditListingPage'
 import HomePage from '@/pages/HomePage'
+import ListingDetailPage from '@/pages/ListingDetailPage'
 import LoginPage from '@/pages/LoginPage'
 import MessageBoardPage from '@/pages/MessageBoardPage'
 import NotFoundPage from '@/pages/NotFoundPage'
@@ -50,6 +53,8 @@ export const routes: RouteObject[] = [
           { path: 'profile/edit', element: <ProfileEditPage /> },
           { path: 'profile/verify', element: <StudentVerificationPage /> },
           { path: 'users/:userId', element: <PublicProfilePage /> },
+          { path: 'listings/new', element: <CreateListingPage /> },
+          { path: 'listings/:listingId/edit', element: <EditListingPage /> },
           { path: 'listings/:listingId/board', element: <MessageBoardPage /> },
           { path: 'clubs/new', element: <NewClubPage /> },
           {
@@ -79,6 +84,8 @@ export const routes: RouteObject[] = [
       { path: 'clubs', element: <ClubsPage /> },
       { path: 'clubs/:clubId', element: <ClubPage /> },
       { path: 'privacy', element: <PrivacyPage /> },
+      // İlan detayı herkese açık; tam buluşma noktası yalnızca yetkililere döner (FR-13).
+      { path: 'listings/:listingId', element: <ListingDetailPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
