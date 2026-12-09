@@ -303,8 +303,11 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Resmi etkinlik: `POST /listings` gövdesinde `clubId`; yalnızca kulübün yöneticisi yayımlar (FR-16.1,
   diğerleri 403). `audience: club_members` yalnızca `clubId` ile olur ve üye olmayanın isteği `403
   RESTRICTED_LISTING` alır (FR-16.2). `clubId` ve üyelere açık olma düzenlemeyle değişmez.
+- Yalnızca kulübün üniversitesinde doğrulanmış öğrenci yönetici yapılabilir (`409
+  NOT_VERIFIED_STUDENT`; UT-05, FR-14.1, #110).
 - Son yönetici ayrılamaz, çıkarılamaz, rolü düşürülemez (`409 LAST_ADMIN`, FR-15.5). Hesabını silerse
-  en eski üye yönetici olur; başka üye yoksa kulüp kapanır (`rejected`, görünmez).
+  kulübün üniversitesinde doğrulanmış en eski üye yönetici olur; böyle bir üye yoksa kulüp kapanır
+  (`rejected`, görünmez).
 - Ayrılan veya çıkarılan üyenin üyelere açık yaklaşan etkinliklerdeki cevaplanmamış istekleri ve
   teklifleri cezasız düşer; onaylı katılımı kalır.
 - Kilit sırası kullanıcı → kulüp → ilan → üye satırıdır (`app/services/club_service.py`). Eşzamanlılık

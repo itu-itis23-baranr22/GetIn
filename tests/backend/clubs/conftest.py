@@ -143,11 +143,14 @@ def leave(client, headers, club_id):
 
 
 def add_member(client, people, admin, club_id, name, role="member") -> dict[str, str]:
-    """Kullanıcıyı açar ve üyelik isteği ile kabul üzerinden kulübe alır."""
+    """Kullanıcıyı açar ve üyelik isteği ile kabul üzerinden kulübe alır. Yönetici olacaksa önce
+    kulübün üniversitesinde doğrulanır (#110)."""
     headers = people.add(name)
     request = asked(client, headers, club_id)
     assert decide(client, admin, club_id, request["id"], "accept").status_code == 200
     if role == "admin":
+        university_id = uuid.UUID(get_club(client, club_id)["university"]["id"])
+        people.verify_student(name, university_id)
         assert set_role(client, admin, club_id, user_id(client, headers), role).status_code == 200
     return headers
 

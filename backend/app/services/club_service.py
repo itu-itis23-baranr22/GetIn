@@ -5,8 +5,10 @@
 * Onay bekleyen veya reddedilen kulüp yalnızca başvurana ve moderatörlere görünür.
 * Giriş yapmış her kullanıcı aktif kulübe üyelik isteği gönderebilir (FR-17.2); yöneticiler kabul
   veya reddeder, üye çıkarır ve başka üyeleri yönetici yapar (FR-15.1 – FR-15.4).
-* Kulübün her zaman en az bir yöneticisi olur (FR-15.5). Son yönetici hesabını silerse en eski üye
-  yönetici olur; başka üye yoksa kulüp kapanır.
+* Yönetici, kulübün üniversitesinde doğrulanmış öğrencidir (UT-05, FR-14.1; #110): yalnızca böyle
+  bir üye yönetici yapılabilir.
+* Kulübün her zaman en az bir yöneticisi olur (FR-15.5). Son yönetici hesabını silerse kulübün
+  üniversitesinde doğrulanmış en eski üye yönetici olur; böyle bir üye yoksa kulüp kapanır.
 * Yalnızca yöneticiler kulüp adına etkinlik yayımlar (FR-16.1).
 
 Kilitler: üye listesini değiştiren her işlem kulüp satırını `FOR NO KEY UPDATE` ile kilitler; sıra
@@ -144,20 +146,25 @@ def remove_user(db: Session, user_id: uuid.UUID, now: datetime) -> None:
 
 
 def _keep_an_admin(db: Session, club_id: uuid.UUID, now: datetime) -> None:
-    """FR-15.5: yöneticisi kalmayan kulüpte en eski üye yönetici olur; üye yoksa kulüp kapanır
-    (`rejected`: görünmez, adı yeniden kullanılabilir)."""
+    """FR-15.5: yöneticisi kalmayan kulüpte, kulübün üniversitesinde doğrulanmış en eski üye
+    yönetici olur (#110). Böyle bir üye yoksa kulüp, üyesi kalmamış gibi kapanır (`rejected`:
+    görünmez, adı yeniden kullanılabilir)."""
     if admin_count(db, club_id) > 0:
         return
+    club = db.get(Club, club_id)
     heir = db.scalar(
         select(ClubMember)
-        .where(ClubMember.club_id == club_id)
+        .join(User, User.id == ClubMember.user_id)
+        .where(
+            ClubMember.club_id == club_id,
+            User.verified_university_id == club.university_id,
+        )
         .order_by(ClubMember.created_at, ClubMember.user_id)
         .limit(1)
     )
     if heir is not None:
         heir.role = ClubRole.ADMIN.value
         return
-    club = db.get(Club, club_id)
     club.status = ClubStatus.REJECTED.value
     club.updated_at = now
     db.execute(delete(MembershipRequest).where(MembershipRequest.club_id == club_id))
@@ -457,6 +464,18 @@ def _check_not_last_admin(db: Session, member: ClubMember) -> None:
         raise ApiError(409, "LAST_ADMIN", "Last administrator", NEEDS_ADMIN)
 
 
+def _check_can_be_admin(db: Session, club: Club, member: ClubMember) -> None:
+    """UT-05, FR-14.1 (#110): yönetici, kulübün üniversitesinde doğrulanmış öğrencidir."""
+    verified_at = db.scalar(select(User.verified_university_id).where(User.id == member.user_id))
+    if verified_at != club.university_id:
+        raise ApiError(
+            409,
+            "NOT_VERIFIED_STUDENT",
+            "Verification required",
+            "Only verified students of the club's university can be administrators.",
+        )
+
+
 def _member_or_404(db: Session, club: Club, user_id: uuid.UUID) -> ClubMember:
     member = _member(db, club.id, user_id)
     if member is None:
@@ -472,6 +491,8 @@ def set_role(
     member = _member_or_404(db, club, member_id)
     if role is ClubRole.MEMBER:
         _check_not_last_admin(db, member)
+    elif member.role != ClubRole.ADMIN.value:
+        _check_can_be_admin(db, club, member)
     member.role = role.value
     db.commit()
     db.refresh(member)
