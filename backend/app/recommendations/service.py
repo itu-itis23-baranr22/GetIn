@@ -5,7 +5,7 @@ User vector = normalise(interest vector + HISTORY_WEIGHT × history vector), whe
   - the history vector is the mean of the embeddings of activities the user took part in
     (an activity without an embedding is represented by its category vector).
 A user without history gets the interest vector only (FR-40, US-26-S2). A user
-without interests is asked to select them (UC-16 E2), also when they have history.
+without interests is asked to select them (UC-16 E1), also when they have history.
 
 Listings with an embedding are ranked by cosine similarity to the user vector.
 Listings without an embedding are not scored: category vectors are all close to
@@ -16,13 +16,15 @@ they belong to one of the user's interest categories. The same applies when no
 vectors are available at all (embedding service down at start-up). An embedding
 whose size differs from the expected dimensions is treated as missing.
 
-With pgvector the same ranking becomes one query, e.g.:
+With pgvector the same ranking is one query (services/recommendations.py):
 
-    SELECT l.listing_id, 1 - (e.embedding <=> :user_vector) AS score
-    FROM listing l JOIN listing_embedding e USING (listing_id)
-    WHERE <the conditions of eligibility.is_recommendable>
-    ORDER BY e.embedding <=> :user_vector, l.start_time
+    SELECT l.id FROM listings l JOIN listing_embeddings e ON e.listing_id = l.id
+    WHERE <participation_service.joinable_conditions> AND l.status = 'open'
+    ORDER BY e.embedding <=> :user_vector, l.start_time, l.id
     LIMIT 10;
+
+On other databases (SQLite in the tests) services/recommendations.py loads the same
+candidates and calls rank().
 """
 
 import logging
@@ -95,10 +97,17 @@ class RecommendationService:
     def recommend(
         self, user: UserContext, candidates: Iterable[ListingCandidate], now: datetime
     ) -> RecommendationResult:
-        if not user.interest_category_ids:  # UC-16 E2, also for users with history
+        if not user.interest_category_ids:  # UC-16 E1, also for users with history
             return RecommendationResult(ResultStatus.NO_INTERESTS)
 
-        eligible = [c for c in candidates if is_recommendable(c, user, now)]
+        items = self.rank(user, [c for c in candidates if is_recommendable(c, user, now)])
+        if not items:
+            return RecommendationResult(ResultStatus.NO_LISTINGS)
+        return RecommendationResult(ResultStatus.OK, items)
+
+    def rank(self, user: UserContext, eligible: Iterable[ListingCandidate]) -> list[Recommendation]:
+        """Ranks listings that are already known to be eligible (e.g. filtered in SQL by
+        services/recommendations.py); at most `limit` items."""
         user_vec = self.user_vector(user)
 
         scored: list[tuple[float, ListingCandidate]] = []
@@ -116,10 +125,7 @@ class RecommendationService:
         unscored.sort(key=lambda c: (_as_utc(c.start_time), c.listing_id))
         items = [Recommendation(c.listing_id, round(score, 4)) for score, c in scored]
         items += [Recommendation(c.listing_id, None) for c in unscored]
-        items = items[: self._limit]
-        if not items:
-            return RecommendationResult(ResultStatus.NO_LISTINGS)
-        return RecommendationResult(ResultStatus.OK, items)
+        return items[: self._limit]
 
     def _history_vector(self, embedding: Vector | None, category_id: str) -> Vector | None:
         vec = self._checked(embedding, "history", category_id)

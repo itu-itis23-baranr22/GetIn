@@ -1,14 +1,20 @@
-"""E-posta gönderimi (UT-08). Gerçek sağlayıcı deploy aşamasında (#37) seçilecek.
+"""E-posta gönderimi (UT-08, #37).
 
-Kullanım: `sender.send(message)`; uç noktalarda `Depends(get_email_sender)`.
-Sağlayıcı (ör. Resend, Brevo) `EmailSender` arayüzünü uygulayan bir sınıf olarak eklenir ve
-`build_email_sender()` ayarlara göre onu döner. Gönderim hatası diğer işlemleri durdurmaz
-(NFR-11): hata loglanır, kullanıcı yeni link isteyebilir.
+Kullanım: `sender.send(message)`; uç noktalarda `Depends(get_email_sender)`. `BREVO_API_KEY` varsa
+Brevo'nun HTTP API'si kullanılır (Render'ın ücretsiz katmanında SMTP portları kapalı), yoksa
+`ConsoleEmailSender`. Gönderim hatası diğer işlemleri durdurmaz (NFR-11): hata loglanır, kullanıcı
+yeni link isteyebilir.
+
+Loglara alıcı adresi, link, anahtar ve sağlayıcının serbest biçimli hata metni yazılmaz (NFR-05);
+yalnızca HTTP durumu ve Brevo'nun hata kodu yazılır.
 """
 
+import json
 import logging
 import re
-from dataclasses import dataclass
+from contextlib import closing
+from dataclasses import dataclass, field
+from http.client import HTTPException, HTTPSConnection
 from typing import Protocol
 
 from app.core.config import get_settings
@@ -16,11 +22,22 @@ from app.core.config import get_settings
 log = logging.getLogger(__name__)
 
 
+BREVO_HOST = "api.brevo.com"
+BREVO_SEND_PATH = "/v3/smtp/email"
+# Hata gövdesi {"code": ..., "message": ...}; `message` alıcı adresini içerebilir, loglanmaz.
+_ERROR_CODE = re.compile(r"[A-Za-z_]{1,40}")
+_MAX_ERROR_BODY = 4096
+
+
 @dataclass(frozen=True)
 class EmailMessage:
-    to: str
+    to: str = field(repr=False)
     subject: str
-    text: str
+    text: str = field(repr=False)
+
+
+class EmailSendError(Exception):
+    """E-posta gönderilemedi. Metni loglanabilir: alıcı, link ve anahtar içermez."""
 
 
 class EmailSender(Protocol):
@@ -41,12 +58,82 @@ class ConsoleEmailSender:
         text = message.text
         if self.production:
             text = re.sub(r"token=[A-Za-z0-9_-]+", "token=<hidden>", text)
-            log.warning("no email provider configured; email to %s was not sent", message.to)
-        log.info("email to %s: %s\n%s", message.to, message.subject, text)
+            log.warning("no email provider configured; the email was not sent")
+        recipient = "<hidden>" if self.production else message.to
+        log.info("email to %s: %s\n%s", recipient, message.subject, text)
+
+
+class BrevoEmailSender:
+    """Brevo transactional e-posta API'si (https://developers.brevo.com).
+
+    Yalnızca düz metin gönderilir. `sandbox`: Brevo isteği doğrular ama e-postayı göndermez
+    (scripts/send_test_email.py).
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        from_email: str,
+        from_name: str,
+        *,
+        timeout: float = 10.0,
+        sandbox: bool = False,
+    ) -> None:
+        self._api_key = api_key
+        self._sender = {"name": from_name, "email": from_email}
+        self._timeout = timeout
+        self._sandbox = sandbox
+
+    def send(self, message: EmailMessage) -> None:
+        payload = {
+            "sender": self._sender,
+            "to": [{"email": message.to}],
+            "subject": message.subject,
+            "textContent": message.text,
+        }
+        if self._sandbox:
+            payload["headers"] = {"X-Sib-Sandbox": "drop"}
+        headers = {
+            "api-key": self._api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        try:
+            with closing(HTTPSConnection(BREVO_HOST, timeout=self._timeout)) as connection:
+                connection.request(
+                    "POST", BREVO_SEND_PATH, body=json.dumps(payload).encode(), headers=headers
+                )
+                response = connection.getresponse()
+                status = response.status
+                body = b"" if status in (201, 202) else response.read(_MAX_ERROR_BODY)
+        except (OSError, HTTPException, ValueError) as exc:
+            # ValueError: anahtarda başlığa yazılamayan karakter; metni anahtarı içerir.
+            # `from None`: log.exception zinciri de yazmasın.
+            raise EmailSendError(f"Brevo unavailable ({type(exc).__name__})") from None
+        if status not in (201, 202):
+            raise EmailSendError(f"Brevo refused the email (HTTP {status}, {_error_code(body)})")
+
+
+def _error_code(body: bytes) -> str:
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError):
+        return "no code"
+    code = data.get("code") if isinstance(data, dict) else None
+    if isinstance(code, str) and _ERROR_CODE.fullmatch(code):
+        return code
+    return "no code"
 
 
 def build_email_sender() -> EmailSender:
     settings = get_settings()
+    if settings.brevo_api_key is not None:
+        return BrevoEmailSender(
+            settings.brevo_api_key.get_secret_value(),
+            settings.email_from,
+            settings.email_from_name,
+            timeout=settings.email_timeout_seconds,
+        )
     return ConsoleEmailSender(production=settings.environment.strip().lower() == "production")
 
 

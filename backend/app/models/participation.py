@@ -106,6 +106,8 @@ class JoinRequest(Base):
     offer_expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     # FR-26, FR-37: son dakika iptali; güven puanı (#49) bunları sayar.
     last_minute_cancellation: Mapped[bool] = mapped_column(Boolean, default=False)
+    # İlk son dakika iptalinin zamanı: "Often cancels" rozeti son 90 güne bakar (FR-54, #49).
+    last_minute_cancelled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     reason: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(

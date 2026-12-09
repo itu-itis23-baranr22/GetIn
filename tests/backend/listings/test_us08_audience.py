@@ -55,7 +55,7 @@ def test_club_members_audience_needs_an_official_club_event(client, organizer):
     assert list(field_errors(response)) == ["audience"]
 
 
-def test_club_events_are_refused_until_clubs_exist(client, organizer):
+def test_unknown_club_is_refused(client, organizer):
     response = create_listing(client, organizer, clubId=str(uuid.uuid4()))
 
     assert field_errors(response) == {"clubId": "This club does not exist."}

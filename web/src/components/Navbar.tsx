@@ -1,8 +1,17 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useAuth } from '@/auth/useAuth'
 import ThemeToggle from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 
 export default function Navbar() {
+  const { status, user, signOut } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/', { replace: true })
+  }
+
   return (
     <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
       <nav
@@ -13,13 +22,39 @@ export default function Navbar() {
           Get<span className="text-primary">In</span>
         </Link>
         <span className="flex-1" />
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/clubs">Clubs</Link>
+        </Button>
         <ThemeToggle />
-        <Button asChild variant="outline" size="sm">
-          <Link to="/login">Sign in</Link>
-        </Button>
-        <Button asChild size="sm">
-          <Link to="/register">Sign up</Link>
-        </Button>
+        {/* Oturum doğrulanırken (loading) yanlış düğmeler görünmesin diye hiçbiri gösterilmez. */}
+        {status === 'anonymous' && (
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/login">Sign in</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/register">Sign up</Link>
+            </Button>
+          </>
+        )}
+        {status === 'authenticated' && (
+          <>
+            {user?.isModerator && (
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/moderation">Moderation</Link>
+              </Button>
+            )}
+            <Button asChild size="sm">
+              <Link to="/listings/new">Create listing</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/profile">Profile</Link>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+              Sign out
+            </Button>
+          </>
+        )}
       </nav>
     </header>
   )

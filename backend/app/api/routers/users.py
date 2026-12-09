@@ -1,10 +1,10 @@
 """Kullanıcı uç noktaları: kendi profilim ve profil düzenleme (US-04), herkese açık profil
-(US-05), okul e-postası doğrulama (#29) ve hesap silme (US-06)."""
+(US-05), okul e-postası doğrulama (#29), hesap silme (US-06) ve engelleme (US-40, #49)."""
 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Path, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -14,9 +14,11 @@ from app.api.deps import (
     get_email_sender,
     get_moderation_service,
 )
+from app.api.user_views import user_summary
 from app.core.database import get_db
 from app.models.user import User
 from app.moderation import ModerationService
+from app.schemas.listing import UserSummaryPage
 from app.schemas.user import (
     CurrentUser,
     DeleteAccountRequest,
@@ -25,7 +27,7 @@ from app.schemas.user import (
     UpdateProfileRequest,
 )
 from app.schemas.verification import StudentVerificationRequest
-from app.services import account_service, profile_service, verification_service
+from app.services import account_service, profile_service, trust_service, verification_service
 from app.services.email import EmailSender, send_safely
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -33,7 +35,11 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.get("/me", response_model=CurrentUser)
 def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> CurrentUser:
-    return CurrentUser.from_user(user, pending=verification_service.pending_for(db, user))
+    return CurrentUser.from_user(
+        user,
+        pending=verification_service.pending_for(db, user),
+        trust=trust_service.trust_of(db, user),
+    )
 
 
 @router.patch("/me", response_model=CurrentUser)
@@ -46,7 +52,11 @@ def update_me(
     """Yalnızca gönderilen alanlar değişir; `interests` listenin tamamını değiştirir. Değişen bio
     moderasyondan geçer; işaretlenirse `bioStatus` `under_review` olur (FR-04, FR-44, FR-45)."""
     user = profile_service.update_profile(db, user, data, moderation)
-    return CurrentUser.from_user(user, pending=verification_service.pending_for(db, user))
+    return CurrentUser.from_user(
+        user,
+        pending=verification_service.pending_for(db, user),
+        trust=trust_service.trust_of(db, user),
+    )
 
 
 @router.post(
@@ -79,13 +89,58 @@ def delete_me(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/me/blocks", response_model=UserSummaryPage)
+def list_blocked_users(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserSummaryPage:
+    """Engellediğim kullanıcılar, en son engellenen önce (FR-38)."""
+    blocked, total = trust_service.my_blocks(db, user, page, page_size)
+    return UserSummaryPage(
+        page=page,
+        page_size=page_size,
+        total_items=total,
+        items=[user_summary(person) for person in blocked],
+    )
+
+
 # /me yollarından sonra kalmalı: önce tanımlanırsa "me" kullanıcı kimliği gibi okunur.
 @router.get("/{userId}", response_model=PublicProfile)
 def get_public_profile(
     user_id: Annotated[uuid.UUID, Path(alias="userId")],
-    _viewer: User = Depends(get_current_user),
+    viewer: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PublicProfile:
     """Herkese açık profil; giriş yapmamış ziyaretçiler profil göremez (FR-53). Silinmiş
-    hesaplar yok sayılır (404)."""
-    return PublicProfile.from_user(profile_service.get_public_profile(db, user_id))
+    hesaplar yok sayılır (404). Güven puanı ve "Often cancels" rozeti (FR-35, FR-54)."""
+    profile = profile_service.get_public_profile(db, user_id)
+    return PublicProfile.from_user(
+        profile,
+        trust=trust_service.trust_of(db, profile),
+        is_blocked_by_me=trust_service.blocked_by(db, viewer.id, profile.id),
+    )
+
+
+@router.put("/{userId}/block", status_code=status.HTTP_204_NO_CONTENT)
+def block_user(
+    user_id: Annotated[uuid.UUID, Path(alias="userId")],
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Idempotent (FR-38). Engellenen, engelleyenin ilanlarını keşifte görmez; iki taraf da
+    diğerinin etkinliğine yeni istek gönderemez. Ortak katılımlar kalır (FR-38.3)."""
+    trust_service.block(db, user, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/{userId}/block", status_code=status.HTTP_204_NO_CONTENT)
+def unblock_user(
+    user_id: Annotated[uuid.UUID, Path(alias="userId")],
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Idempotent (FR-38)."""
+    trust_service.unblock(db, user, user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

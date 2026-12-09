@@ -1,0 +1,11 @@
+.env*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.pem
+*.key
+credentials.json
+*.mobileprovision
+coverage/
