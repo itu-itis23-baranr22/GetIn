@@ -89,6 +89,12 @@ src/
 - Şifre sıfırlama: `/forgot-password` adres kayıtlı olsun olmasın aynı onay mesajını gösterir. Başarılı
   `POST /auth/password-reset/confirm` sonrası bu cihazdaki oturum `useAuth().discardSession` ile temizlenir
   ve kullanıcı `/login`'e mesajla yönlendirilir; `RESET_TOKEN_INVALID` için yeni bağlantı istenir.
+- Okul e-postası doğrulama (US-07): `/profile/verify` (korumalı) adrese 24 saat geçerli link gönderir
+  (`POST /users/me/student-verification`); form, bekleyen link ve doğrulanmış durumlarını gösterir.
+  `/verify-student?token=…` e-postadaki linktir (backend `FRONTEND_URL` + bu yol), giriş yapmadan da açılır
+  ve `POST /student-verification/confirm` ile onaylar. Süresi dolmuş, kullanılmış ya da yenisi istendiği için
+  geçersiz olan link "Link invalid" gösterir. Rozet profilde ve herkese açık profilde görünür.
+- Moderatör bio'yu kaldırdıysa (`bioStatus: removed`) profilde ve düzenleme ekranında bilgi notu çıkar.
 - Hesap silme backend'de hazırdır (`DELETE /users/me`), web'de henüz yok; ayrı bir işte eklenecek.
 - Oturum, token'ın süresi dolduğu anda (istek beklemeden) kapanır. Ayrıca herhangi bir istek `401` ya da
   `403 ACCOUNT_SUSPENDED` alırsa, istekte token olsun olmasın, kullanıcı oturum açıkken çıkış yapmış
