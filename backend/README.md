@@ -110,6 +110,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir. Belirli bir alana ait
   iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`;
   `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
+- İstek gövdeleri `CamelModel`'den (`app/schemas/common.py`) türeyen şemalardır: alan adları
+  camelCase'dir ve NUL karakteri (U+0000) içeren her metin 422 ile reddedilir, çünkü PostgreSQL
+  bu karakteri saklayamaz (#88). Yol ve sorgu parametreleri bu denetimden geçmez; metin
+  alıyorlarsa NUL'u kendileri ele almalıdır (ör. `listing_search`'teki `q`).
 - Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
 
 ## İlanlar (#28)
@@ -130,7 +134,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   veya yayımlanmaz; organizatör formu gözden geçirip `POST /api/v1/listings` ile yayımlar (FR-42).
 - Tek bir Gemini çağrısı (`app/listing_ai/`): JSON şemalı yanıt, temperature 0. Yapay zekâya yalnızca
   açıklama metni gider (NFR-05.3); bugünün tarihi ve iki haftalık takvim İstanbul saatiyle
-  talimattadır, göreli tarihler ("bu cumartesi", "yarın") buna göre çözülür (FR-43.2).
+  talimattadır, göreli tarihler ("bu cumartesi", "yarın") buna göre çözülür (FR-43.2). Hafta
+  pazartesi–pazardır (PO kararı, 5 Aralık 2026): "haftaya X" / "next X" bir sonraki takvim
+  haftasının X günü, "bu X" / "this X" içinde bulunulan haftanın X günü (geçtiyse bir sonraki X);
+  takvimdeki her gün bu adlarla etiketlenir.
 - Her değer elle doldurulan formun kurallarından geçer (NFR-17.1); geçmeyen ya da metinde
   yazmayan değer `null` olur ve `unfilledFields`'ta yer alır ("sabah" saat değildir, FR-41.2).
   `description` organizatörün kendi metnidir. Tarih ve saat ayrıca `startDate` ve `startTimeOfDay`
@@ -144,9 +151,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   geçersiz JSON dönerse `503 AI_SERVICE_UNAVAILABLE` döner; form elle doldurulur (NFR-11).
 - Yapay zekâ değerlendirmesi (pytest dışında, gerçek servisle):
   `python backend/scripts/eval_listing_extraction.py [--verbose]`. Örnekler
-  `tests/backend/listing_ai/samples.json`'da; doğru doldurulan alan oranı (FR-41.1, ≥ %80),
-  süre p90 (NFR-07, ≤ 5 sn) ve talimat gömülü örneklerde talimatsız hâlle aynı sonuç oranı
-  (NFR-17.2, ≥ %95) yazdırılır. `GEMINI_API_KEY` yoksa açıklamayla çıkar (çıkış kodu 2).
+  `tests/backend/listing_ai/samples.json`'da (42 örnek, TR ve EN); doğru doldurulan alan oranı
+  (FR-41.1, ≥ %80), alan bazında doğruluk, başlık uygunluğu, `unfilledFields` doğruluğu, süre p90
+  (NFR-07, ≤ 5 sn) ve talimat gömülü örneklerde talimatsız hâlle aynı sonuç oranı (NFR-17.2,
+  ≥ %95) yazdırılır. Ortak seçenekler ve son sonuçlar için "Yapay zekâ değerlendirmesi (#53)".
 
 - API: http://localhost:8000
 - Swagger dokümantasyonu: http://localhost:8000/docs
@@ -245,7 +253,9 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Yapay zekâ değerlendirmesi (pytest dışında, gerçek servisle):
   `python backend/scripts/eval_recommendations.py`. Seed verisini bellek içi veritabanına yazar,
   gerçek embedding'leri üretir ve her seed kullanıcısının ilk 5 önerisinden ilgi alanıyla eşleşen
-  oranı yazdırır (FR-39.1: ≥ %70). `GEMINI_API_KEY` yoksa açıklamayla çıkar (çıkış kodu 2).
+  oranı yazdırır (FR-39.1: ≥ %70); ayrıca her kategori için tek ilgi alanlı bir değerlendirme
+  kullanıcısıyla precision@1, R-precision@5 ve ilgi alanı kapsamı (ek embedding yok). Ortak
+  seçenekler için "Yapay zekâ değerlendirmesi (#53)".
 
 ## Bildirimler ve arka plan görevi (#42)
 
@@ -323,6 +333,31 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,
   yeniden açınca çıkar.
 - Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
+
+## Yapay zekâ değerlendirmesi (#53)
+
+Üç bileşen pytest dışında, gerçek Gemini servisiyle ölçülür; yöntem, son sonuçlar, istek sayısı
+ve maliyet `docs/ai-evaluation.md`'de, ham sonuçlar `docs/ai-evaluation/*.json`'dadır.
+
+- `python backend/scripts/eval_moderation.py`: `tests/backend/ai_eval/moderation_samples.json`
+  (128 etiketli metin, TR ve EN) Gemini sınıflandırıcısından ve anahtar kelime yedeğinden ayrı
+  ayrı geçer; "not safe" için precision, recall, F1 (FR-44: ≥ %80 / ≥ %70), sınıf matrisi, grup
+  bazında hatalar ve NFR-17.2 yazdırılır. `--groups borderline,injection` yalnızca bu grupları
+  (ve talimatlı örneklerin taban metinlerini) çalıştırır.
+- `eval_listing_extraction.py` ve `eval_recommendations.py`: yukarıdaki bölümlerde.
+- Ortak seçenekler: `--runs N` (tekrar sayısı; ortalama ve standart sapma yazdırılır),
+  `--output FILE` (JSON, her koşudan sonra yazılır), `--env-file PATH` (anahtarı başka bir `.env`
+  dosyasından okur; anahtar ekrana basılmaz), `--limit N` (ilk N örnek), `--max-requests N`
+  (istek bütçesi, yeniden denemeler dahil; aşılacaksa istek atmadan durur), `--mock` (yapay zekâ
+  servisi olmadan, beklenen cevaplarla; script'i sınar, modeli değil).
+- Yalnızca `eval_listing_extraction.py`: `--ids tr-17,en-17` yalnızca bu örnekleri (ve talimatlı
+  örneklerin taban metinlerini) çalıştırır; `--rescore FILE` daha önce `--output` ile yazılmış
+  cevapları güncel beklenen değerlerle yeniden puanlar (istek atmaz, dosyayı değiştirmez).
+- Servis hatası (429, 5xx, zaman aşımı) arka plan görevinin `Backoff`'uyla en çok 3 kez yeniden
+  denenir; art arda 5 örnek cevapsız kalırsa koşu durur. Süre (NFR-07) yalnızca cevap gelen
+  isteğin süresidir. `AI_EVAL_LEDGER=FILE` ile her istek dosyaya da yazılır (koşular arası sayım).
+- `GEMINI_API_KEY` yoksa script'ler açıklamayla çıkar (çıkış kodu 2). `--mock` modu
+  `tests/backend/ai_eval/test_eval_scripts.py`'de test edilir.
 
 ## Ayarlar
 

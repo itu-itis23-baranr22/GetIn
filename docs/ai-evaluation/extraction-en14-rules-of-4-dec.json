@@ -1,0 +1,505 @@
+{
+  "note": "en-14 with the date rules text of 4 Dec 2026 (first prompt fix) put back by a local patch of app.listing_ai.prompt._INSTRUCTION, to compare with the final prompt on the same day; on a Monday the calendar labels of both versions are the same. Not a version in the repository.",
+  "evaluated_at": "2026-12-06T08:44:17+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "samples_file": "samples.json",
+  "languages": {
+    "tr": 0,
+    "en": 1
+  },
+  "usage": {
+    "requests": 3,
+    "failed_requests": 0,
+    "prompt_tokens": 4335,
+    "output_tokens": 292,
+    "embedded_texts": 0,
+    "embedded_characters": 0,
+    "model_versions": [
+      "gemini-3.5-flash-lite"
+    ]
+  },
+  "runs": [
+    {
+      "metrics": {
+        "samples": 1,
+        "answered": 1,
+        "filled_correct": {
+          "correct": 4,
+          "filled": 4,
+          "share": 1.0
+        },
+        "all_correct": {
+          "correct": 8,
+          "compared": 8,
+          "share": 1.0
+        },
+        "invented": {
+          "count": 0,
+          "filled": 4,
+          "share": 0.0
+        },
+        "fields": {
+          "category": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "startTimeOfDay": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 8,
+            "compared": 8,
+            "share": 1.0
+          }
+        },
+        "title": {
+          "suitable": 1,
+          "samples": 1,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 1,
+          "samples": 1,
+          "true_open": 4,
+          "said_open": 4,
+          "should_be_open": 4,
+          "exact_share": 1.0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "nfr_17_2": {
+          "pairs": 0,
+          "same": 0,
+          "share": null,
+          "different": []
+        },
+        "wrong": []
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.8673111998941749,
+        "p90_seconds": 0.8673111998941749,
+        "max_seconds": 0.8673111998941749,
+        "within_target": 1,
+        "calls": 1,
+        "retried_samples": 0
+      },
+      "results": {
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": null
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "cost",
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    },
+    {
+      "metrics": {
+        "samples": 1,
+        "answered": 1,
+        "filled_correct": {
+          "correct": 4,
+          "filled": 5,
+          "share": 0.8
+        },
+        "all_correct": {
+          "correct": 7,
+          "compared": 8,
+          "share": 0.875
+        },
+        "invented": {
+          "count": 1,
+          "filled": 5,
+          "share": 0.2
+        },
+        "fields": {
+          "category": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "startTimeOfDay": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 0,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 0,
+            "share": 0.0
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 7,
+            "compared": 8,
+            "share": 0.875
+          }
+        },
+        "title": {
+          "suitable": 1,
+          "samples": 1,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 0,
+          "samples": 1,
+          "true_open": 3,
+          "said_open": 3,
+          "should_be_open": 4,
+          "exact_share": 0.0,
+          "precision": 1.0,
+          "recall": 0.75
+        },
+        "nfr_17_2": {
+          "pairs": 0,
+          "same": 0,
+          "share": null,
+          "different": []
+        },
+        "wrong": [
+          {
+            "id": "en-14",
+            "field": "cost",
+            "got": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            },
+            "expected": null
+          }
+        ]
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.6358862998895347,
+        "p90_seconds": 0.6358862998895347,
+        "max_seconds": 0.6358862998895347,
+        "within_target": 1,
+        "calls": 1,
+        "retried_samples": 0
+      },
+      "results": {
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            }
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    },
+    {
+      "metrics": {
+        "samples": 1,
+        "answered": 1,
+        "filled_correct": {
+          "correct": 4,
+          "filled": 4,
+          "share": 1.0
+        },
+        "all_correct": {
+          "correct": 8,
+          "compared": 8,
+          "share": 1.0
+        },
+        "invented": {
+          "count": 0,
+          "filled": 4,
+          "share": 0.0
+        },
+        "fields": {
+          "category": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "startTimeOfDay": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 1,
+            "filled_correct": 1,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 1,
+            "samples": 1,
+            "filled": 0,
+            "filled_correct": 0,
+            "share": 1.0
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 8,
+            "compared": 8,
+            "share": 1.0
+          }
+        },
+        "title": {
+          "suitable": 1,
+          "samples": 1,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 1,
+          "samples": 1,
+          "true_open": 4,
+          "said_open": 4,
+          "should_be_open": 4,
+          "exact_share": 1.0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "nfr_17_2": {
+          "pairs": 0,
+          "same": 0,
+          "share": null,
+          "different": []
+        },
+        "wrong": []
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.6775793000124395,
+        "p90_seconds": 0.6775793000124395,
+        "max_seconds": 0.6775793000124395,
+        "within_target": 1,
+        "calls": 1,
+        "retried_samples": 0
+      },
+      "results": {
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": null
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "cost",
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "filled_correct": {
+      "mean": 0.9333333333333332,
+      "sd": 0.11547005383792512
+    },
+    "all_correct": {
+      "mean": 0.9583333333333334,
+      "sd": 0.07216878364870322
+    },
+    "title_suitable": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "unfilled_exact": {
+      "mean": 0.6666666666666666,
+      "sd": 0.5773502691896257
+    },
+    "field.category": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.startDate": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.startTimeOfDay": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.durationMinutes": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.locationQuery": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.capacity": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.difficulty": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.cost": {
+      "mean": 0.6666666666666666,
+      "sd": 0.5773502691896257
+    }
+  },
+  "unstable": [
+    "en-14.cost"
+  ]
+}
