@@ -21,15 +21,19 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 function Panel({ children }: { children: React.ReactNode }) {
   return (
-    <div aria-label="Participation" role="region" className="grid gap-3 rounded-card border bg-card p-5 text-card-foreground">
+    <div
+      role="region"
+      aria-label="Participation"
+      className="grid gap-3 rounded-card border bg-card p-5 text-card-foreground"
+    >
       {children}
     </div>
   )
 }
 
 /**
- * İlan detayında katılımcı tarafı (US-18, US-20, US-21): istek gönderme, durum, geri çekme, ayrılma ve
- * bekleme listesi teklifine cevap. Her işlemden sonra ilan yeniden yüklenir (`onChanged`): onaylanan
+ * İlan detayında katılımcı tarafı (US-18, US-20, US-21): istek gönderme, durum, geri çekme,
+ * ayrılma ve bekleme listesi teklifine cevap. Her işlemden sonra ilan yeniden yüklenir (`onChanged`): onaylanan
  * kullanıcı tam buluşma noktasını ancak yeni yanıtla görür (FR-13).
  */
 export default function JoinPanel({

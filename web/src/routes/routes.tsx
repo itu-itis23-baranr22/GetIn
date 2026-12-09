@@ -5,6 +5,7 @@ import EditListingPage from '@/pages/EditListingPage'
 import HomePage from '@/pages/HomePage'
 import ListingDetailPage from '@/pages/ListingDetailPage'
 import LoginPage from '@/pages/LoginPage'
+import MyRequestsPage from '@/pages/MyRequestsPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 import PublicProfilePage from '@/pages/PublicProfilePage'
 import ProfileEditPage from '@/pages/ProfileEditPage'
@@ -41,6 +42,7 @@ export const routes: RouteObject[] = [
           { path: 'users/:userId', element: <PublicProfilePage /> },
           { path: 'listings/new', element: <CreateListingPage /> },
           { path: 'listings/:listingId/edit', element: <EditListingPage /> },
+          { path: 'my-requests', element: <MyRequestsPage /> },
         ],
       },
       // Şifre sıfırlama linki e-postadan gelir; oturum açık olsun olmasın açılabilir.
