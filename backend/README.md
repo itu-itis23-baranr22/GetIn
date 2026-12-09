@@ -330,6 +330,32 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   yeniden açınca çıkar.
 - Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
 
+## Yoklama, puanlama, güven puanı ve engelleme (#49)
+
+Kurallar `services/rating_service.py` (yoklama, puan, itiraz) ve `services/trust_service.py`
+(güven puanı, rozet, engelleme) başındaki yorumlarda. E = etkinliğin bitişi (başlangıç + süre):
+
+- E'de ilan `completed` olur, organizatöre yoklama hatırlatması gider (arka plan görevi; uç
+  noktalar da ilanı tamamlar). E – E+24 sa: `PUT /listings/{id}/attendance` (yalnızca
+  organizatör; dışında `409 ATTENDANCE_WINDOW_CLOSED`). No-show işaretlenen kullanıcıya itiraz son
+  tarihiyle bildirim gider. İşaretlenmeyenler E+24 sa'te gelmiş sayılır.
+- E+24 sa – E+72 sa: puanlama penceresi. `GET /listings/{id}/ratings/mine` (puanlayabileceğim
+  katılımcılar), `POST /listings/{id}/ratings` (`NOT_AN_ATTENDEE`, `ALREADY_RATED`,
+  `RATING_WINDOW_CLOSED`). Katılımcılar: organizatör ve no-show olmayan onaylı katılımcılar.
+- No-show itirazı: `POST /listings/{id}/no-show-dispute`, pencere kapanana kadar bir kez; kuyruğa
+  `no_show_dispute` olarak girer. Moderatör `POST /moderation/disputes/{id}/decision` ile kabul
+  eder (no-show `attended` olur) veya reddeder. Organizatör işaretlemeyi düzeltirse bekleyen
+  itiraz kabul sayılır.
+- Güven puanı saklanmaz, her okumada hesaplanır: penceresi kapanmış puanların ortalaması - 0.5 ×
+  no-show - 0.25 × (katılımcının son dakika iptali + organizatörün geç iptali), 0 – 5, bir
+  ondalık. 3 puandan az: `score: null`, `isNewMember: true`. Son 90 günde 3+ olay:
+  `oftenCancels`. Ceza değerleri Software Design Report'ta sabitlenecek; değişirse
+  `trust_service`'teki sabitler değişir. Puan, kullanıcı özetinin olduğu her yerde
+  (`api/user_views.user_summary`) ve profillerde döner.
+- Engelleme: `PUT|DELETE /users/{id}/block` (idempotent), `GET /users/me/blocks`. Engellenen,
+  engelleyenin ilanlarını keşifte ve önerilerde görmez; iki taraf da birbirinin etkinliğine istek
+  gönderemez (`403 BLOCKED`). Ortak katılımlar kalır. `PublicProfile.isBlockedByMe`.
+
 ## Yapay zekâ değerlendirmesi (#53)
 
 Üç bileşen pytest dışında, gerçek Gemini servisiyle ölçülür; yöntem, son sonuçlar, istek sayısı
