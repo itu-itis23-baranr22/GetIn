@@ -75,6 +75,8 @@ export interface PublicProfile {
   verifiedStudent: { universityId: string; universityName: string } | null
   trust: CurrentUser['trust']
   memberSince: string
+  /** Bakan kullanıcı bu kişiyi engellemiş mi (US-40, FR-38). */
+  isBlockedByMe: boolean
 }
 
 export interface Category {

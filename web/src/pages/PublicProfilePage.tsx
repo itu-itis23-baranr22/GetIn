@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
+import BlockButton from '@/components/BlockButton'
 import PageLoader from '@/components/PageLoader'
 import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
@@ -129,6 +130,15 @@ export default function PublicProfilePage() {
           </dd>
         </div>
       </dl>
+
+      <BlockButton
+        userId={profile.id}
+        displayName={profile.displayName}
+        blocked={profile.isBlockedByMe}
+        onChange={(blocked) =>
+          setResult({ userId, kind: 'ok', profile: { ...profile, isBlockedByMe: blocked } })
+        }
+      />
     </section>
   )
 }

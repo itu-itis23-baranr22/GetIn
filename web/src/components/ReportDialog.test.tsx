@@ -16,6 +16,7 @@ const PROFILE: PublicProfile = {
   verifiedStudent: null,
   trust: { score: null, ratingCount: 0, isNewMember: true, oftenCancels: false },
   memberSince: '2026-10-05T10:00:00+03:00',
+  isBlockedByMe: false,
 }
 
 function setup(report: Parameters<typeof stubApi>[0][string]) {

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
+import BlockedUsers from '@/components/BlockedUsers'
 import { Button } from '@/components/ui/button'
 import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
 
@@ -92,6 +93,8 @@ export default function ProfilePage() {
           )}
         </Row>
       </dl>
+
+      <BlockedUsers />
 
       <div className="flex flex-wrap gap-3">
         <Button asChild>

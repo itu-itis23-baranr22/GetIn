@@ -123,3 +123,18 @@ src/
   Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
 - Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
   ilan örnekleri `@/test/listings`'te.
+
+## Yoklama, puanlama ve engelleme (#47)
+
+- Etkinlik bittikten sonra (`status: completed`) ilan detayında `AfterActivityPanel` görünür; yalnızca
+  organizatör ve onaylı katılımcılar görür. Uçlar `@/lib/ratings-api`'de (backend #49).
+- **Yoklama** (US-39, yalnızca organizatör): bitişten sonraki 24 saat içinde katılımcılar "Attended" /
+  "No-show" işaretlenir; yalnızca değişenler `PUT /listings/{id}/attendance` ile gider. İşaretlenmeyenler
+  gelmiş sayılır. Süre dolunca liste salt okunur olur.
+- **Puanlama** (US-24): yoklama kesinleşince (bitiş + 24 sa) diğer katılımcılar 1-5 yıldızla bir kez
+  puanlanır; pencere bitiş + 72 saatte kapanır. Tek tek puanlar kimseye gösterilmez.
+- **No-show itirazı** (US-45): `ratings/mine` 403 `NOT_AN_ATTENDEE` dönerse katılımcı no-show
+  işaretlenmiştir ve itiraz formu doğrudan açılır. Yoklama kesinleşmeden de "Marked as a no-show by
+  mistake?" ile itiraz edilebilir (10–500 karakter, bir kez).
+- **Engelleme** (US-40): herkese açık profilde onaylı "Block" / "Unblock"; kendi profilinde "Blocked users"
+  ile engellenenler listelenir ve engel kaldırılır. Liste yalnızca istenince yüklenir.

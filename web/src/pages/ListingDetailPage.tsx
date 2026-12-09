@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import AfterActivityPanel from '@/components/AfterActivityPanel'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -212,6 +213,8 @@ export default function ListingDetailPage() {
           />
         </div>
       )}
+
+      <AfterActivityPanel key={listing.id} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>
 
