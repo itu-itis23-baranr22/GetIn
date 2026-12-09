@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import (
     EmailStr,
@@ -49,6 +50,9 @@ class Settings(BaseSettings):
     # Arka plan görevi (#42): zaman aşımları, hatırlatmalar ve push gönderimi. Testler kapatır.
     background_jobs_enabled: bool = True
     background_jobs_interval_seconds: float = 30.0
+    push_sender: Literal["logging", "expo"] = "logging"
+    expo_push_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    expo_push_access_token: SecretStr | None = None
 
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
@@ -93,6 +97,7 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
+        "expo_push_access_token",
         "brevo_api_key",
         "email_from",
         "email_from_name",
