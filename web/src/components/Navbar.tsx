@@ -4,7 +4,7 @@ import ThemeToggle from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 
 export default function Navbar() {
-  const { status, signOut } = useAuth()
+  const { status, user, signOut } = useAuth()
   const navigate = useNavigate()
 
   async function handleSignOut() {
@@ -39,6 +39,11 @@ export default function Navbar() {
         )}
         {status === 'authenticated' && (
           <>
+            {user?.isModerator && (
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/moderation">Moderation</Link>
+              </Button>
+            )}
             <Button asChild variant="outline" size="sm">
               <Link to="/profile">Profile</Link>
             </Button>
