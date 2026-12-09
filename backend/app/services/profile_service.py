@@ -54,19 +54,30 @@ def update_profile(
         known = _known_categories(db, data.interests)
 
     # Bio yalnızca bu istekte denetlendiyse yazılır: denetlenmemiş bir metin hiç kaydedilmez.
+    # Yapay zekâ çağrısı kilitsiz yapılır; vaka ve bekleyen yeniden kontrol kayıtları kullanıcı
+    # satırı kilitlendikten sonra yazılır (kilit sırası: users → pending_moderation_checks).
     bio_changed = "bio" in sent and data.bio != user.bio
-    bio_flagged = bio_changed and _bio_flagged(user, data.bio, moderation)
+    bio_ref: ContentRef | None = None
+    bio_decision = None
+    if bio_changed and data.bio is not None:
+        bio_ref = ContentRef(ContentType.BIO, str(user.id), data.bio, is_edit=user.bio is not None)
+        bio_decision = moderation.classify(bio_ref)
 
-    # `key_share`: PostgreSQL'de FOR NO KEY UPDATE. Aynı kilidi alan hesap silme ve başka bir
-    # PATCH bekler; bu kullanıcıya bildirim yazan işlemlerin yabancı anahtar kontrolü (FOR KEY
-    # SHARE) beklemez. `key_share` olmadan (FOR UPDATE) onları da bekletir: ilanı kilitleyip
-    # bildirim yazan bir işlemle hesap silme ters sırada kilitlenip deadlock olur (#83 review).
+    # `key_share`: PostgreSQL'de FOR NO KEY UPDATE. Aynı kilidi alan hesap silme, başka bir
+    # PATCH ve moderasyon yeniden kontrolü bekler; bu kullanıcıya bildirim yazan işlemlerin
+    # yabancı anahtar kontrolü (FOR KEY SHARE) beklemez. `key_share` olmadan (FOR UPDATE) onları
+    # da bekletir: ilanı kilitleyip bildirim yazan bir işlemle hesap silme ters sırada kilitlenip
+    # deadlock olur (#83 review).
     # `of`: verified_university outer join ile yüklendiği için PostgreSQL `of` olmadan kilidi
     # reddeder. refresh ilgi alanlarını da yeniden yükler.
     db.refresh(user, with_for_update={"of": User, "key_share": True})
     # FR-06.1: moderasyonu beklerken silinen hesaba kişisel veri geri yazılmaz.
     if user.is_deleted:
         raise unauthenticated()
+
+    bio_flagged = False
+    if bio_ref is not None and bio_decision is not None:
+        bio_flagged = moderation.record(bio_ref, bio_decision).under_review
 
     if data.display_name is not None:
         user.display_name = data.display_name
@@ -112,18 +123,6 @@ def _known_categories(db: Session, interests: list[InterestInput]) -> dict[uuid.
         if interest.category_id not in known:
             raise validation_failed(f"interests.{index}.categoryId", "Unknown category.")
     return known
-
-
-def _bio_flagged(user: User, bio: str | None, moderation: ModerationService) -> bool:
-    """Yeni ya da değişen bio moderasyondan geçer (FR-44); işaretlenen bio aynı işlemde kuyruğa
-    yazılır. Silinen bio (None) denetlenmez."""
-    if bio is None:
-        return False
-    # Yapay zekâ servisine yalnızca bio metni gider (NFR-05.3); kimlik sadece kuyruk kaydında.
-    result = moderation.check(
-        ContentRef(ContentType.BIO, str(user.id), bio, is_edit=user.bio is not None)
-    )
-    return result.under_review
 
 
 def mark_bio_under_review(db: Session, user: User) -> None:

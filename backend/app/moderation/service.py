@@ -10,6 +10,7 @@ time a text is created or edited, and use the returned `visibility`:
 
 import logging
 import threading
+from dataclasses import dataclass
 
 from .classifier import ClassifierUnavailable, TextClassifier
 from .guard import looks_like_manipulation
@@ -60,6 +61,16 @@ def visibility_for(ref: ContentRef, flagged: bool) -> Visibility:
     return Visibility.AUTHOR_ONLY
 
 
+@dataclass(frozen=True)
+class ModerationDecision:
+    """Result of classifying a text before persisting cases or pending rechecks."""
+
+    category: ModerationCategory
+    source: CheckSource
+    # True only when a classifier was configured and failed (not keyless keyword-only mode).
+    classifier_unavailable: bool
+
+
 class ModerationService:
     def __init__(
         self,
@@ -74,8 +85,10 @@ class ModerationService:
         self._queue = queue
         self._pending = pending
 
-    def check(self, ref: ContentRef) -> ModerationResult:
-        category, source = self._classify(ref.text)
+    def classify(self, ref: ContentRef) -> ModerationDecision:
+        """Classify text without writing to the database, so callers can run it before taking
+        row locks and then persist via `record()` inside their locked transaction."""
+        category, source, classifier_unavailable = self._classify(ref.text)
 
         # UC-17 E2, NFR-17: an embedded instruction never changes the result; it is
         # only logged, with identifiers and never the text (NFR-05).
@@ -83,37 +96,36 @@ class ModerationService:
             log.warning(
                 "possible manipulation attempt: %s %s", ref.content_type.value, ref.content_id
             )
+        return ModerationDecision(
+            category=category,
+            source=source,
+            classifier_unavailable=classifier_unavailable,
+        )
 
+    def record(self, ref: ContentRef, decision: ModerationDecision) -> ModerationResult:
+        """Persist moderation case / pending recheck and log observability counters."""
+        category, source = decision.category, decision.source
         flagged = category is not ModerationCategory.SAFE
         # PO decision, 9 Dec 2026 (#112): publish keyword-safe content immediately and queue it
-        # for AI recheck once Gemini answers again.
-        pending_recheck = source is CheckSource.KEYWORD_FALLBACK and not flagged
+        # for AI recheck only when a classifier is configured but currently unavailable (never in
+        # keyless keyword-only mode, where recheck cannot run).
+        pending_recheck = decision.classifier_unavailable and not flagged
         if self._pending is not None:
             if pending_recheck:
                 self._pending.add(ref.content_type, ref.content_id)
-            else:
+            elif decision.source is not CheckSource.KEYWORD_FALLBACK or flagged:
                 self._pending.remove(ref.content_type, ref.content_id)
 
         if source is CheckSource.KEYWORD_FALLBACK:
             total = _record_fallback_check()
-            # Log identifiers and counts only, never the text (personal data, NFR-05).
-            if self._pending is not None:
-                log.info(
-                    "moderation keyword fallback used: total=%d pending=%d (%s %s -> %s)",
-                    total,
-                    self._pending.count(),
-                    ref.content_type.value,
-                    ref.content_id,
-                    category.value,
-                )
-            else:
-                log.info(
-                    "moderation keyword fallback used: total=%d (%s %s -> %s)",
-                    total,
-                    ref.content_type.value,
-                    ref.content_id,
-                    category.value,
-                )
+            # Log identifiers and counts only, never the text or COUNT(*) on request path (NFR-05).
+            log.info(
+                "moderation keyword fallback used: total=%d (%s %s -> %s)",
+                total,
+                ref.content_type.value,
+                ref.content_id,
+                category.value,
+            )
 
         case_id = None
         if flagged:
@@ -135,15 +147,19 @@ class ModerationService:
             pending_recheck=pending_recheck,
         )
 
-    def _classify(self, text: str) -> tuple[ModerationCategory, CheckSource]:
+    def check(self, ref: ContentRef) -> ModerationResult:
+        return self.record(ref, self.classify(ref))
+
+    def _classify(self, text: str) -> tuple[ModerationCategory, CheckSource, bool]:
         if not text or not text.strip():
-            return ModerationCategory.SAFE, CheckSource.EMPTY_TEXT
+            return ModerationCategory.SAFE, CheckSource.EMPTY_TEXT, False
+        classifier_unavailable = False
         if self._classifier is not None:
             try:
-                return self._classifier.classify(text), CheckSource.GEMINI
+                return self._classifier.classify(text), CheckSource.GEMINI, False
             except ClassifierUnavailable:
-                pass  # FR-46: fall back to the keyword list
+                classifier_unavailable = True  # FR-46: fall back to the keyword list
         keyword = match_keyword(text, self._keywords.all())
         if keyword is not None:
-            return keyword.category, CheckSource.KEYWORD_FALLBACK
-        return ModerationCategory.SAFE, CheckSource.KEYWORD_FALLBACK
+            return keyword.category, CheckSource.KEYWORD_FALLBACK, classifier_unavailable
+        return ModerationCategory.SAFE, CheckSource.KEYWORD_FALLBACK, classifier_unavailable

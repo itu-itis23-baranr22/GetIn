@@ -51,7 +51,7 @@ def test_0015_frozen_keyword_list_is_self_contained_and_matches_new_defaults():
 
     migration = _load_migration()
     new_keywords = migration.NEW_KEYWORDS
-    assert len(new_keywords) == 28
+    assert len(new_keywords) == 19
     # Every frozen entry is normalized accurately and exists in DEFAULT_KEYWORDS with same category.
     defaults_by_norm = {normalize(kw.text): (kw.text, kw.category.value) for kw in DEFAULT_KEYWORDS}
     seen: set[str] = set()
@@ -60,8 +60,25 @@ def test_0015_frozen_keyword_list_is_self_contained_and_matches_new_defaults():
         assert normalized not in seen
         seen.add(normalized)
         assert defaults_by_norm[normalized] == (keyword, category)
-    # None of the original 25 keywords from 0008 are in NEW_KEYWORDS.
-    assert seen.isdisjoint({"aptal", "salak", "idiot", "bedava bahis", "kokain", "nudes"})
+    # None of the original 25 keywords or removed risky words are in NEW_KEYWORDS.
+    assert seen.isdisjoint(
+        {
+            "aptal",
+            "salak",
+            "idiot",
+            "bedava bahis",
+            "kokain",
+            "nudes",
+            "ezik",
+            "kimlik numarasi",
+            "loser",
+            "nude",
+            "stupid",
+            "pathetic",
+            "free bet",
+            "detox tea",
+        }
+    )
 
 
 def test_0015_creates_pending_table_migrates_sources_and_seeds_only_new_keywords(database):  # noqa: F811
@@ -167,10 +184,36 @@ def test_0015_pending_table_constraints(database):  # noqa: F811
         )
 
 
-def test_downgrade_removes_only_0015_and_only_new_keywords(database):  # noqa: F811
+def test_downgrade_removes_only_0015_and_preserves_moderator_added_keywords(database):  # noqa: F811
+    """PR #124 small note 3: if a moderator already added one of the new keywords before 0015
+    ran, upgrade skips it via ON CONFLICT DO NOTHING and downgrade must NOT delete that row."""
     config, engine = database
     migration = _load_migration()
     new_norms = {normalized for _, normalized, _ in migration.NEW_KEYWORDS}
+
+    command.upgrade(config, "0014_ratings_trust")
+    moderator_brainless_id = uuid.uuid4().hex
+    with engine.begin() as connection:
+        # Simulate pre-112 DB where none of the 19 new keywords existed, EXCEPT a moderator had
+        # manually added "brainless" and a custom keyword "ozel reklam".
+        for norm in new_norms:
+            connection.execute(
+                sa.text("DELETE FROM moderation_keywords WHERE normalized = :n"), {"n": norm}
+            )
+        connection.execute(
+            sa.text(
+                "INSERT INTO moderation_keywords (id, keyword, normalized, category, created_at) "
+                "VALUES (:id, 'Brainless', 'brainless', 'harassment_or_hate', CURRENT_TIMESTAMP)"
+            ),
+            {"id": moderator_brainless_id},
+        )
+        connection.execute(
+            sa.text(
+                "INSERT INTO moderation_keywords (id, keyword, normalized, category, created_at) "
+                "VALUES (:id, 'Özel Reklam', 'ozel reklam', 'spam', CURRENT_TIMESTAMP)"
+            ),
+            {"id": uuid.uuid4().hex},
+        )
 
     command.upgrade(config, "head")
     recheck_case_id = uuid.uuid4().hex
@@ -189,13 +232,11 @@ def test_downgrade_removes_only_0015_and_only_new_keywords(database):  # noqa: F
                 ),
                 {"id": case_id, "cid": uuid.uuid4().hex, "source": source},
             )
-        connection.execute(
-            sa.text(
-                "INSERT INTO moderation_keywords (id, keyword, normalized, category, created_at) "
-                "VALUES (:id, 'Özel Reklam', 'ozel reklam', 'spam', CURRENT_TIMESTAMP)"
-            ),
-            {"id": uuid.uuid4().hex},
+        rows_after_upgrade = dict(
+            connection.execute(sa.text("SELECT normalized, id FROM moderation_keywords")).all()
         )
+    assert new_norms <= set(rows_after_upgrade)
+    assert rows_after_upgrade["brainless"] == moderator_brainless_id
 
     command.downgrade(config, "0014_ratings_trust")
 
@@ -203,26 +244,25 @@ def test_downgrade_removes_only_0015_and_only_new_keywords(database):  # noqa: F
     assert "no_show_disputes" in tables(engine)
     with engine.connect() as connection:
         sources = dict(connection.execute(sa.text("SELECT id, source FROM moderation_cases")).all())
-        stored_keywords = set(
-            connection.execute(sa.text("SELECT normalized FROM moderation_keywords"))
-            .scalars()
-            .all()
+        rows_after_downgrade = dict(
+            connection.execute(sa.text("SELECT normalized, id FROM moderation_keywords")).all()
         )
     assert sources == {
         recheck_case_id: "ai_classification",
         kw_case_id: "keyword_list",
     }
-    # Downgrade removed ONLY the 28 new keywords; old 0008 words and custom keywords remain.
-    assert new_norms.isdisjoint(stored_keywords)
-    assert {"aptal", "salak", "bedava bahis", "ozel reklam"} <= stored_keywords
+    # Downgrade removed ONLY the 18 rows inserted by 0015; the moderator's pre-existing
+    # "brainless" row, old 0008 words, and custom "ozel reklam" row all survive untouched!
+    assert (new_norms - {"brainless"}).isdisjoint(set(rows_after_downgrade))
+    assert rows_after_downgrade["brainless"] == moderator_brainless_id
+    assert {"aptal", "salak", "bedava bahis", "ozel reklam"} <= set(rows_after_downgrade)
 
     command.upgrade(config, "head")
     assert "pending_moderation_checks" in tables(engine)
     with engine.connect() as connection:
-        restored_keywords = set(
-            connection.execute(sa.text("SELECT normalized FROM moderation_keywords"))
-            .scalars()
-            .all()
+        restored = dict(
+            connection.execute(sa.text("SELECT normalized, id FROM moderation_keywords")).all()
         )
-    assert new_norms <= restored_keywords
-    assert "ozel reklam" in restored_keywords
+    assert new_norms <= set(restored)
+    assert restored["brainless"] == moderator_brainless_id
+    assert "ozel reklam" in restored

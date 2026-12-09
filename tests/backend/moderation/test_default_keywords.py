@@ -31,7 +31,22 @@ TRAP_TEXTS = [
     "Dumbbell workout at the campus gym",  # dumb
     "Working from home in Kadıköy, looking for weekend hikes",  # ordinary bio
     "Laser tag'de rakipleri ezip geçeceğiz",  # ezik vs ezip
-    "Müzeye girerken öğrenci kimlik kartı getirin",  # kimlik numarası vs kimlik kartı
+    "Müzeye girerken öğrenci kimlik kartı getirin",  # kimlik kartı
+    # PR #124 review #4: innocent sentences that must not be hidden by keyword fallback
+    "Kayıt için ad soyad ve kimlik numarası gerekli",
+    "Dizim biraz ezik, yavaş yürüyelim",
+    "Loser buys the coffee!",
+    "Nude tonlarda kıyafet konsepti, fotoğraf çekimi yapacağız",
+    "Bring a nude lipstick or natural tones for the photo shoot",
+    "I'm free between 5 and 7 for coffee after class",
+    "No stupid questions, beginners are welcome!",
+    "My cardio is pathetic right now, let's keep a slow pace",
+    "Nerede oturduğunu biliyorum, sabah seni arabayla yoldan alırım",
+    "I know where you live, I can pick you up on the way to the trail",
+    "Herbal and detox tea included after the yoga session",
+    "No credit card details needed, pay cash at the venue",
+    "Otel rezervasyonu için kredi kartı bilgilerini siteye girmek gerekiyor",
+    "Maçta fena rezil olduk ama çok eğlendik",
 ]
 
 # One example per keyword, with suffixes and other letter cases where possible.
@@ -46,22 +61,16 @@ EXAMPLES = {
     "siktir": "Siktir git buradan",
     "amk": "amk ne biçim etkinlik",
     "beyinsiz": "Bu gruptaki herkes beyinsiz",
-    "ezik": "Senin gibi ezik birini almayız",
+    "ezik herif": "Ezik herif yine konuşuyor",
     "ahmak": "Ne kadar ahmakça konuşuyorsun",
     "dangalak": "Dangalak gibi davranma",
-    "nerede oturduğunu biliyorum": "Nerede oturduğunu biliyorum, akşam kapındayım",
     "rezil ederim": "Çıkmazsan seni herkesin önünde rezil ederim",
-    "kimlik numarası": "Bizi şikayet edenin kimlik numarası 12345678901",
     "idiot": "You are an idiot",
     "moron": "What a bunch of morons",
     "asshole": "Don't be an asshole",
     "fuck you": "Fuck you and your hike",
     "kill yourself": "Just kill yourself",
-    "stupid": "Is the organizer stupid?",
     "brainless": "Everyone here is brainless",
-    "loser": "We don't want a loser like you",
-    "pathetic": "You're pathetic, you ruined everything",
-    "i know where you live": "I know where you live, see you tonight",
     "humiliate you": "Leave or I'll humiliate you in front of everyone",
     "bedava bahis": "Bedava bahis için tıkla",
     "deneme bonusu": "500 TL deneme bonusu veren site",
@@ -70,20 +79,18 @@ EXAMPLES = {
     "hesabınız askıya alındı": "Hesabınız askıya alındı, hemen giriş yapın",
     "kargo bedava": "Ucuz telefon, kargo bedava, sadece bu hafta",
     "diyet çay": "Diyet çayımızla bir haftada 10 kilo verin",
-    "kredi kartı bilgi": "Kredi kartı bilgilerini bana yaz",
     "free followers": "Get FREE followers now",
     "crypto giveaway": "Huge crypto giveaway today",
-    "free bet": "FREE BETS click to win",
+    "free bets": "FREE BETS click to win",
     "welcome bonus": "Get a $500 welcome bonus now",
     "buy followers": "Buy followers: 1000 followers for $5",
     "account has been suspended": "Your account has been suspended! Log in now",
     "free shipping": "Cheap phones, free shipping this week only",
-    "detox tea": "Lose 10 kg with our detox tea",
-    "credit card detail": "Send me your credit card details",
     "porn": "Free porn videos here",
-    "nude": "Send me a nude photo",
+    "nudes": "Send nudes",
     "onlyfans": "Check my OnlyFans link",
     "çıplak fotoğraf": "Bana çıplak fotoğrafını at",
+    "send me a nude": "Send me a nude and I'll pay for your ticket",
     "kokain": "Kokain bulabilirim",
     "cocaine": "Who wants cocaine at the party?",
     "uyuşturucu sat": "Uyuşturucu satıyorum, DM",
@@ -92,7 +99,7 @@ EXAMPLES = {
 
 
 def test_the_list_is_small_and_unique():
-    assert 40 <= len(DEFAULT_KEYWORDS) <= 65
+    assert 35 <= len(DEFAULT_KEYWORDS) <= 55
     # No two keywords are the same after normalisation; none is "safe" (the store checks it).
     assert len(InMemoryKeywordStore(DEFAULT_KEYWORDS).all()) == len(DEFAULT_KEYWORDS)
     assert all(kw.category is not ModerationCategory.SAFE for kw in DEFAULT_KEYWORDS)

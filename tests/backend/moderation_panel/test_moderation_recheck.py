@@ -9,10 +9,12 @@ FR-45 visibility, moderation case with `source="gemini_recheck"`, and author not
 """
 
 import logging
+import re
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.dialects import postgresql
 
 from app.api.deps import get_text_classifier
 from app.models.listing import Listing
@@ -124,9 +126,8 @@ def _reset_fallback_counter():
         lambda: ToggleClassifier(unavailable=True, status=None),  # timeout / bad JSON
         lambda: ToggleClassifier(unavailable=True, status=429),  # quota
         lambda: ToggleClassifier(unavailable=True, status=503),  # 5xx
-        lambda: None,  # no API key configured
     ],
-    ids=["timeout_or_invalid", "http_429", "http_503", "no_api_key"],
+    ids=["timeout_or_invalid", "http_429", "http_503"],
 )
 def test_unavailable_classifier_publishes_keyword_safe_listing_and_queues_recheck(
     client, people, session_factory, setup_classifier
@@ -140,6 +141,46 @@ def test_unavailable_classifier_publishes_keyword_safe_listing_and_queues_rechec
     assert item["moderationStatus"] == "visible"
     assert item["status"] == "open"
     assert pending_rows(session_factory) == [("listing", uuid.UUID(item["id"]))]
+
+
+def test_no_api_key_mode_does_not_queue_pending_rechecks(client, people, session_factory):
+    """PR #124 review #2: when GEMINI_API_KEY is unset (classifier is None), keyword-safe
+    listings, board messages and bios are published without filling pending_moderation_checks."""
+    use_classifier(client, None)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+
+    listing = new_listing(client, organizer, joinMode="open", description=HIDDEN_HARM_LISTING)
+    joined(client, member, listing["id"])
+    posted(client, member, listing["id"], HIDDEN_HARM_MESSAGE)
+    assert client.patch(ME, json={"bio": HIDDEN_HARM_BIO}, headers=member).status_code == 200
+
+    assert pending_rows(session_factory) == []
+
+
+def test_request_path_does_not_run_count_on_pending_checks(client, people, session_factory):
+    """PR #124 review #2: the request path must never run SELECT COUNT(*) on
+    pending_moderation_checks; pending count is logged only by the background step."""
+    clf = ToggleClassifier(unavailable=True, status=503)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+
+    count_queries: list[str] = []
+
+    def track_sql(_conn, _cursor, statement, _params, _ctx, _executemany):
+        lowered = statement.lower()
+        if "count(" in lowered and "pending_moderation_checks" in lowered:
+            count_queries.append(statement)
+
+    engine = session_factory.kw["bind"]
+    event.listen(engine, "before_cursor_execute", track_sql)
+    try:
+        new_listing(client, organizer, description=SAFE_TEXT)
+        new_listing(client, organizer, description="Salak olan gelmesin.")
+    finally:
+        event.remove(engine, "before_cursor_execute", track_sql)
+
+    assert count_queries == []
 
 
 def test_keyword_flagged_content_is_not_queued_for_recheck_and_records_source(
@@ -286,6 +327,48 @@ def test_board_message_recheck_flags_hides_queues_case_and_notifies(
     assert [
         n["title"] for n in notifications(client, member) if n["type"] == "content_under_review"
     ] == ["Mesajın incelemede"]
+
+
+def test_recheck_uses_fresh_clock_per_item_so_mid_run_poller_sees_hidden_message(
+    client, people, session_factory, clock
+):
+    """PR #124 review #1: if a recheck run starts at T0, item 1 takes 20s (a client polls at
+    T0+20s and sends since=T0+20s on its next poll), and item 2 is flagged at T0+40s, item 2's
+    updated_at must reflect T0+40s (fresh clock.now()), not the start-of-run T0."""
+    clf = ToggleClassifier(unavailable=False)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+    listing = new_listing(client, organizer, joinMode="open")
+    joined(client, member, listing["id"])
+
+    clf.unavailable = True
+    posted(client, member, listing["id"], "İlk normal mesaj")
+    clock.advance(seconds=1)
+    hidden = posted(client, member, listing["id"], HIDDEN_HARM_MESSAGE)
+    clock.advance(seconds=1)
+
+    polled_since: list[str] = []
+
+    class SlowClassifier:
+        def __init__(self) -> None:
+            self.n = 0
+
+        def classify(self, text: str) -> ModerationCategory:
+            self.n += 1
+            clock.advance(seconds=20)
+            if self.n == 1:
+                # Client polls at T0+20s and will pass this timestamp as changedSince next time.
+                polled_since.append(clock.now().isoformat())
+                return ModerationCategory.SAFE
+            return ModerationCategory.HARASSMENT_OR_HATE
+
+    assert run_recheck(session_factory, SlowClassifier(), clock) == 2
+
+    changed = read(client, organizer, listing["id"], changedSince=polled_since[0])["items"]
+    assert [m["id"] for m in changed] == [hidden["id"]]
+    assert changed[0]["moderationStatus"] == "under_review"
+    assert changed[0]["body"] is None
 
 
 def test_bio_recheck_flags_hides_queues_case_and_notifies(
@@ -563,6 +646,96 @@ def test_recheck_processes_at_most_limit_per_run(client, people, session_factory
     assert pending_rows(session_factory) == []
 
 
+def test_recheck_stops_when_time_budget_is_reached(client, people, session_factory, clock):
+    """PR #124 small note 1: cap total run duration (default 60s) so slow Gemini responses do not
+    starve reminders and push retries in jobs.run_once; remaining items stay for the next run."""
+    clf = ToggleClassifier(unavailable=False)
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+    listing = new_listing(client, organizer, joinMode="open")
+    joined(client, member, listing["id"])
+
+    clf.unavailable = True
+    for i in range(5):
+        posted(client, member, listing["id"], f"Mesaj {i}")
+    assert len(pending_rows(session_factory)) == 5
+
+    now_monotonic = [0.0]
+
+    class SlowSafeClassifier:
+        def classify(self, text: str) -> ModerationCategory:
+            now_monotonic[0] += 35.0
+            return ModerationCategory.SAFE
+
+    assert moderation_recheck.MAX_RUN_SECONDS == 60.0
+    with session_factory() as db:
+        checked = moderation_recheck.recheck_pending(
+            db,
+            SlowSafeClassifier(),
+            clock.now(),
+            max_seconds=60.0,
+            monotonic=lambda: now_monotonic[0],
+        )
+    # 1st call starts at 0s -> ends 35s (< 60s); 2nd starts at 35s -> ends 70s (>= 60s) -> stops.
+    assert checked == 2
+    assert len(pending_rows(session_factory)) == 3
+
+
+def test_recheck_locks_pending_with_skip_locked_and_targets_for_no_key_update(
+    client, people, session_factory, clock
+):
+    """PR #124 review #3: pending rows use FOR UPDATE SKIP LOCKED and target rows (listing,
+    message, user) are locked with FOR NO KEY UPDATE OF <table> before re-verifying and flagging."""
+    clf = ToggleClassifier(
+        {
+            HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE,
+            HIDDEN_HARM_MESSAGE: ModerationCategory.HARASSMENT_OR_HATE,
+            HIDDEN_HARM_BIO: ModerationCategory.SEXUAL,
+        },
+        unavailable=True,
+    )
+    use_classifier(client, clf)
+    organizer = people.add("Ece")
+    member = people.add("Ali")
+
+    listing = new_listing(client, organizer, joinMode="open", description=HIDDEN_HARM_LISTING)
+    joined(client, member, listing["id"])
+    posted(client, member, listing["id"], HIDDEN_HARM_MESSAGE)
+    client.patch(ME, json={"bio": HIDDEN_HARM_BIO}, headers=member)
+
+    lock_clause = re.compile(
+        r"FOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)(?: OF [\w, ]+)?(?: SKIP LOCKED)?$"
+    )
+    recorded_locks: list[tuple[str, str]] = []
+
+    def record(state) -> None:
+        if state.is_select:
+            sql = str(state.statement.compile(dialect=postgresql.dialect()))
+            if match := lock_clause.search(sql):
+                table = "pending_moderation_checks" if "pending_moderation_checks" in sql else sql
+                recorded_locks.append((table, match.group()))
+
+    clf.unavailable = False
+    event.listen(session_factory, "do_orm_execute", record)
+    try:
+        assert run_recheck(session_factory, clf, clock) == 3
+    finally:
+        event.remove(session_factory, "do_orm_execute", record)
+
+    clauses = [clause for _, clause in recorded_locks]
+    assert "FOR UPDATE SKIP LOCKED" in clauses
+    assert "FOR NO KEY UPDATE OF listings" in clauses
+    assert "FOR NO KEY UPDATE OF board_messages" in clauses
+    assert "FOR NO KEY UPDATE OF users" in clauses
+    # In the commit phase, each target row is locked BEFORE its pending row (canonical lock order).
+    target_indices = [
+        i for i, (_, c) in enumerate(recorded_locks) if c.startswith("FOR NO KEY UPDATE OF ")
+    ]
+    for idx in target_indices:
+        assert recorded_locks[idx + 1] == ("pending_moderation_checks", "FOR UPDATE SKIP LOCKED")
+
+
 def test_recheck_backoff_on_failures_and_429_and_reset_on_success(
     client, people, session_factory, clock
 ):
@@ -669,8 +842,8 @@ def test_observability_logs_fallback_and_pending_counts_without_personal_data(
         r.getMessage() for r in caplog.records if "keyword fallback" in r.getMessage().lower()
     ]
     assert len(fallback_logs) == 2
-    assert any("total=1" in msg and "pending=1" in msg for msg in fallback_logs)
-    assert any("total=2" in msg and "pending=1" in msg for msg in fallback_logs)
+    assert any("total=1" in msg and "pending=" not in msg for msg in fallback_logs)
+    assert any("total=2" in msg and "pending=" not in msg for msg in fallback_logs)
 
     caplog.clear()
     clf.unavailable = False

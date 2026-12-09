@@ -71,8 +71,6 @@ class PendingRecheckStore(Protocol):
 
     def remove(self, content_type: ContentType, content_id: str) -> None: ...
 
-    def count(self) -> int: ...
-
 
 class InMemoryPendingRecheckStore:
     def __init__(self) -> None:

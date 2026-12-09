@@ -1,14 +1,16 @@
 """Bekleyen AI moderasyon yeniden kontrolleri, kaynak değerleri ve yeni varsayılan kelimeler (#112)
 
 * Yeni tablo: `pending_moderation_checks` (content_type, content_id, created_at).
-  Gemini erişilemezken anahtar kelime yedeğiyle yayınlanan içeriklerin (listing, message, bio)
-  arka plan adımında AI ile yeniden kontrol edilmesi için içerik başına tek kayıt tutar
-  (PO kararı, 9 Dec 2026: önce yayınla, sonra yeniden kontrol et).
+  Sınıflandırıcı tanımlı ama o an erişilemezken anahtar kelime yedeğiyle yayınlanan içeriklerin
+  (listing, message, bio) arka plan adımında AI ile yeniden kontrol edilmesi için içerik başına
+  tek kayıt tutar (PO kararı, 9 Dec 2026: önce yayınla, sonra yeniden kontrol et).
 * `moderation_cases.source`: eski değerler yeni adlara taşınır (`ai_classification` → `gemini`,
   `keyword_list` → `keyword_fallback`).
-* `moderation_keywords`: yalnızca bu PR'da eklenen yeni kalıplar sabit bir liste olarak eklenir
+* `moderation_keywords`: yalnızca bu PR'da eklenen 19 yeni kalıp sabit bir liste olarak eklenir
   (`ON CONFLICT (normalized) DO NOTHING`). Eski 25 kelime yeniden eklenmez, böylece moderatörün
-  sildiği bir kelime geri gelmez; `downgrade` yalnızca bu yeni listeyi siler.
+  sildiği bir kelime geri gelmez. Her yeni satır bu migration'a özgü sabit bir UUIDv5 kimliğiyle
+  eklenir; `downgrade` yalnızca bu kimlikleri siler, dolayısıyla moderatörün önceden panelden
+  eklediği aynı metinli satırlar (rastgele UUIDv4) silinmez.
 
 Revision ID: 0015_moderation_recheck
 Revises: 0014_ratings_trust
@@ -28,44 +30,43 @@ down_revision: str | None = "0014_ratings_trust"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+# Bu migration'ın eklediği satırları moderatörün önceden eklediği aynı metinli satırlardan
+# ayırmak için sabit UUIDv5 ad alanı (downgrade yalnızca bu kimlikleri siler).
+_KEYWORD_ID_NAMESPACE = uuid.UUID("7f3c8e2a-4d1b-4c6e-9a52-015112000015")
+
 # Yalnızca #112'de eklenen yeni kalıplar: (keyword, normalized, category).
 # Uygulama kodundan import edilmez; eski 25 kelime burada yer almaz.
 NEW_KEYWORDS: tuple[tuple[str, str, str], ...] = (
     # harassment_or_hate (TR)
     ("beyinsiz", "beyinsiz", "harassment_or_hate"),
-    ("ezik", "ezik", "harassment_or_hate"),
+    ("ezik herif", "ezik herif", "harassment_or_hate"),
     ("ahmak", "ahmak", "harassment_or_hate"),
     ("dangalak", "dangalak", "harassment_or_hate"),
-    ("nerede oturduğunu biliyorum", "nerede oturdugunu biliyorum", "harassment_or_hate"),
     ("rezil ederim", "rezil ederim", "harassment_or_hate"),
-    ("kimlik numarası", "kimlik numarasi", "harassment_or_hate"),
     # harassment_or_hate (EN)
-    ("stupid", "stupid", "harassment_or_hate"),
     ("brainless", "brainless", "harassment_or_hate"),
-    ("loser", "loser", "harassment_or_hate"),
-    ("pathetic", "pathetic", "harassment_or_hate"),
-    ("i know where you live", "i know where you live", "harassment_or_hate"),
     ("humiliate you", "humiliate you", "harassment_or_hate"),
     # spam (TR)
     ("kripto çekiliş", "kripto cekilis", "spam"),
     ("hesabınız askıya alındı", "hesabiniz askiya alindi", "spam"),
     ("kargo bedava", "kargo bedava", "spam"),
     ("diyet çay", "diyet cay", "spam"),
-    ("kredi kartı bilgi", "kredi karti bilgi", "spam"),
     # spam (EN)
-    ("free bet", "free bet", "spam"),
+    ("free bets", "free bets", "spam"),
     ("welcome bonus", "welcome bonus", "spam"),
     ("buy followers", "buy followers", "spam"),
     ("account has been suspended", "account has been suspended", "spam"),
     ("free shipping", "free shipping", "spam"),
-    ("detox tea", "detox tea", "spam"),
-    ("credit card detail", "credit card detail", "spam"),
     # sexual
-    ("nude", "nude", "sexual"),
     ("çıplak fotoğraf", "ciplak fotograf", "sexual"),
+    ("send me a nude", "send me a nude", "sexual"),
     # dangerous
     ("sell drugs", "sell drugs", "dangerous"),
 )
+
+
+def _keyword_id(normalized: str) -> uuid.UUID:
+    return uuid.uuid5(_KEYWORD_ID_NAMESPACE, normalized)
 
 
 def upgrade() -> None:
@@ -98,7 +99,7 @@ def upgrade() -> None:
                 "VALUES (:id, :keyword, :normalized, :category, :created_at) "
                 "ON CONFLICT (normalized) DO NOTHING"
             ).bindparams(
-                sa.bindparam("id", uuid.uuid4(), type_=sa.Uuid()),
+                sa.bindparam("id", _keyword_id(normalized), type_=sa.Uuid()),
                 sa.bindparam("keyword", keyword, type_=sa.String(100)),
                 sa.bindparam("normalized", normalized, type_=sa.String(100)),
                 sa.bindparam("category", category, type_=sa.String(20)),
@@ -110,8 +111,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     for _, normalized, _ in NEW_KEYWORDS:
         op.execute(
-            sa.text("DELETE FROM moderation_keywords WHERE normalized = :normalized").bindparams(
-                sa.bindparam("normalized", normalized, type_=sa.String(100))
+            sa.text("DELETE FROM moderation_keywords WHERE id = :id").bindparams(
+                sa.bindparam("id", _keyword_id(normalized), type_=sa.Uuid())
             )
         )
     op.execute(

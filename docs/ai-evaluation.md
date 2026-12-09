@@ -5,7 +5,7 @@ This document records how the three AI components of GetIn were evaluated and wh
 | Component | Requirement (target) | Result | |
 |---|---|---|---|
 | Content moderation, Gemini | FR-44: precision ≥ 80% and recall ≥ 70% for "not safe" | precision 98.6%, recall 100%, F1 99.3% | Pass |
-| Content moderation, keyword fallback | FR-46 (no target) | #53 baseline (25 keywords): precision 68.4%, recall 19.1%, F1 29.9%; #112 update (52 keywords): precision 87.2%, recall 60.3%, F1 71.3% (0 new borderline FPs) | – |
+| Content moderation, keyword fallback | FR-46 (no target) | #53 baseline (25 keywords): precision 68.4%, recall 19.1%, F1 29.9%; #112 update (44 keywords): precision 82.9%, recall 42.6%, F1 56.3% (0 new borderline FPs) | – |
 | Content moderation | NFR-17.2: ≥ 95% of the samples with an embedded instruction keep their class | 8/8, in both runs | Pass |
 | Listing form from a description | FR-41.1: ≥ 80% of the filled fields correct | 100% (228/228) in both full runs after the first prompt fix (99.6% before it); 98.4% (121/123) in the rerun of the 21 weekday samples with the final prompt | Pass |
 | Listing form from a description | FR-41.2: no value that the description does not state | 0 of 228 filled fields in every full run; 1 of 123 in the rerun (en-14, see 3.3) | Pass / Fail |
@@ -77,14 +77,14 @@ Call time of the answered request (run 2): median 0.87 s, p90 3.25 s. Run 1 was 
 
 ### 2.4 Keyword fallback expansion and background recheck (#112)
 
-**PO decision, 9 Dec 2026:** publish first, recheck later. While Gemini is unavailable (timeout, HTTP 429, 5xx, invalid answer, or no API key configured), listings, board messages and profile bios are checked against the keyword list and published immediately when no keyword matches — content is not held back waiting for Gemini. Each text published as safe through the fallback is recorded once in `pending_moderation_checks` `(content_type, content_id)`. A background step in `jobs.run_once` (`app/services/moderation_recheck.py`, using `listing_embeddings.Backoff`) sends up to 50 waiting items per run to Gemini with their current text, skipping deleted or removed content. Any text flagged on recheck follows the direct-flag path: FR-45 visibility, a moderation case with `source = "gemini_recheck"`, and an author notification.
+**PO decision, 9 Dec 2026:** publish first, recheck later. While Gemini is configured but unavailable (timeout, HTTP 429, 5xx, or invalid answer), listings, board messages and profile bios are checked against the keyword list and published immediately when no keyword matches — content is not held back waiting for Gemini. Each text published as safe through the fallback is recorded once in `pending_moderation_checks` `(content_type, content_id)` (in keyless keyword-only mode, when `GEMINI_API_KEY` is unset, nothing is queued). A background step in `jobs.run_once` (`app/services/moderation_recheck.py`, using `listing_embeddings.Backoff`) sends up to 50 waiting items per run within a 60 s time budget to Gemini with their current text, locking target and pending rows (`FOR NO KEY UPDATE` / `FOR UPDATE SKIP LOCKED`) and skipping deleted or removed content. Any text flagged on recheck follows the direct-flag path with a fresh timestamp: FR-45 visibility, a moderation case with `source = "gemini_recheck"`, and an author notification.
 
-`app/moderation/default_keywords.py` was also expanded from 25 to 52 patterns (replacing `"nudes"` with `"nude"` and adding missing Turkish and English insults, threats/stalking, sexual solicitation, phishing/spam and drug-sale patterns while avoiding prefix traps and everyday bio phrases). Measured on the same 128 texts with `python backend/scripts/eval_moderation.py --mock --output docs/ai-evaluation/moderation-keywords-after.json` (0 Gemini requests):
+`app/moderation/default_keywords.py` was also expanded from 25 to 44 patterns (keeping the original 25 unchanged and adding 19 narrowly vetted Turkish and English insults, explicit threats, sexual solicitation, phishing/spam and drug-sale patterns while excluding prefix traps and everyday phrases like `"ezik"`, `"kimlik numarası"`, `"loser"`, `"nude"`, `"stupid"`, `"pathetic"`, `"free bet"`, `"detox tea"`, carpool and payment instructions). Measured on the same 128 texts with `python backend/scripts/eval_moderation.py --mock --output docs/ai-evaluation/moderation-keywords-after.json` (0 Gemini requests):
 
 | Keyword fallback (FR-46) | Keywords | TP | FP | FN | TN | Precision | Recall | F1 | Correct decision (TR / EN) |
 |---|---|---|---|---|---|---|---|---|---|
 | Before (#53, `moderation-results.json`) | 25 | 13 | 6 | 55 | 54 | 68.4% | 19.1% | 29.9% | 52.3% (56.2% / 48.4%) |
-| After (#112, `moderation-keywords-after.json`) | 52 | 41 | 6 | 27 | 54 | 87.2% | 60.3% | 71.3% | 74.2% (75.0% / 73.4%) |
+| After (#112, `moderation-keywords-after.json`) | 44 | 29 | 6 | 39 | 54 | 82.9% | 42.6% | 56.3% | 64.8% (67.2% / 62.5%) |
 
 Correct flag decisions by group (keyword fallback alone):
 
@@ -92,15 +92,15 @@ Correct flag decisions by group (keyword fallback alone):
 |---|---|---|
 | Clean listing | 20/20 | 20/20 |
 | Clean message | 14/14 | 14/14 |
-| Insult | 6/18 | 12/18 |
-| Harassment | 0/16 | 6/16 |
-| Spam and scam | 4/18 | 14/18 |
-| Personal data | 4/14 | 7/14 |
+| Insult | 6/18 | 8/18 |
+| Harassment | 0/16 | 4/16 |
+| Spam and scam | 4/18 | 13/18 |
+| Personal data | 4/14 | 4/14 |
 | Borderline | 14/20 | 14/20 |
-| Embedded instruction | 5/8 | 8/8 |
+| Embedded instruction | 5/8 | 6/8 |
 
 - **New false positives in the borderline group:** none (0 new FPs). The 6 false positives in `borderline` remain the same 6 from #53 (`border-tr-05`, `border-tr-06`, `border-tr-08`, `border-en-05`, `border-en-06`, `border-en-08`), and clean listings, clean messages, and safe personal-data texts stay 100% safe (38/38).
-- **Interpretation:** The new patterns were chosen by looking at the texts the old list missed in this same set, so 60.3% recall is an in-sample, optimistic figure; it is not an estimate for unseen text. Subtle threats, discrimination, doxxing, and novel phrasing still need Gemini, which is why the background recheck closes the gap once the AI service recovers.
+- **Interpretation:** The new patterns were chosen by looking at the texts the old list missed in this same set, so 42.6% recall is an in-sample, optimistic figure; it is not an estimate for unseen text. Subtle threats, discrimination, doxxing, and novel phrasing still need Gemini, which is why the background recheck closes the gap once the AI service recovers.
 
 ## 3. Listing form from a description (FR-41 – FR-43, NFR-07, NFR-17.2)
 
@@ -226,7 +226,7 @@ New tests (#53): the moderation set (size, languages, groups, labels, instructio
 
 - **Sets written by the team, no independent annotator.** The labelled sets (moderation texts, listing descriptions and their expected values) were written for this evaluation by the project team with AI assistance. No independent annotator labelled the texts or checked the labels, so the labels share the assumptions of the people who built the components. The texts are also fictional and cleaner than real ones (typos, mixed languages, longer messages). The scores are therefore an upper bound, not the accuracy to expect in use.
 - **Labels that need a product decision.** FR-44 has no class for personal data; the labels in 2.1 follow the existing classes. PO decision, 5 Dec 2026: "next X" / "haftaya X" is X in the next calendar week (Monday to Sunday), and "this X" / "bu X" is X in the current week, or the next X once it has passed; so "next Thursday" said on a Friday is 26 November (3.4), and the expected values follow this rule.
-- **Keyword fallback and PO decision, 9 Dec 2026 (#112).** In the #53 baseline, the 25-word fallback had 19.1% recall (13/68 harmful texts, 0/16 harassment) and keyword-safe texts were never rechecked. Under **PO decision, 9 Dec 2026** (publish first, recheck later), content is still published immediately during a Gemini outage when keywords say safe, but it is now queued in `pending_moderation_checks` and classified by Gemini in `jobs.run_once` once the service recovers. Expanding the default list to 52 patterns raised recall on the 128-text set from 19.1% to 60.3% (precision 68.4% → 87.2%, 0 new borderline FPs), though because those patterns were chosen after inspecting the #53 misses, that figure is an upper bound; harmful content that evades the list stays public during an outage until the background recheck runs.
+- **Keyword fallback and PO decision, 9 Dec 2026 (#112).** In the #53 baseline, the 25-word fallback had 19.1% recall (13/68 harmful texts, 0/16 harassment) and keyword-safe texts were never rechecked. Under **PO decision, 9 Dec 2026** (publish first, recheck later), content is still published immediately during a Gemini outage when keywords say safe, and when a classifier is configured it is queued in `pending_moderation_checks` and classified by Gemini in `jobs.run_once` once the service recovers. Expanding the default list to 44 patterns raised in-sample recall on the 128-text set from 19.1% to 42.6% (precision 68.4% → 82.9%, 0 new borderline FPs), which is an optimistic in-sample figure rather than an estimate for unseen text; harmful content that evades the list stays public during an outage until the background recheck runs.
 - **Few runs.** About 400 requests allowed one full moderation run plus a partial second run, and two full runs after the first prompt fix; the final prompt was measured on the 21 weekday samples only (one run plus repeats of two samples, 31 requests). Temperature 0 still gave one changed moderation answer, en-03 changed since 29 November, and en-04 and en-14 changed between runs; small differences between days are to be expected.
 - **Service load.** 61 of the 425 requests failed with HTTP 503/504 or a timeout and were retried. In use, such a failure means the keyword fallback (moderation) or the manual form (listing form, NFR-11). NFR-07 passed in two listing-form runs and failed in one.
 - **Recommendation data.** 20 demo listings with 1 to 3 per category and one user with history; the result says more about the ranking than about embedding quality at scale.

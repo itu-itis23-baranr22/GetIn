@@ -7,7 +7,7 @@ yazılır (commit çağırana aittir). Moderatörün eklediği kelime bir sonrak
 
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -143,6 +143,3 @@ class DbPendingModerationStore:
                 PendingModerationCheck.content_id == content_uuid,
             )
         )
-
-    def count(self) -> int:
-        return self._db.scalar(select(func.count()).select_from(PendingModerationCheck)) or 0

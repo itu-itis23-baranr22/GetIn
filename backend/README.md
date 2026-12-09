@@ -311,8 +311,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   en eski üye yönetici olur; başka üye yoksa kulüp kapanır (`rejected`, görünmez).
 - Ayrılan veya çıkarılan üyenin üyelere açık yaklaşan etkinliklerdeki cevaplanmamış istekleri ve
   teklifleri cezasız düşer; onaylı katılımı kalır.
-- Kilit sırası kullanıcı → kulüp → ilan → üye satırıdır (`app/services/club_service.py`). Eşzamanlılık
-  testleri `TEST_DATABASE_URL` ile PostgreSQL'de çalışır (`tests/backend/clubs/`).
+- Kilit sırası kullanıcı → kulüp → ilan → üye satırı / mesaj / bekleyen moderasyon kontrolüdür
+  (`app/services/club_service.py`, `app/services/moderation_recheck.py`). Eşzamanlılık testleri
+  `TEST_DATABASE_URL` ile PostgreSQL'de çalışır (`tests/backend/clubs/`, `tests/backend/account/`,
+  `tests/backend/moderation_panel/`).
 
 ## Moderasyon paneli (#51)
 
@@ -334,19 +336,22 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   ya da yeniden kontrol bekleyen içerik değişiklikle aynı işlemde yazılır. Testler yalnızca
   Gemini'yi kapatır (`get_text_classifier` → `None`).
 - Anahtar kelime yedeği ve AI yeniden kontrolü (#112 — **PO decision, 9 Dec 2026**: önce yayınla,
-  sonra yeniden kontrol et): Gemini erişilemezken (zaman aşımı, 429, 5xx, geçersiz yanıt veya
-  anahtar yok) içerik (ilan, pano mesajı, biyografi) anahtar kelime listesiyle denetlenir ve
-  işaretlenmezse bekletilmeden yayınlanır; türü ve kimliğiyle `pending_moderation_checks`
-  tablosuna (içerik başına tek kayıt) eklenir. `jobs.run_once` içindeki yeniden kontrol adımı
+  sonra yeniden kontrol et): Sınıflandırıcı tanımlı ama o an erişilemezken (zaman aşımı, 429,
+  5xx, geçersiz yanıt) içerik (ilan, pano mesajı, biyografi) anahtar kelime listesiyle denetlenir
+  ve işaretlenmezse bekletilmeden yayınlanır; türü ve kimliğiyle `pending_moderation_checks`
+  tablosuna (içerik başına tek kayıt) eklenir. `GEMINI_API_KEY` boşken (yalnız anahtar kelime
+  modu) bekleme kaydı eklenmez. `jobs.run_once` içindeki yeniden kontrol adımı
   (`app/services/moderation_recheck.py`, aynı `listing_embeddings.Backoff` ile) tur başına en
-  fazla 50 bekleyen kaydın güncel metnini Gemini'ye gönderir, silinmiş/kaldırılmış içeriği atlar;
-  işaretlenen içerik doğrudan işaretlemeyle aynı yoldan geçer (FR-45 görünürlüğü,
-  `gemini_recheck` kaynaklı kuyruk kaydı ve yazara bildirim).
+  fazla 50 bekleyen kaydı ve toplam 60 sn süre sınırında Gemini'ye gönderir, silinmiş/kaldırılmış
+  içeriği atlar; karar yazarken önce hedef satırı (`FOR NO KEY UPDATE`), sonra bekleyen satırı
+  (`FOR UPDATE SKIP LOCKED`) kilitleyerek metni yeniden doğrular; işaretlenen içerik taze
+  `clock.now()` ile doğrudan işaretlemeyle aynı yoldan geçer (FR-45 görünürlüğü, `gemini_recheck`
+  kaynaklı kuyruk kaydı ve yazara bildirim).
 - Moderasyon kaynağı (#112): her otomatik işaretleme kararı kaynağını saklar (`gemini`,
   `keyword_fallback`, `gemini_recheck`) ve `GET /moderation/queue` yanıtındaki `QueueItem.source`
-  alanında döndürür (şikayet, kulüp başvurusu ve itirazlarda `null`). Anahtar kelime yedeğinin
-  kaç kez kullanıldığı ve bekleyen kontrol sayısı `INFO` düzeyinde kişisel veri olmadan loglanır
-  (NFR-05).
+  alanında döndürür (şikayet, kulüp başvurusu ve itirazlarda `null`). Yedek kullanım sayısı istek
+  yolunda `COUNT(*)` çalıştırmadan, bekleyen kontrol sayısı yalnızca arka plan adımında `INFO`
+  düzeyinde kişisel veri olmadan loglanır (NFR-05).
 - Askıya alınan veya banlanan kullanıcı giriş yapamaz (`403 ACCOUNT_SUSPENDED`), açık oturumları
   da reddedilir; yaklaşan ilanları iptal edilir. Başkalarının etkinliği başladığında hâlâ askıda
   olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,

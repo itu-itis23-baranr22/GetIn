@@ -201,7 +201,7 @@ describe('US-30: moderasyon kuyruğu', () => {
 
     await pick(/AI flag · Message/)
     expect(detail()).toHaveTextContent(
-      'AI flag: hidden automatically as “Harassment or hate” (Keyword fallback).',
+      'Keyword flag: hidden automatically as “Harassment or hate” (Keyword fallback).',
     )
 
     await pick(/AI flag · Profile bio/)

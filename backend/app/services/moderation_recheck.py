@@ -1,28 +1,36 @@
 """Anahtar kelime yedeğiyle yayınlanan içeriğin AI ile yeniden kontrolü (#112).
 
-PO decision, 9 Dec 2026: önce yayınla, sonra yeniden kontrol et. Gemini erişilemezken (zaman
-aşımı, 429, 5xx, geçersiz yanıt veya anahtar yok) anahtar kelime listesiyle "safe" olarak
+PO decision, 9 Dec 2026: önce yayınla, sonra yeniden kontrol et. Sınıflandırıcı tanımlı ama o an
+erişilemezken (zaman aşımı, 429, 5xx, geçersiz yanıt) anahtar kelime listesiyle "safe" olarak
 yayınlanan ilan, pano mesajı ve biyografiler `pending_moderation_checks` tablosunda tutulur.
+API anahtarı ayarlı değilse (yalnız anahtar kelime modu) bekleme kaydı eklenmez.
 
 `jobs.run_once` her turda `recheck_pending` çağırır:
-- Bekleyen en fazla `BATCH_SIZE` (50) kayıt en eskiden yeniye alınır.
+- Bekleyen en fazla `BATCH_SIZE` (50) kayıt `FOR UPDATE SKIP LOCKED` ile en eskiden yeniye alınır;
+  tur ayrıca `MAX_RUN_SECONDS` (60 sn) toplam süre sınırına uyar ki yavaş Gemini yanıtları
+  hatırlatmaları ve push yeniden denemelerini geciktirmesin.
 - Silinmiş ya da moderatörce kaldırılmış içerik Gemini'ye gönderilmeden atlanır ve kaydı silinir.
 - Güncel metin Gemini'ye gönderilir; yalnızca metin gider (NFR-05.3).
-- Sınıflandırıcı yanıt verirken içerik düzenlendiyse bekleme kaydı silinmez, yeni metin sonraki
-  turda kontrol edilir.
-- İşaretlenen içerik doğrudan işaretlemeyle aynı yoldan geçer: görünürlük (FR-45), `gemini_recheck`
-  kaynaklı moderasyon kaydı ve yazara bildirim.
+- Karar yazılmadan önce hedef satır (`users`/`listings`/`board_messages` `FOR NO KEY UPDATE`) ve
+  ardından bekleyen satır (`FOR UPDATE SKIP LOCKED`) kilitlenir — mevcut kilit sırasıyla
+  (`users → clubs → listings → pending_moderation_checks`) uyumlu, deadlock üretmez. Metin çağrı
+  sırasında değiştiyse karar uygulanmaz, bekleme kaydı sonraki tura bırakılır.
+- İşaretlenen içerik doğrudan işaretlemeyle aynı yoldan geçer: işaretleme anının taze `clock.now()`
+  zamanı, görünürlük (FR-45), `gemini_recheck` kaynaklı moderasyon kaydı ve yazara bildirim.
 - Servis hata verirse tur durur ve aynı `Backoff` (`services/listing_embeddings.Backoff`) ile geri
   çekilir; HTTP 429'da on kat uzun bekler. Loglarda yalnızca kimlik ve sayı vardır (NFR-05).
 """
 
 import logging
+import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.models.listing import Listing, ListingStatus, ModerationStatus
 from app.models.message import BoardMessage
 from app.models.moderation import PendingModerationCheck
@@ -43,14 +51,27 @@ from app.services.moderation_store import DbModerationQueue
 log = logging.getLogger(__name__)
 
 BATCH_SIZE = 50
+MAX_RUN_SECONDS = 60.0
 
 
 def _load_target(
-    db: Session, content_type: ContentType, content_id: uuid.UUID
+    db: Session, content_type: ContentType, content_id: uuid.UUID, *, lock: bool = False
 ) -> tuple[object | None, str | None]:
-    """İçerik nesnesini ve güncel metnini döner; silinmiş veya kaldırılmışsa `(None, None)`."""
+    """İçerik nesnesini ve güncel metnini döner; silinmiş veya kaldırılmışsa `(None, None)`.
+
+    `lock=True` hedef satırı `FOR NO KEY UPDATE OF <table>` ile kilitler (bildirim/katılım
+    yabancı anahtar kontrollerini bekletmeden eşzamanlı düzenleme ve yeniden kontrolleri sıraya
+    koyar).
+    """
     if content_type is ContentType.LISTING:
-        listing = db.get(Listing, content_id)
+        if lock:
+            listing = db.scalar(
+                select(Listing)
+                .where(Listing.id == content_id)
+                .with_for_update(of=Listing, key_share=True)
+            )
+        else:
+            listing = db.get(Listing, content_id)
         if (
             listing is None
             or listing.moderation_status is ModerationStatus.REMOVED
@@ -61,7 +82,14 @@ def _load_target(
         return (listing, text) if text.strip() else (None, None)
 
     if content_type is ContentType.MESSAGE:
-        message = db.get(BoardMessage, content_id)
+        if lock:
+            message = db.scalar(
+                select(BoardMessage)
+                .where(BoardMessage.id == content_id)
+                .with_for_update(of=BoardMessage, key_share=True)
+            )
+        else:
+            message = db.get(BoardMessage, content_id)
         if (
             message is None
             or message.deleted_at is not None
@@ -73,7 +101,12 @@ def _load_target(
             return None, None
         return ((listing, message), message.body) if message.body.strip() else (None, None)
 
-    user = db.get(User, content_id)
+    if lock:
+        user = db.scalar(
+            select(User).where(User.id == content_id).with_for_update(of=User, key_share=True)
+        )
+    else:
+        user = db.get(User, content_id)
     if (
         user is None
         or user.is_deleted
@@ -85,13 +118,26 @@ def _load_target(
     return user, user.bio
 
 
+def _lock_pending(
+    db: Session, content_type_str: str, content_id: uuid.UUID
+) -> PendingModerationCheck | None:
+    return db.scalar(
+        select(PendingModerationCheck)
+        .where(
+            PendingModerationCheck.content_type == content_type_str,
+            PendingModerationCheck.content_id == content_id,
+        )
+        .with_for_update(skip_locked=True)
+    )
+
+
 def _apply_flag(
     db: Session,
     content_type: ContentType,
     content_id: uuid.UUID,
     target: object,
     category: ModerationCategory,
-    now: datetime,
+    flagged_at: datetime,
 ) -> None:
     """Doğrudan işaretlemeyle aynı yol: görünürlük (FR-45), case (`gemini_recheck`), bildirim."""
     case = DbModerationQueue(db).flag(
@@ -99,11 +145,11 @@ def _apply_flag(
     )
     if content_type is ContentType.LISTING:
         assert isinstance(target, Listing)
-        listing_service.mark_under_review(db, target, now)
+        listing_service.mark_under_review(db, target, flagged_at)
     elif content_type is ContentType.MESSAGE:
         listing, message = target
         assert isinstance(listing, Listing) and isinstance(message, BoardMessage)
-        board_service.mark_under_review(db, listing, message, now)
+        board_service.mark_under_review(db, listing, message, flagged_at)
     else:
         assert isinstance(target, User)
         profile_service.mark_bio_under_review(db, target)
@@ -124,14 +170,17 @@ def _pending_count(db: Session) -> int:
 def recheck_pending(
     db: Session,
     classifier: TextClassifier | None,
-    now: datetime,
+    now: datetime | None = None,  # noqa: ARG001  (her öğe için taze clock.now() kullanılır)
     backoff: Backoff | None = None,
     *,
     limit: int = BATCH_SIZE,
+    max_seconds: float = MAX_RUN_SECONDS,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> int:
-    """Bekleyen içeriklerden en fazla `limit` tanesini Gemini ile yeniden kontrol eder.
+    """Bekleyen içeriklerden en fazla `limit` tanesini ve en çok `max_seconds` süre içinde
+    Gemini ile yeniden kontrol eder.
 
-    Sınıflandırıcıya gönderilen (silinmemiş, yanıt alınmış) içerik sayısını döner.
+    Sınıflandırıcıya gönderilen (silinmemiş, karar uygulanan) içerik sayısını döner.
     `classifier` yoksa (API anahtarı ayarlanmamış) adım atlanır.
     """
     if classifier is None:
@@ -148,24 +197,41 @@ def recheck_pending(
                 PendingModerationCheck.content_id,
             )
             .limit(limit)
+            .with_for_update(skip_locked=True)
         ).all()
     )
+    # Ağ çağrıları boyunca bekleyen satırlar üzerinde kilit tutma: düzenleme isteklerini bekletme.
+    db.rollback()
     if not keys:
         return 0
 
+    started = monotonic()
     checked = 0
     flagged = 0
     skipped = 0
+    timed_out = False
 
     for content_type_str, content_id in keys:
+        if monotonic() - started >= max_seconds:
+            timed_out = True
+            break
+
         content_type = ContentType(content_type_str)
         _, text = _load_target(db, content_type, content_id)
         if text is None:
-            pending_row = db.get(PendingModerationCheck, (content_type_str, content_id))
-            if pending_row is not None:
+            db.rollback()
+            target, current_text = _load_target(db, content_type, content_id, lock=True)
+            pending_row = _lock_pending(db, content_type_str, content_id)
+            if pending_row is None:
+                db.rollback()
+                continue
+            if current_text is None or target is None:
                 db.delete(pending_row)
                 db.commit()
-            skipped += 1
+                skipped += 1
+                continue
+            # İlk okumada boştu ama arada geçerli metin yazıldı: sonraki turda kontrol edilsin.
+            db.rollback()
             continue
 
         try:
@@ -196,38 +262,40 @@ def recheck_pending(
         if looks_like_manipulation(text):
             log.warning("possible manipulation attempt: %s %s", content_type.value, content_id)
 
-        # Ağ çağrısı sürerken içerik düzenlenmiş, silinmiş ya da başka bir istekle kontrol
-        # edilmiş olabilir: tazeleyip metni yeniden doğrula.
-        db.expire_all()
-        pending_row = db.get(PendingModerationCheck, (content_type_str, content_id))
+        # Yeni işlemde önce hedef satırı (FOR NO KEY UPDATE), sonra bekleyen satırı
+        # (FOR UPDATE SKIP LOCKED) kilitle: kilit sırası update_listing/update_profile ile aynı.
+        db.rollback()
+        target, current_text = _load_target(db, content_type, content_id, lock=True)
+        pending_row = _lock_pending(db, content_type_str, content_id)
         if pending_row is None:
+            db.rollback()
             continue
-        target, current_text = _load_target(db, content_type, content_id)
         if current_text is None or target is None:
             db.delete(pending_row)
             db.commit()
             skipped += 1
             continue
         if current_text != text:
-            # İçerik kontrol sürerken değişti; yeni metnin sonraki turda kontrol edilmesi için
-            # bekleme kaydını koru.
+            # İçerik sınıflandırma sürerken değişti; karar verme, yeni metni sonraki tura bırak.
+            db.rollback()
             continue
 
         if category is not ModerationCategory.SAFE:
-            _apply_flag(db, content_type, content_id, target, category, now)
+            _apply_flag(db, content_type, content_id, target, category, clock.now())
             flagged += 1
         db.delete(pending_row)
         db.commit()
         checked += 1
 
-    if checked or skipped:
+    if checked or skipped or timed_out:
         log.info(
             "moderation recheck finished: checked=%d flagged=%d skipped=%d pending=%d "
-            "fallback_total=%d",
+            "fallback_total=%d%s",
             checked,
             flagged,
             skipped,
             _pending_count(db),
             fallback_check_count(),
+            " (time limit reached)" if timed_out else "",
         )
     return checked

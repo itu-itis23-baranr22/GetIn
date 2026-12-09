@@ -430,3 +430,18 @@ def test_pending_recheck_recorded_only_for_keyword_safe_and_cleared_when_ai_answ
     res_ai = service.check(ContentRef(ContentType.MESSAGE, "m1", "Saat 10'da buluşalım"))
     assert res_ai.source is CheckSource.GEMINI and not res_ai.pending_recheck
     assert pending.count() == 0
+
+
+def test_keyless_keyword_only_mode_never_enqueues_pending_recheck(keywords, queue):
+    """PR #124 review #2: when no classifier is configured (classifier=None), keyword-safe
+    content must not be added to pending rechecks."""
+    from app.moderation import InMemoryPendingRecheckStore, ModerationService
+
+    pending = InMemoryPendingRecheckStore()
+    service = ModerationService(None, keywords, queue, pending)
+
+    result = service.check(ContentRef(ContentType.MESSAGE, "m1", "Saat 9'da buluşalım"))
+
+    assert not result.flagged and not result.pending_recheck
+    assert result.source is CheckSource.KEYWORD_FALLBACK
+    assert pending.count() == 0

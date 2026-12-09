@@ -211,11 +211,13 @@ def _apply_cost(listing: Listing, cost: CostInput) -> None:
     listing.cost_amount = cost.amount_per_person
 
 
+def _join_moderation_text(title: str, description: str, requirements: str | None) -> str:
+    return "\n".join(part for part in (title, description, requirements) if part)
+
+
 def moderation_text(listing: Listing) -> str:
     """Moderasyona gönderilen ilan metni (yalnızca kullanıcı metni, NFR-05.3)."""
-    return "\n".join(
-        part for part in (listing.title, listing.description, listing.requirements) if part
-    )
+    return _join_moderation_text(listing.title, listing.description, listing.requirements)
 
 
 def mark_under_review(db: Session, listing: Listing, now: datetime | None = None) -> None:
@@ -302,16 +304,7 @@ class UpdateResult:
     schedule_or_place_changed: bool
 
 
-def update_listing(
-    db: Session,
-    listing_id: uuid.UUID,
-    user: User,
-    data: ListingUpdateRequest,
-    moderation: ModerationService,
-) -> UpdateResult:
-    """FR-11: organizatör ilanı başlayana kadar düzenleyebilir (US-10, US-03-S1)."""
-    listing = _get_own_listing(db, listing_id, user)
-    now = clock.now()
+def _check_editable(listing: Listing, now: datetime) -> None:
     if listing.status in (ListingStatus.CANCELLED, ListingStatus.COMPLETED) or (
         listing.moderation_status is ModerationStatus.REMOVED
     ):
@@ -319,7 +312,24 @@ def update_listing(
     if now >= listing.start_time:
         raise _not_editable("A listing can only be changed before it starts.")
 
-    participation_service.refresh(listing, now)
+
+def update_listing(
+    db: Session,
+    listing_id: uuid.UUID,
+    user: User,
+    data: ListingUpdateRequest,
+    moderation: ModerationService,
+) -> UpdateResult:
+    """FR-11: organizatör ilanı başlayana kadar düzenleyebilir (US-10, US-03-S1).
+
+    Yapay zekâ moderasyonu kilitsiz çalışır; ardından ilan satırı FOR NO KEY UPDATE ile
+    kilitlenip tazelenir ve vaka / bekleyen yeniden kontrol kayıtları kilit altında yazılır
+    (kilit sırası: listings → pending_moderation_checks, #112 review).
+    """
+    listing = _get_own_listing(db, listing_id, user)
+    now = clock.now()
+    _check_editable(listing, now)
+
     sent = data.model_fields_set
     if "start_time" in sent:
         _check_start_time(data.start_time, now)
@@ -333,17 +343,20 @@ def update_listing(
             "The capacity cannot be lower than the number of approved participants.",
         )
 
-    if "audience" in sent or "restricted_university_id" in sent:
-        audience = data.audience if "audience" in sent else listing.audience
+    new_audience = listing.audience
+    new_university_id = listing.restricted_university_id
+    audience_changed = "audience" in sent or "restricted_university_id" in sent
+    if audience_changed:
+        new_audience = data.audience if "audience" in sent else listing.audience
         if "restricted_university_id" in sent:
             university_id = data.restricted_university_id
-        elif audience is Audience.ONE_UNIVERSITY:
+        elif new_audience is Audience.ONE_UNIVERSITY:
             university_id = listing.restricted_university_id
         else:
             # Kitle değişince eski üniversite kısıtı kendiliğinden kalkar.
             university_id = None
         if listing.club_id is not None and (
-            (audience is Audience.CLUB_MEMBERS) != (listing.audience is Audience.CLUB_MEMBERS)
+            (new_audience is Audience.CLUB_MEMBERS) != (listing.audience is Audience.CLUB_MEMBERS)
         ):
             # Sözleşme: kulüp üyelerine açık olma düzenlemeyle değişmez.
             raise field_error(
@@ -351,15 +364,50 @@ def update_listing(
                 "club_members_fixed",
                 "Whether an event is limited to club members cannot be changed after publishing.",
             )
-        listing.restricted_university_id = _resolve_audience(
-            db, audience, university_id, listing.club_id
+        new_university_id = _resolve_audience(db, new_audience, university_id, listing.club_id)
+
+    new_title = data.title if "title" in sent else listing.title
+    new_description = data.description if "description" in sent else listing.description
+    new_requirements = data.requirements if "requirements" in sent else listing.requirements
+    text_changed = (new_title, new_description, new_requirements) != (
+        listing.title,
+        listing.description,
+        listing.requirements,
+    )
+    mod_decision = None
+    if text_changed:
+        mod_text = _join_moderation_text(new_title, new_description, new_requirements)
+        mod_decision = moderation.classify(
+            ContentRef(
+                ContentType.LISTING,
+                str(listing.id),
+                mod_text,
+                is_edit=True,
+                has_approved_participants=_approved_participant_count(listing) > 0,
+            )
         )
-        listing.audience = audience
+
+    # `of=Listing`: restricted_university outer join ile yüklendiği için PostgreSQL `of` olmadan
+    # kilidi reddeder; `key_share=True` (FOR NO KEY UPDATE) bildirim/katılım FK kontrollerini
+    # bekletmez.
+    db.refresh(listing, with_for_update={"of": Listing, "key_share": True})
+    _check_editable(listing, now)
+    participation_service.refresh(listing, now)
+    if "capacity" in sent and data.capacity < taken_places(listing):
+        raise ApiError(
+            409,
+            "CAPACITY_BELOW_PARTICIPANTS",
+            "Capacity too low",
+            "The capacity cannot be lower than the number of approved participants.",
+        )
 
     old_schedule = (listing.start_time, listing.duration_minutes)
     old_place = (listing.location_lat, listing.location_lng, listing.location_address)
-    old_text = (listing.title, listing.description, listing.requirements)
     old_join_mode = listing.join_mode
+
+    if audience_changed:
+        listing.restricted_university_id = new_university_id
+        listing.audience = new_audience
 
     for field in (
         "title",
@@ -384,8 +432,17 @@ def update_listing(
         and old_join_mode is not JoinMode.OPEN
     )
 
-    if (listing.title, listing.description, listing.requirements) != old_text:
-        _moderate(db, moderation, listing, is_edit=True)
+    if mod_decision is not None:
+        mod_ref = ContentRef(
+            ContentType.LISTING,
+            str(listing.id),
+            moderation_text(listing),
+            is_edit=True,
+            has_approved_participants=_approved_participant_count(listing) > 0,
+        )
+        result = moderation.record(mod_ref, mod_decision)
+        if result.visibility is not Visibility.PUBLIC:
+            mark_under_review(db, listing)
 
     changed = (listing.start_time, listing.duration_minutes) != old_schedule or (
         listing.location_lat,

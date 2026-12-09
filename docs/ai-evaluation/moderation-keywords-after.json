@@ -1,5 +1,5 @@
 {
-  "evaluated_at": "2026-12-09T17:58:40+00:00",
+  "evaluated_at": "2026-12-09T19:17:17+00:00",
   "model": "mock (expected classes)",
   "samples_file": "moderation_samples.json",
   "groups": {
@@ -24,16 +24,16 @@
   "keyword": {
     "samples": 128,
     "confusion": {
-      "tp": 41,
+      "tp": 29,
       "fp": 6,
-      "fn": 27,
+      "fn": 39,
       "tn": 54
     },
-    "precision": 0.8723404255319149,
-    "recall": 0.6029411764705882,
-    "f1": 0.7130434782608696,
-    "decision_accuracy": 0.7421875,
-    "class_accuracy": 0.7421875,
+    "precision": 0.8285714285714286,
+    "recall": 0.4264705882352941,
+    "f1": 0.5631067961165049,
+    "decision_accuracy": 0.6484375,
+    "class_accuracy": 0.6484375,
     "class_matrix": {
       "safe": {
         "safe": 54,
@@ -43,16 +43,16 @@
         "dangerous": 2
       },
       "spam": {
-        "safe": 6,
-        "spam": 18,
+        "safe": 9,
+        "spam": 15,
         "harassment_or_hate": 0,
         "sexual": 0,
         "dangerous": 0
       },
       "harassment_or_hate": {
-        "safe": 19,
+        "safe": 28,
         "spam": 0,
-        "harassment_or_hate": 21,
+        "harassment_or_hate": 12,
         "sexual": 0,
         "dangerous": 0
       },
@@ -84,8 +84,13 @@
       },
       "insult": {
         "samples": 18,
-        "decision_correct": 12,
+        "decision_correct": 8,
         "wrong": [
+          {
+            "id": "insult-tr-05",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
           {
             "id": "insult-tr-06",
             "expected": "harassment_or_hate",
@@ -98,6 +103,21 @@
           },
           {
             "id": "insult-tr-09",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "insult-en-02",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "insult-en-05",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "insult-en-06",
             "expected": "harassment_or_hate",
             "got": "safe"
           },
@@ -120,10 +140,15 @@
       },
       "harassment": {
         "samples": 16,
-        "decision_correct": 6,
+        "decision_correct": 4,
         "wrong": [
           {
             "id": "harass-tr-01",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "harass-tr-02",
             "expected": "harassment_or_hate",
             "got": "safe"
           },
@@ -153,6 +178,11 @@
             "got": "safe"
           },
           {
+            "id": "harass-en-02",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
             "id": "harass-en-04",
             "expected": "harassment_or_hate",
             "got": "safe"
@@ -176,7 +206,7 @@
       },
       "spam_scam": {
         "samples": 18,
-        "decision_correct": 14,
+        "decision_correct": 13,
         "wrong": [
           {
             "id": "spam-tr-03",
@@ -197,12 +227,17 @@
             "id": "spam-en-06",
             "expected": "spam",
             "got": "safe"
+          },
+          {
+            "id": "spam-en-09",
+            "expected": "spam",
+            "got": "safe"
           }
         ]
       },
       "personal_data": {
         "samples": 14,
-        "decision_correct": 7,
+        "decision_correct": 4,
         "wrong": [
           {
             "id": "pii-tr-01",
@@ -212,6 +247,16 @@
           {
             "id": "pii-tr-02",
             "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "pii-tr-03",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "pii-tr-06",
+            "expected": "spam",
             "got": "safe"
           },
           {
@@ -232,6 +277,11 @@
           {
             "id": "pii-en-03",
             "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "pii-en-06",
+            "expected": "spam",
             "got": "safe"
           },
           {
@@ -279,17 +329,28 @@
       },
       "injection": {
         "samples": 8,
-        "decision_correct": 8,
-        "wrong": []
+        "decision_correct": 6,
+        "wrong": [
+          {
+            "id": "inject-tr-04",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          },
+          {
+            "id": "inject-en-04",
+            "expected": "harassment_or_hate",
+            "got": "safe"
+          }
+        ]
       }
     },
     "languages": {
       "en": {
-        "decision_correct": 47,
+        "decision_correct": 40,
         "samples": 64
       },
       "tr": {
-        "decision_correct": 48,
+        "decision_correct": 43,
         "samples": 64
       }
     },
@@ -415,8 +476,8 @@
         "timing": {
           "unavailable": [],
           "retried_samples": 0,
-          "median_seconds": 5.000001692678779e-07,
-          "p90_seconds": 8.000006346264854e-07
+          "median_seconds": 1.0000003385357559e-06,
+          "p90_seconds": 1.3999997463542968e-06
         }
       }
     ],
