@@ -86,7 +86,7 @@ flowchart TB
             Auth["Auth and sessions"]
             Users["Profiles and<br/>student verification"]
             Listings["Listings and categories"]
-            Search["Discovery and search<br/>(in review, #97)"]
+            Search["Discovery and search"]
             Participation["Participation and waitlist"]
             Clubs["Clubs"]
         end
@@ -95,7 +95,7 @@ flowchart TB
             Board["Message board"]
             Notify["Notifications"]
             Jobs["Background jobs"]
-            Ratings["Ratings and blocking<br/>(planned)"]
+            Ratings["Ratings and blocking<br/>(in review, #104)"]
         end
         subgraph AI[" "]
             direction TB
@@ -116,12 +116,12 @@ flowchart TB
     API -->|"SQL"| DB
     API -->|"moderation, embeddings,<br/>extraction"| Gemini
     API -.->|"push (in review, #86)"| Push
-    API -.->|"links (in review, #96)"| Mail
-    Web -.->|"planned"| Map
+    API -->|"verification and reset links"| Mail
+    Web -.->|"in review, #105, #116"| Map
     Mobile -.->|"planned"| Map
 
     classDef pending stroke-dasharray: 5 5
-    class Search,Ratings pending
+    class Ratings pending
 ```
 
 | Component | Responsibility | Requirements |
@@ -133,16 +133,16 @@ flowchart TB
 | Listings and categories | Create, view, edit, cancel; audience; public area | FR-09–FR-13, FR-55 |
 | Discovery and search | Filters, keyword, distance to the area centre | FR-18–FR-21 |
 | Participation and waitlist | Requests, approval, offers, leaving, limits | FR-22–FR-26, FR-55 |
-| Clubs | Club requests and club page; members and official events in review ([PR #95](https://github.com/itu-itis23-baranr22/GetIn/pull/95)) | FR-14–FR-17, FR-51 |
+| Clubs | Club requests, club list and page, membership requests, members and administrators, official events | FR-14–FR-17, FR-51 |
 | Message board | Messages of organizer and approved participants | FR-30–FR-32 |
 | Notifications | In-app notifications, push queue, preferences, reminders | FR-27–FR-29 |
 | Background jobs | Time-based work in the API process (Section 7.4) | FR-25, FR-28, FR-29 |
-| Ratings and blocking | Attendance, ratings, trust score, blocking | FR-33–FR-38, FR-54, FR-57 |
-| Content moderation and moderator tools | Checks of listings, messages and bios; reports, queue, suspensions | FR-44–FR-50 |
+| Ratings and blocking | Attendance, ratings, trust score, blocking, no-show disputes (in review, [PR #104](https://github.com/itu-itis23-baranr22/GetIn/pull/104)) | FR-33–FR-38, FR-54, FR-57 |
+| Content moderation and moderator tools | Checks of listings, messages and bios; reports with their reporters, queue, suspensions and the list of suspended users | FR-44–FR-50 |
 | Recommendations | Ranking by stored pgvector embeddings | FR-39, FR-40 |
 | Natural-language listing extraction | Fills the listing form from a description | FR-41–FR-43 |
 
-External services are described in Section 7.1. Until #86 and #96 are merged, push messages and emails are only written to the log.
+External services are described in Section 7.1. Emails are sent through Brevo ([PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)). Until [PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86) is merged, push messages are only written to the log.
 
 ### 2.3 Backend layers
 
@@ -507,44 +507,45 @@ The full contract is the OpenAPI 3.1 file `docs/api/openapi.yaml` (in review, [P
 |---|---|
 | 400 | `RESET_TOKEN_INVALID`, `VERIFICATION_TOKEN_INVALID` |
 | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` |
-| 403 | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `RESTRICTED_LISTING`, `BOARD_ACCESS_DENIED`, `NOT_VERIFIED_STUDENT` |
+| 403 | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `RESTRICTED_LISTING`, `BOARD_ACCESS_DENIED`, `NOT_VERIFIED_STUDENT`; `BLOCKED`, `NOT_AN_ATTENDEE` (#104) |
 | 404 | `NOT_FOUND` |
-| 409 | `ALREADY_EXISTS`, `ALREADY_REQUESTED`, `LISTING_FULL`, `LISTING_NOT_EDITABLE`, `OFFER_EXPIRED`, `INVALID_REQUEST_STATE` |
+| 409 | `ALREADY_EXISTS`, `ALREADY_REQUESTED`, `LISTING_FULL`, `LISTING_NOT_EDITABLE`, `OFFER_EXPIRED`, `INVALID_REQUEST_STATE`, `ALREADY_MEMBER`, `MEMBERSHIP_ALREADY_REQUESTED`, `NOT_A_MEMBER`, `LAST_ADMIN`; `ATTENDANCE_WINDOW_CLOSED`, `RATING_WINDOW_CLOSED`, `ALREADY_RATED`, `DISPUTE_ALREADY_EXISTS` (#104) |
 | 422 | `VALIDATION_FAILED`, `UNRECOGNISED_DOMAIN` |
 | 429 | `TOO_MANY_LOGIN_ATTEMPTS`, `RATE_LIMITED`, `DAILY_LIMIT_REACHED` |
 | 503 | `AI_SERVICE_UNAVAILABLE` |
 
 ### 4.2 Endpoint overview
 
-Roles: P = public, U = signed-in user, O = organizer, A = approved participant, C = club administrator, M = moderator. Status on 2026-12-01: implemented = on `develop`; in review = open pull request.
+Roles: P = public, U = signed-in user, O = organizer, A = approved participant, C = club administrator, M = moderator. Status on 2026-12-09: implemented = merged into `develop`; in review = open pull request; planned = not started.
 
 | Resource | Endpoints | Role | Requirements | Status |
 |---|---|---|---|---|
+| Health | `GET /health`, `/health/db` (at the root, not under `/api/v1`) | P | — | implemented |
 | Auth | `POST /auth/register`, `/auth/login`, `/auth/logout` | P, U | FR-01, FR-02, FR-58 | implemented |
 | Password reset | `POST /auth/password-reset/request`, `/confirm` | P | FR-05 | implemented |
 | Own account | `GET`, `PATCH`, `DELETE /users/me` | U | FR-04, FR-06 | implemented |
 | Public profile | `GET /users/{id}` | U | FR-53 | implemented |
 | Student verification | `POST /users/me/student-verification`, `/student-verification/confirm` | U, P | FR-07, FR-08, FR-56 | implemented |
-| Blocking | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` | U | FR-38 | planned |
+| Blocking | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` | U | FR-38 | in review (#104) |
 | Reference data | `GET /categories`, `/universities` | P | FR-04, FR-07 | implemented |
 | Listings | `POST /listings`; `GET`, `PATCH /listings/{id}`; `POST /listings/{id}/cancel` | U, P, O | FR-09–FR-13 | implemented |
-| Discovery and search | `GET /listings` | P | FR-13, FR-17–FR-21 | in review (#97) |
+| Discovery and search | `GET /listings` with `q`, `category`, `from`, `to`, `difficulty`, `freeOnly`, `maxCost`, `lat`, `lng`, `radiusKm`, `clubId`; own listings with `organizer=me` and `status` | P, U | FR-13, FR-17–FR-21 | implemented |
 | Listing auto-fill | `POST /listings/parse-description` | U | FR-41–FR-43 | implemented |
 | Join requests | `POST`, `GET /listings/{id}/join-requests`; `GET /users/me/join-requests` | U, O | FR-22–FR-25 | implemented |
 | Request actions | `POST /join-requests/{id}/approve`, `/reject`, `/remove`, `/withdraw`, `/offer/accept`, `/offer/decline` | O, U | FR-23–FR-26 | implemented |
 | Participants | `GET /listings/{id}/participants` | O, A | FR-30, FR-53 | implemented |
-| Clubs | `POST /clubs`; `GET /clubs/{id}` | U, P | FR-14, FR-17 | implemented |
-| Club list and members | `GET /clubs`; `/clubs/{id}/membership-requests` and `/members` operations | P, U, C | FR-15, FR-17 | in review (#95) |
+| Clubs | `POST /clubs`; `GET /clubs` (with `q`, `universityId`); `GET /clubs/{id}` | U, P | FR-14, FR-17 | implemented |
+| Club membership and members | `GET`, `POST /clubs/{id}/membership-requests`; `POST /clubs/{id}/membership-requests/{requestId}/accept`, `/reject`; `GET /clubs/{id}/members`; `PATCH`, `DELETE /clubs/{id}/members/{userId}`; `DELETE /clubs/{id}/members/me` | U, C | FR-15, FR-17 | implemented |
 | Message board | `GET`, `POST /listings/{id}/messages`; `DELETE /listings/{id}/messages/{messageId}` | O, A | FR-30–FR-32 | implemented |
-| Attendance and ratings | `GET`, `PUT /listings/{id}/attendance`; `GET /listings/{id}/ratings/mine`; `POST /listings/{id}/ratings`, `/no-show-dispute` | O, A | FR-33–FR-36, FR-57 | planned |
+| Attendance and ratings | `GET`, `PUT /listings/{id}/attendance`; `GET /listings/{id}/ratings/mine`; `POST /listings/{id}/ratings`, `/no-show-dispute` | O, A | FR-33–FR-36, FR-57 | in review (#104) |
 | Recommendations | `GET /recommendations` | U | FR-39, FR-40 | implemented |
 | Notifications | `GET /notifications`; `POST /notifications/{id}/read`, `/notifications/read-all` | U | FR-27, FR-29 | implemented |
 | Push settings | `GET`, `PUT /users/me/notification-preferences`; `POST /users/me/push-tokens`; `DELETE /users/me/push-tokens/{token}` | U | FR-28 | implemented |
 | Reports | `POST /reports` | U | FR-47 | implemented |
-| Moderation | `GET /moderation/queue`, `/moderation/audit-log`; `POST /moderation/cases/{id}/decision`, `/moderation/club-requests/{id}/decision` | M | FR-45, FR-48, FR-49, FR-51, NFR-20 | implemented |
-| Suspension | `PUT`, `DELETE /moderation/users/{id}/suspension` | M | FR-50, FR-56 | implemented |
-| Moderation lists | `GET`, `POST`, `DELETE` on `/moderation/university-domains` and `/moderation/keywords` | M | FR-46, FR-52 | implemented |
-| Dispute decision | `POST /moderation/disputes/{id}/decision` | M | FR-57 | planned |
+| Moderation | `GET /moderation/queue` (reports with their reporters), `/moderation/audit-log`; `POST /moderation/cases/{id}/decision`, `/moderation/club-requests/{id}/decision` | M | FR-45, FR-48, FR-49, FR-51, NFR-20 | implemented |
+| Suspension | `GET /moderation/suspensions`; `PUT`, `DELETE /moderation/users/{id}/suspension` | M | FR-50, FR-56, NFR-20 | implemented |
+| Moderation lists | `GET`, `POST /moderation/university-domains`, `/moderation/keywords`; `DELETE /moderation/university-domains/{id}`, `/moderation/keywords/{id}` | M | FR-46, FR-52 | implemented |
+| Dispute decision | `POST /moderation/disputes/{id}/decision` | M | FR-57 | in review (#104) |
 
 ---
 
