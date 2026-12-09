@@ -4,7 +4,7 @@ import ThemeToggle from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 
 export default function Navbar() {
-  const { status, signOut } = useAuth()
+  const { status, user, signOut } = useAuth()
   const navigate = useNavigate()
 
   async function handleSignOut() {
@@ -22,6 +22,9 @@ export default function Navbar() {
           Get<span className="text-primary">In</span>
         </Link>
         <span className="flex-1" />
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/clubs">Clubs</Link>
+        </Button>
         <ThemeToggle />
         {/* Oturum doğrulanırken (loading) yanlış düğmeler görünmesin diye hiçbiri gösterilmez. */}
         {status === 'anonymous' && (
@@ -36,6 +39,14 @@ export default function Navbar() {
         )}
         {status === 'authenticated' && (
           <>
+            {user?.isModerator && (
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/moderation">Moderation</Link>
+              </Button>
+            )}
+            <Button asChild size="sm">
+              <Link to="/listings/new">Create listing</Link>
+            </Button>
             <Button asChild variant="outline" size="sm">
               <Link to="/profile">Profile</Link>
             </Button>

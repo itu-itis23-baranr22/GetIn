@@ -3,6 +3,7 @@
 import uuid
 
 import sqlalchemy as sa
+
 from alembic import command
 
 from .test_0009_profiles import add_user, database, foreign_key_problems, tables  # noqa: F401
@@ -10,7 +11,7 @@ from .test_0009_profiles import add_user, database, foreign_key_problems, tables
 
 def test_push_delivery_migration_preserves_notifications(database):  # noqa: F811
     config, engine = database
-    command.upgrade(config, "0013_club_memberships")
+    command.upgrade(config, "0014_ratings_trust")
     notification_id = uuid.uuid4().hex
     with engine.begin() as connection:
         user_id = add_user(connection)
@@ -38,7 +39,7 @@ def test_push_delivery_migration_preserves_notifications(database):  # noqa: F81
         )
     assert not foreign_key_problems(engine)
 
-    command.downgrade(config, "0013_club_memberships")
+    command.downgrade(config, "0014_ratings_trust")
     assert "push_deliveries" not in tables(engine)
     with engine.begin() as connection:
         assert connection.scalar(sa.text("SELECT count(*) FROM notifications")) == 1

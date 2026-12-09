@@ -1,6 +1,7 @@
 """ORM ilanını, bakan kullanıcıya göre ListingDetail ya da ListingSummary yanıtına çevirir
 (FR-13)."""
 
+from app.api.user_views import user_summary
 from app.core import clock
 from app.models.listing import Listing, ListingStatus
 from app.models.participation import JoinRequestStatus
@@ -15,10 +16,8 @@ from app.schemas.listing import (
     ListingSummary,
     PublicAreaOut,
     UniversityRef,
-    UserSummary,
     ViewerRelation,
 )
-from app.schemas.user import VerifiedStudentBadge
 from app.services import listing_service, participation_service
 from app.services.geo import distance_km
 
@@ -50,11 +49,7 @@ def _summary_values(listing: Listing, status: ListingStatus) -> dict:
         "join_mode": listing.join_mode,
         "audience": listing.audience,
         "status": status,
-        "organizer": UserSummary(
-            id=listing.organizer.id,
-            display_name=listing.organizer.display_name,
-            verified_student=VerifiedStudentBadge.of(listing.organizer),
-        ),
+        "organizer": user_summary(listing.organizer),
     }
 
 

@@ -1,7 +1,7 @@
 """Track Expo push delivery per notification and device.
 
-Revision ID: 0014_push_deliveries
-Revises: 0013_club_memberships
+Revision ID: 0015_push_deliveries
+Revises: 0014_ratings_trust
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0014_push_deliveries"
-down_revision: str | None = "0013_club_memberships"
+revision: str = "0015_push_deliveries"
+down_revision: str | None = "0014_ratings_trust"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
