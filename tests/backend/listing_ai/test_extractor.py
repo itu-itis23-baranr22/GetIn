@@ -5,7 +5,7 @@ A fake client stands in for google.genai; no request leaves the machine.
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -21,7 +21,12 @@ from app.listing_ai import (
     build_extractor,
 )
 from app.listing_ai.extractor import MIN_TIMEOUT_SECONDS
-from app.listing_ai.prompt import build_system_instruction, build_user_content, calendar_lines
+from app.listing_ai.prompt import (
+    WEEKDAYS,
+    build_system_instruction,
+    build_user_content,
+    calendar_lines,
+)
 
 from .conftest import EMPTY_ANSWER
 
@@ -112,24 +117,104 @@ def test_fr43_2_the_instruction_has_the_istanbul_calendar():
         assert line in instruction
 
 
+THIS_SATURDAY = "this Saturday / bu cumartesi"
+NEXT_SATURDAY = "next Saturday / haftaya cumartesi"
+
+
 @pytest.mark.parametrize(
     "today,first_saturday,tomorrow",
     [
         # Friday: "this Saturday" / "bu cumartesi" is tomorrow.
-        (date(2026, 11, 20), "2026-11-21 Saturday / Cumartesi (tomorrow / yarın)", "2026-11-21"),
+        (
+            date(2026, 11, 20),
+            f"2026-11-21 Saturday / Cumartesi (tomorrow / yarın; {THIS_SATURDAY})",
+            "2026-11-21",
+        ),
         # Saturday: the weekday that is today means today (PO decision).
-        (date(2026, 11, 21), "2026-11-21 Saturday / Cumartesi (today / bugün)", "2026-11-22"),
-        # Sunday: the coming Saturday is six days later.
-        (date(2026, 11, 22), "2026-11-28 Saturday / Cumartesi", "2026-11-23"),
+        (
+            date(2026, 11, 21),
+            f"2026-11-21 Saturday / Cumartesi (today / bugün; {THIS_SATURDAY})",
+            "2026-11-22",
+        ),
+        # Sunday: this week's Saturday has passed, so "this Saturday" is the one six days later,
+        # in the next week, where it is "next Saturday" too.
+        (
+            date(2026, 11, 22),
+            f"2026-11-28 Saturday / Cumartesi ({THIS_SATURDAY}; {NEXT_SATURDAY})",
+            "2026-11-23",
+        ),
     ],
 )
 def test_fr43_2_calendar_for_different_days(today, first_saturday, tomorrow):
     lines = calendar_lines(today)
 
-    assert len(lines) == 14  # enough for "next Saturday" / "haftaya cumartesi"
+    assert len(lines) == 14  # reaches the end of the next week
     assert next(line for line in lines if "Saturday" in line) == first_saturday
-    assert lines[1].startswith(f"{tomorrow} ") and lines[1].endswith("(tomorrow / yarın)")
-    assert lines[0].endswith("(today / bugün)")
+    assert lines[1].startswith(f"{tomorrow} ") and "(tomorrow / yarın; this " in lines[1]
+    assert "(today / bugün; this " in lines[0]
+
+
+@pytest.mark.parametrize(
+    "today,this_date,next_date",
+    [
+        # en-03 (#53): "this Sunday" said on a Sunday is today, not next Sunday.
+        (date(2026, 11, 22), "2026-11-22 Sunday", "2026-11-29 Sunday"),
+        # en-04 (#53): "next Saturday" said on a Wednesday is the Saturday of the next week.
+        (date(2026, 11, 25), "2026-11-28 Saturday", "2026-12-05 Saturday"),
+        # tr-17, en-17 (#53; PO decision, 5 Dec 2026): "haftaya perşembe" / "next Thursday" said
+        # on a Friday is the Thursday of the next week, 6 days later, not 3 December. This week's
+        # Thursday has passed, so "bu perşembe" / "this Thursday" is the same date.
+        (date(2026, 11, 20), "2026-11-26 Thursday", "2026-11-26 Thursday"),
+    ],
+)
+def test_fr43_2_the_calendar_names_this_and_next_weekday(today, this_date, next_date):
+    lines = calendar_lines(today)
+    weekday = this_date.split()[1]
+    turkish = next(tr for en, tr in WEEKDAYS if en == weekday).lower()
+
+    this_line = next(line for line in lines if line.startswith(this_date))
+    next_line = next(line for line in lines if line.startswith(next_date))
+    assert f"this {weekday} / bu {turkish}" in this_line
+    assert f"next {weekday} / haftaya {turkish}" in next_line
+    # Every weekday has exactly one "this" date and one "next" date.
+    assert sum(" / bu " in line for line in lines) == 7
+    assert sum(" / haftaya " in line for line in lines) == 7
+
+
+@pytest.mark.parametrize("today", [date(2026, 11, 23) + timedelta(days=n) for n in range(7)])
+def test_fr43_2_this_and_next_follow_the_calendar_week(today):
+    """PO decision, 5 Dec 2026, for every day of a week (Monday to Sunday): "next X" / "haftaya X"
+    is X in the next week; "this X" / "bu X" is X in the current week, today included, or the
+    next X once it has passed. Days after the next week have no label."""
+    monday = today - timedelta(days=today.weekday())
+
+    def this_date(weekday: int) -> date:
+        day = monday + timedelta(days=weekday)
+        return day if day >= today else day + timedelta(days=7)
+
+    for line in calendar_lines(today):
+        day = date.fromisoformat(line[:10])
+        english, turkish = WEEKDAYS[day.weekday()]
+        is_this = day == this_date(day.weekday())
+        is_next = day == monday + timedelta(days=7 + day.weekday())
+        assert (f"this {english} / bu {turkish.lower()}" in line) == is_this, line
+        assert (f"next {english} / haftaya {turkish.lower()}" in line) == is_next, line
+        if not (is_this or is_next or day - today < timedelta(days=3)):
+            assert "(" not in line, line
+
+
+def test_fr43_2_the_rules_point_to_the_calendar_labels():
+    instruction = build_system_instruction(FRIDAY, CATEGORIES)
+
+    assert "A week runs from Monday to Sunday." in instruction
+    assert (
+        'is the date labelled "this <weekday>" in the calendar: that weekday in the current week '
+        "(today included), or the next one when it has already passed this week." in instruction
+    )
+    assert (
+        'is the date labelled "next <weekday>" in the calendar: that weekday in the next week.'
+        in instruction
+    )
 
 
 # --- what comes back ------------------------------------------------------------------
