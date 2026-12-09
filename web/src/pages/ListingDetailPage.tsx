@@ -1,6 +1,7 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
+import JoinPanel from '@/components/JoinPanel'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -138,9 +139,16 @@ export default function ListingDetailPage() {
   const userId = user?.id ?? null
   const [result, setResult] = useState<Result | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  // Katılım işlemlerinden sonra ilan yeniden istenir; eski görüntü yenisi gelene kadar ekranda kalır.
+  const [reloadToken, setReloadToken] = useState(0)
   // Yanıt `viewer` rolünü ve tam adresi oturuma göre döndürür (FR-13). Oturum kapanınca (süre dolması,
   // askıya alma) ya da hesap değişince ilan yeniden istenir; eski rol ve adres ekranda kalmaz.
   const key = `${listingId}|${status}|${userId ?? ''}`
+  // En güncel anahtar: bir işlem sürerken sayfa ya da oturum değiştiyse sonucu yok saymak için.
+  const latestKey = useRef(key)
+  useEffect(() => {
+    latestKey.current = key
+  }, [key])
 
   useEffect(() => {
     // Oturum doğrulanırken istek atılmaz: yanıt birazdan değişecek oturuma göre olurdu.
@@ -157,7 +165,7 @@ export default function ListingDetailPage() {
     return () => {
       active = false
     }
-  }, [listingId, status, key])
+  }, [listingId, status, key, reloadToken])
 
   if (!result || result.key !== key) return <PageLoader />
   if (result.kind === 'not-found') {
@@ -218,11 +226,25 @@ export default function ListingDetailPage() {
           <CancelPanel
             listing={listing}
             onCancelled={(next, text) => {
+              if (latestKey.current !== key) return // İptal sürerken oturum değişti.
               setResult({ key, kind: 'ok', listing: next })
               setMessage(text)
             }}
           />
         </div>
+      )}
+
+      {!isOrganizer && (
+        <JoinPanel
+          key={listing.id}
+          listing={listing}
+          onChanged={(text) => {
+            // Bu render'ın anahtarı; işlem başladıktan sonra oturum değiştiyse sonuç eskidir.
+            if (latestKey.current !== key) return
+            setMessage(text)
+            setReloadToken((current) => current + 1)
+          }}
+        />
       )}
 
       <p className="whitespace-pre-line">{listing.description}</p>

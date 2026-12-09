@@ -18,7 +18,6 @@ export type JoinRequestStatus =
 export const ACTIVE_STATUSES: readonly JoinRequestStatus[] = ['pending', 'approved', 'waitlisted', 'offered']
 
 export const MESSAGE_MAX = 300
-export const REASON_MAX = 300
 
 export interface JoinRequest {
   id: string
