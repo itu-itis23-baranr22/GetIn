@@ -4,6 +4,15 @@ React Native + Expo + TypeScript mobil istemcisi (Android ve iOS).
 Expo Router ile Discover, My Activities, Notifications ve Profile sekmeleri arasında
 geçiş yapılır. Profile sekmesinde hesap açılır, oturum yönetilir ve profil düzenlenir.
 
+Girişten sonra (#47):
+
+- **My Activities:** düzenlediğin ve onaylı katıldığın, tamamlanmış etkinlikler.
+  Birine dokununca etkinlik ekranı açılır: organizatör yoklama alır (geldi / gelmedi),
+  katılımcılar birbirini 1–5 yıldızla puanlar, no-show işaretlenen itiraz eder.
+- **Kullanıcı profili:** adlara dokununca açılır; güven puanı, "Often cancels"
+  uyarısı ve engelleme / engeli kaldırma.
+- **Profile:** kendi güven puanın ve engellediğin kullanıcılar.
+
 ## Fiziksel cihazda çalıştırma
 
 1. GetIn repo kökünden `cd mobile` ile mobil klasöre geç.
@@ -39,11 +48,12 @@ npm start -- --go
 
 | Komut | Kontrol |
 |---|---|
-| `npm test` | Sekme geçişlerini, kayıt, oturum geri yükleme ve profil düzenlemeyi doğrular. |
+| `npm test` | Sekme geçişlerini, kayıt, oturum geri yükleme ve profil düzenlemeyi; sahte bir backend'e karşı yoklama, puanlama, no-show itirazı, güven rozetleri ve engellemeyi doğrular. |
 | `npm run lint` | Expo ESLint kuralları |
 | `npm run typecheck` | TypeScript tip kontrolü |
 | `npx expo-doctor` | Expo SDK ve bağımlılık uyumluluğu |
 
 `src/app/_layout.tsx` kök yığını, `src/app/(tabs)/_layout.tsx` alt sekmeleri
-tanımlar. Backend istekleri `src/api/`, oturum durumu `src/auth/` içindedir.
+tanımlar; `activity/[id].tsx` ve `users/[id].tsx` sekmelerin üzerine açılır.
+Backend istekleri `src/api/`, oturum durumu `src/auth/` içindedir.
 Ortak bileşenler `src/components/`, testler `tests/` altında tutulur.

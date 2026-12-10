@@ -37,6 +37,10 @@ export function Alert({ children }: { children: ReactNode }) {
   );
 }
 
+export function Status({ children }: { children: ReactNode }) {
+  return <Text accessibilityLiveRegion="polite" style={[styles.body, styles.muted]}>{children}</Text>;
+}
+
 export function Loading({ label }: { label: string }) {
   return (
     <View style={styles.row} accessibilityLabel={label}>

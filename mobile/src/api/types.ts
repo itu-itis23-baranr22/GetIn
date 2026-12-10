@@ -30,9 +30,9 @@ export type InterestInput = {
 
 type Interest = InterestInput & { categoryName: string };
 
-type VerifiedStudentBadge = { universityId: string; universityName: string };
+export type VerifiedStudentBadge = { universityId: string; universityName: string };
 
-type Trust = {
+export type Trust = {
   score: number | null;
   ratingCount: number;
   isNewMember: boolean;
@@ -79,4 +79,69 @@ export type ApiProblem = {
   detail?: string;
   instance?: string;
   errors?: ApiFieldError[];
+};
+
+// ───────── ilanlar ve katılım (app/schemas/listing.py, participation.py) ─────────
+
+export type ListingStatus = 'draft' | 'under_review' | 'open' | 'full' | 'started' | 'completed' | 'cancelled';
+
+export type UserSummary = {
+  id: string;
+  displayName: string;
+  photoUrl: string | null;
+  verifiedStudent: VerifiedStudentBadge | null;
+  trust: Trust;
+};
+
+export type ListingSummary = {
+  id: string;
+  title: string;
+  category: { id: string; name: string };
+  startTime: string;
+  durationMinutes: number;
+  publicArea: { district: string; city: string };
+  status: ListingStatus;
+  organizer: UserSummary;
+};
+
+export type ListingPage = { page: number; pageSize: number; totalItems: number; items: ListingSummary[] };
+
+export type ListingDetail = ListingSummary & {
+  description: string;
+  viewer: { role: 'organizer' | 'participant' | 'applicant' | 'none' };
+};
+
+export type JoinRequest = {
+  id: string;
+  listing: { id: string; title: string; startTime: string; status: ListingStatus };
+  status: string;
+};
+
+export type JoinRequestPage = { page: number; pageSize: number; totalItems: number; items: JoinRequest[] };
+
+export type UserSummaryPage = { page: number; pageSize: number; totalItems: number; items: UserSummary[] };
+
+// ───────── yoklama, puanlama, itiraz (app/schemas/rating.py) ─────────
+
+export type AttendanceStatus = 'attended' | 'no_show' | 'unmarked';
+
+export type Attendance = {
+  windowClosesAt: string;
+  finalized: boolean;
+  entries: { user: UserSummary; status: AttendanceStatus }[];
+};
+
+export type RatingTasks = {
+  windowOpen: boolean;
+  windowClosesAt: string | null;
+  attendees: { user: UserSummary; ratedByMe: boolean }[];
+};
+
+export type Rating = { id: string; rateeId: string; stars: number; createdAt: string };
+
+export type Dispute = {
+  id: string;
+  listingId: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAt: string;
 };
