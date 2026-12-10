@@ -3,8 +3,20 @@
     "name": "GetIn",
     "slug": "getin",
     "version": "0.1.0",
-    "platforms": ["android", "ios"],
+    "platforms": [
+      "android",
+      "ios"
+    ],
     "scheme": "getin",
-    "plugins": ["expo-router", "expo-secure-store"]
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "GetIn uses your location to show activities near you and how far away they are."
+        }
+      ]
+    ]
   }
 }
