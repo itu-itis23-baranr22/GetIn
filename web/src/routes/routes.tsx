@@ -5,7 +5,12 @@ import EditListingPage from '@/pages/EditListingPage'
 import HomePage from '@/pages/HomePage'
 import ListingDetailPage from '@/pages/ListingDetailPage'
 import LoginPage from '@/pages/LoginPage'
+
+import MyRequestsPage from '@/pages/MyRequestsPage'
+import NotificationsPage from '@/pages/NotificationsPage'
+
 import MessageBoardPage from '@/pages/MessageBoardPage'
+
 import NotFoundPage from '@/pages/NotFoundPage'
 import StudentVerificationPage from '@/pages/StudentVerificationPage'
 import VerifyStudentPage from '@/pages/VerifyStudentPage'
@@ -55,6 +60,10 @@ export const routes: RouteObject[] = [
           { path: 'users/:userId', element: <PublicProfilePage /> },
           { path: 'listings/new', element: <CreateListingPage /> },
           { path: 'listings/:listingId/edit', element: <EditListingPage /> },
+
+          { path: 'my-requests', element: <MyRequestsPage /> },
+          { path: 'notifications', element: <NotificationsPage /> },
+
           { path: 'listings/:listingId/board', element: <MessageBoardPage /> },
           { path: 'clubs/new', element: <NewClubPage /> },
           {
@@ -74,6 +83,7 @@ export const routes: RouteObject[] = [
               },
             ],
           },
+
         ],
       },
       // Şifre sıfırlama linki e-postadan gelir; oturum açık olsun olmasın açılabilir.
