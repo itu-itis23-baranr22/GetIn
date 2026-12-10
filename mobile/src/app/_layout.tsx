@@ -21,6 +21,7 @@ export default function RootLayout() {
         <Stack.Screen name="users/[id]" options={{ title: 'Profile' }} />
         <Stack.Screen name="listings/new" options={{ title: 'New activity' }} />
         <Stack.Screen name="listings/[id]/edit" options={{ title: 'Edit activity' }} />
+        <Stack.Screen name="verify-student" options={{ title: 'Student verification' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy notice' }} />
       </Stack>
     </AuthProvider>
