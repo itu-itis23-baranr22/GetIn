@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import Filters from '@/components/discover/Filters'
 import ListingCard from '@/components/discover/ListingCard'
@@ -26,14 +26,17 @@ type Load =
   | { key: string; kind: 'error'; message: string; fields: Record<string, string> }
 
 type LocationState = 'idle' | 'locating' | 'denied'
+type Point = { lat: number; lng: number }
 
 /**
  * Keşif (US-16, US-17, US-35; FR-18 – FR-21): arama, filtreler, liste ve harita. Filtreler URL
- * sorgu parametrelerindedir; sayfa yenilenince ve paylaşılınca korunur.
+ * sorgu parametrelerindedir; cihaz koordinatları yalnızca sayfa açıkken tutulur.
  */
 export default function DiscoverPage() {
   const [params, setParams] = useSearchParams()
-  const filters = readFilters(params)
+  const [devicePoint, setDevicePoint] = useState<Point | null>(null)
+  const locationRequest = useRef(0)
+  const filters = { ...readFilters(params), ...devicePoint }
   const key = searchQuery(filters).toString()
   const [categories, setCategories] = useState<Category[]>([])
   const [load, setLoad] = useState<Load | null>(null)
@@ -53,7 +56,7 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    searchListings(readFilters(new URLSearchParams(params)), controller.signal)
+    searchListings({ ...readFilters(params), ...devicePoint }, controller.signal)
       .then((page): Load => ({ key, kind: 'ok', page }))
       .catch((error: unknown): Load | null => {
         if (controller.signal.aborted) return null
@@ -67,7 +70,7 @@ export default function DiscoverPage() {
       })
       .then((next) => next && !controller.signal.aborted && setLoad(next))
     return () => controller.abort()
-  }, [key, params])
+  }, [devicePoint, key, params])
 
   /** Filtreleri URL'ye yazar; `keepPage` yoksa sayfa 1'e döner. Bir işlemde tek kez çağrılmalı. */
   function update(patch: Partial<DiscoverFilters>, keepPage = false) {
@@ -77,14 +80,11 @@ export default function DiscoverPage() {
     })
   }
 
-  /**
-   * Tarayıcı konumunu ister. `then` sonuçla birlikte tek seferde URL'ye yazılır: konum sonradan
-   * geldiği için ayrı güncellemeler birbirini ezebilirdi.
-   */
-  function locate(then: Partial<DiscoverFilters> = {}) {
+  function locate() {
+    const request = ++locationRequest.current
     const fail = () => {
+      if (request !== locationRequest.current) return
       setLocation('denied')
-      if (Object.keys(then).length > 0) update(then)
     }
     if (!('geolocation' in navigator)) {
       fail()
@@ -93,9 +93,9 @@ export default function DiscoverPage() {
     setLocation('locating')
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (request !== locationRequest.current) return
         setLocation('idle')
-        update({
-          ...then,
+        setDevicePoint({
           lat: Number(position.coords.latitude.toFixed(5)),
           lng: Number(position.coords.longitude.toFixed(5)),
         })
@@ -107,8 +107,15 @@ export default function DiscoverPage() {
 
   function showMap() {
     // US-17-S1: haritayı açınca konum istenir; izin yoksa nokta seçtirilir (US-17-S2).
-    if (hasPoint) update({ view: 'map' })
-    else locate({ view: 'map' })
+    update({ view: 'map' })
+    if (!hasPoint && location !== 'locating') locate()
+  }
+
+  function pickPoint(point: Point) {
+    locationRequest.current += 1
+    setDevicePoint(null)
+    setLocation('idle')
+    update(point)
   }
 
   function clearFilters() {
@@ -165,7 +172,10 @@ export default function DiscoverPage() {
               Centre: {filters.lat!.toFixed(3)}, {filters.lng!.toFixed(3)}
             </span>
           )}
-          <Button variant="outline" size="sm" disabled={location === 'locating'} onClick={() => locate()}>
+          <Button variant="outline" size="sm" disabled={location === 'locating'} onClick={() => {
+            if (filters.page > 1) update({})
+            locate()
+          }}>
             {location === 'locating' ? 'Locating…' : 'Use my location'}
           </Button>
         </div>
@@ -231,7 +241,7 @@ export default function DiscoverPage() {
               <DiscoverMap
                 listings={page?.items ?? []}
                 point={hasPoint ? { lat: filters.lat!, lng: filters.lng! } : null}
-                onPick={(point) => update({ lat: point.lat, lng: point.lng })}
+                onPick={pickPoint}
                 onSelect={setSelectedId}
                 selectedId={selectedId}
               />

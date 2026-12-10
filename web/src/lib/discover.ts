@@ -103,8 +103,8 @@ export function writeFilters(filters: DiscoverFilters): URLSearchParams {
   if (filters.lat !== null && filters.lng !== null) {
     params.set('lat', String(filters.lat))
     params.set('lng', String(filters.lng))
-    if (filters.radiusKm !== null) params.set('radiusKm', String(filters.radiusKm))
   }
+  if (filters.radiusKm !== null) params.set('radiusKm', String(filters.radiusKm))
   if (filters.view === 'map') params.set('view', 'map')
   if (filters.page > 1) params.set('page', String(filters.page))
   return params

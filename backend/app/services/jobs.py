@@ -2,6 +2,7 @@
 
 * Süresi dolan teklifler ve başlayan ilanlardaki bekleyen istekler (FR-25, US-18-S7)
 * Etkinlik hatırlatmaları (FR-29)
+* Biten ilanların tamamlanması, yoklama ve puanlama penceresi bildirimleri (FR-33, FR-34, #49)
 * Bekleyen push bildirimleri ve yeniden denemeler (FR-28, US-22-S4)
 * Öneriler için ilan ve kategori embedding'leri (#35; services/listing_embeddings.py); servis
   art arda hata verirse yalnızca bu adım bazı turları atlar (listing_embeddings.Backoff)
@@ -21,7 +22,12 @@ from app.core import clock
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.recommendations import Embedder, build_embedder
-from app.services import listing_embeddings, notification_service, participation_service
+from app.services import (
+    listing_embeddings,
+    notification_service,
+    participation_service,
+    rating_service,
+)
 from app.services.push import PushSender, build_push_sender
 
 log = logging.getLogger(__name__)
@@ -42,6 +48,7 @@ def run_once(
             lambda db: participation_service.refresh_due_listings(db, clock.now()),
         ),
         ("reminders", lambda db: notification_service.send_reminders(db, clock.now())),
+        ("ratings", lambda db: rating_service.process_due(db, clock.now())),
         ("push", lambda db: notification_service.deliver_pending_pushes(db, sender, clock.now())),
         (
             "embeddings",

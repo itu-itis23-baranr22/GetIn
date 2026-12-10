@@ -10,17 +10,17 @@
   iptal edilir; ban'de adresleri yasaklı listesine girer. Başkalarının etkinliklerinde,
   başlangıçta hâlâ askıda olacaksa yeri bekleme listesine açılır (participation_service).
 * Her moderatör kararı `moderator_actions`'a yazılır (NFR-20).
-
-No-show itirazları (#49) kendi işiyle eklenecek.
+* No-show itirazı (FR-57.3, #49): kabul et veya reddet; kabul no-show'u kaldırır, iki durumda
+  da kullanıcıya bildirim gider (services/rating_service.py).
 """
 
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core import clock
 from app.core.errors import ApiError, field_error
@@ -31,12 +31,19 @@ from app.models.message import BoardMessage
 from app.models.moderation import ModerationCaseRecord, ModerationKeyword, ModeratorAction, Report
 from app.models.notification import NotificationType
 from app.models.participation import JoinRequestStatus
+from app.models.trust import DisputeStatus, NoShowDispute
 from app.models.user import BioStatus, User, UserRole
 from app.models.verification import BannedEmail
 from app.moderation.text import normalize
 from app.repositories import users
 from app.schemas.common import ISTANBUL
-from app.services import bans, board_service, listing_service, participation_service
+from app.services import (
+    bans,
+    board_service,
+    listing_service,
+    participation_service,
+    rating_service,
+)
 from app.services import notification_service as notices
 
 T = NotificationType
@@ -178,6 +185,14 @@ def create_report(
 
 
 @dataclass(frozen=True)
+class ReportView:
+    """Bir şikayet ve şikayet eden (US-30-S1). Hesabı silinen şikayetçide `reporter` None."""
+
+    report: Report
+    reporter: User | None
+
+
+@dataclass(frozen=True)
 class QueueEntry:
     case: ModerationCaseRecord
     subject_type: str
@@ -186,6 +201,8 @@ class QueueEntry:
     reason: str
     report_count: int
     actions: list[str]
+    # Şikayet kaydının şikayetleri, en eskiden yeniye; diğer türlerde boş.
+    reports: list[ReportView]
 
 
 def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]:
@@ -200,6 +217,12 @@ def _subject(db: Session, case: ModerationCaseRecord) -> tuple[str, User | None]
         if message is None:
             return "", None
         return message.body[:300], message.author
+    if case.content_type == "no_show":
+        dispute = db.get(NoShowDispute, case.content_id)
+        listing = db.get(Listing, dispute.listing_id) if dispute else None
+        if dispute is None or listing is None:
+            return "", None
+        return f"{listing.title}\n{dispute.explanation}"[:300], dispute.user
     if case.content_type == "club":
         club = db.get(Club, case.content_id)
         if club is None:
@@ -220,6 +243,8 @@ def _actions(case: ModerationCaseRecord) -> list[str]:
         return []
     if case.kind == "club_request":
         return ["approve", "reject"]
+    if case.kind == "no_show_dispute":
+        return ["accept", "reject"]
     if case.content_type == "user":
         return ["restore", "suspend", "ban"]  # restore: kural ihlali yok, kayıt kapanır
     return ["restore", "remove", "suspend", "ban"]
@@ -237,20 +262,44 @@ def queue(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    return [entry(db, case) for case in cases], total
+    reports = _reports_of(db, [case.id for case in cases])
+    return [entry(db, case, reports.get(case.id, [])) for case in cases], total
 
 
-def entry(db: Session, case: ModerationCaseRecord) -> QueueEntry:
+def _reports_of(db: Session, case_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[ReportView]]:
+    """Verilen kayıtların şikayetleri ve şikayet edenler tek sorguda (sayfa başına sabit)."""
+    if not case_ids:
+        return {}
+    rows = db.execute(
+        select(Report, User)
+        .outerjoin(User, User.id == Report.reporter_id)
+        .where(Report.case_id.in_(case_ids))
+        .order_by(Report.created_at, Report.id)
+    ).all()
+    grouped: dict[uuid.UUID, list[ReportView]] = {}
+    for report, reporter in rows:
+        # Silinmiş hesap (anonimleştirilmiş) şikayetçi olarak gösterilmez.
+        shown = reporter if reporter is not None and not reporter.is_deleted else None
+        grouped.setdefault(report.case_id, []).append(ReportView(report=report, reporter=shown))
+    return grouped
+
+
+def entry(
+    db: Session, case: ModerationCaseRecord, reports: list[ReportView] | None = None
+) -> QueueEntry:
+    """`reports` verilmezse bu kaydınkiler yüklenir (tek kayıt yanıtı, ör. karar sonrası)."""
     preview, concerned = _subject(db, case)
-    count = db.scalar(select(func.count()).select_from(Report).where(Report.case_id == case.id))
+    if reports is None:
+        reports = _reports_of(db, [case.id]).get(case.id, [])
     return QueueEntry(
         case=case,
         subject_type=case.content_type,
         preview=preview,
         concerned_user=concerned,
         reason=case.reason,
-        report_count=count or 0,
+        report_count=len(reports),
         actions=_actions(case),
+        reports=reports,
     )
 
 
@@ -361,6 +410,13 @@ def decide(
             "INVALID_REQUEST_STATE",
             "Action not available",
             "Approve or reject club requests with the club request decision.",
+        )
+    if case.kind == "no_show_dispute":
+        raise ApiError(
+            409,
+            "INVALID_REQUEST_STATE",
+            "Action not available",
+            "Accept or reject no-show disputes with the dispute decision.",
         )
     if case.status != "open":
         raise ApiError(
@@ -505,6 +561,30 @@ def decide_club_request(
     return club
 
 
+# ───────── no-show itirazı (FR-57.3, FR-57.4, US-45) ─────────
+
+
+def decide_dispute(
+    db: Session, moderator: User, dispute_id: uuid.UUID, decision: str, reason: str | None
+) -> NoShowDispute:
+    """Kabul no-show'u kaldırır ve güven puanı cezasız hesaplanır (FR-36.3); ret kaydı bırakır.
+    İki durumda da kullanıcıya bildirim gider (FR-27.3) ve karar kaydedilir (NFR-20)."""
+    dispute, listing = rating_service.lock_dispute(db, dispute_id)
+    if dispute.status != DisputeStatus.PENDING.value:
+        raise ApiError(
+            409,
+            "INVALID_REQUEST_STATE",
+            "Already decided",
+            "This dispute has already been decided.",
+        )
+    now = clock.now()
+    rating_service.apply_dispute_decision(db, moderator, dispute, listing, decision, reason, now)
+    record_action(db, moderator, f"dispute_{decision}", "no_show", dispute.id, reason)
+    db.commit()
+    db.refresh(dispute)
+    return dispute
+
+
 # ───────── askıya alma ve ban (FR-50, FR-56, US-31-S2..S4, US-44) ─────────
 
 
@@ -613,6 +693,57 @@ def suspend(
     db.commit()
     db.refresh(user)
     return SuspensionResult(user=user, cancelled_listings=cancelled)
+
+
+@dataclass(frozen=True)
+class SuspensionRow:
+    user: User
+    decided_by: User | None
+    decided_at: datetime | None
+
+
+def suspensions(db: Session, page: int, page_size: int) -> tuple[list[SuspensionRow], int]:
+    """FR-50.3: banlı ve süresi dolmamış askıdaki hesaplar, en yeni karar önce. Karar veren ve
+    zaman işlem kaydındaki son `suspend`/`ban` kaydından gelir (NFR-20); sorgu sayısı sabittir."""
+    now = clock.now()
+    restricted = and_(
+        User.deleted_at.is_(None),
+        or_(User.banned_at.is_not(None), User.suspended_until > now),
+    )
+    total = db.scalar(select(func.count()).select_from(User).where(restricted)) or 0
+
+    latest = (
+        select(
+            ModeratorAction.target_id,
+            ModeratorAction.moderator_id,
+            ModeratorAction.created_at,
+            func.row_number()
+            .over(
+                partition_by=ModeratorAction.target_id,
+                order_by=(ModeratorAction.created_at.desc(), ModeratorAction.id.desc()),
+            )
+            .label("rank"),
+        )
+        .where(
+            ModeratorAction.target_type == "user",
+            ModeratorAction.action.in_(["suspend", "ban"]),
+        )
+        .subquery()
+    )
+    moderator = aliased(User)
+    rows = db.execute(
+        select(User, moderator, latest.c.created_at)
+        .outerjoin(latest, and_(latest.c.target_id == User.id, latest.c.rank == 1))
+        .outerjoin(moderator, moderator.id == latest.c.moderator_id)
+        .where(restricted)
+        .order_by(func.coalesce(latest.c.created_at, User.banned_at).desc(), User.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return [
+        SuspensionRow(user=user, decided_by=decided_by, decided_at=decided_at)
+        for user, decided_by, decided_at in rows
+    ], total
 
 
 def reinstate(db: Session, moderator: User, user_id: uuid.UUID) -> None:

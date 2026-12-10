@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.club_views import club_out
 from app.api.deps import get_current_user, require_role
 from app.api.participation_views import user_summary
+from app.api.routers.ratings import dispute_out
 from app.core.database import get_db
 from app.models.user import User, UserRole
 from app.repositories import users
@@ -26,12 +27,16 @@ from app.schemas.moderation import (
     KeywordPage,
     QueueItem,
     QueuePage,
+    QueueReport,
     QueueSubject,
     ReportCreate,
     ReportOut,
+    SuspendedUser,
+    SuspendedUserPage,
     SuspensionOut,
     SuspensionRequest,
 )
+from app.schemas.rating import DisputeDecision, DisputeOut
 from app.services import moderation_admin as service
 
 reports_router = APIRouter(tags=["reports"])
@@ -63,6 +68,16 @@ def _item(entry: service.QueueEntry) -> QueueItem:
         concerned_user=user_summary(entry.concerned_user) if entry.concerned_user else None,
         reason=entry.reason,
         report_count=entry.report_count,
+        reports=[
+            QueueReport(
+                id=view.report.id,
+                reporter=user_summary(view.reporter) if view.reporter else None,
+                reason=view.report.reason,
+                comment=view.report.comment,
+                created_at=view.report.created_at,
+            )
+            for view in entry.reports
+        ],
         available_actions=entry.actions,
         decision=case.decision,
         decision_reason=case.decision_reason,
@@ -112,6 +127,19 @@ def decide_club_request(
     return club_out(db, club, moderator)
 
 
+@router.post("/disputes/{dispute_id}/decision", response_model=DisputeOut)
+def decide_dispute(
+    dispute_id: uuid.UUID,
+    data: DisputeDecision,
+    moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
+) -> DisputeOut:
+    """FR-57.3, FR-57.4, US-45: kabul no-show'u kaldırır ve güven puanı yeniden hesaplanır
+    (FR-36.3), pencere kapanmış olsa da. İki durumda da kullanıcıya bildirim gider (FR-27.3)."""
+    dispute = service.decide_dispute(db, moderator, dispute_id, data.decision, data.reason)
+    return dispute_out(dispute)
+
+
 @router.put("/users/{user_id}/suspension", response_model=SuspensionOut)
 def suspend(
     user_id: uuid.UUID,
@@ -128,6 +156,34 @@ def suspend(
         status="banned" if result.user.banned_at else "suspended",
         until=result.user.suspended_until,
         cancelled_listings=result.cancelled_listings,
+    )
+
+
+@router.get("/suspensions", response_model=SuspendedUserPage)
+def list_suspensions(
+    page: int = PageQuery,
+    page_size: int = PageSizeQuery,
+    _moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
+) -> SuspendedUserPage:
+    """FR-50.3: askıdaki ve yasaklı kullanıcılar, en yeni karar önce; süresi dolan askı ve
+    silinmiş hesaplar listelenmez. Geri açma: DELETE /moderation/users/{userId}/suspension."""
+    rows, total = service.suspensions(db, page, page_size)
+    return SuspendedUserPage(
+        page=page,
+        page_size=page_size,
+        total_items=total,
+        items=[
+            SuspendedUser(
+                user=user_summary(row.user),
+                status="banned" if row.user.banned_at else "suspended",
+                until=None if row.user.banned_at else row.user.suspended_until,
+                reason=row.user.suspension_reason,
+                decided_by=user_summary(row.decided_by) if row.decided_by else None,
+                decided_at=row.decided_at,
+            )
+            for row in rows
+        ],
     )
 
 

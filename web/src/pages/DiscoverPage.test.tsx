@@ -318,8 +318,13 @@ describe('US-17: harita', () => {
       expect(last(queries)).toEqual({ lat: '41.04321', lng: '29.00987', page: '1', pageSize: '100' }),
     )
     expect(await within(map).findByRole('button', { name: 'Area: Belgrad Forest walk' })).toBeInTheDocument()
-    expect(router.state.location.search).toBe('?lat=41.04321&lng=29.00987&view=map')
+      expect(router.state.location.search).toBe('?view=map')
     expect(screen.getByText('Centre: 41.043, 29.010')).toBeInTheDocument()
+      await userEvent.selectOptions(screen.getByLabelText('Distance'), '10')
+      await waitFor(() =>
+        expect(last(queries)).toMatchObject({ lat: '41.04321', lng: '29.00987', radiusKm: '10' }),
+      )
+      expect(router.state.location.search).toBe('?radiusKm=10&view=map')
   })
 
   it('US-17-S2: konum izni yoksa haritadan nokta seçtirilir; o noktanın çevresi gösterilir', async () => {
