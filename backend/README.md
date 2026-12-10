@@ -88,6 +88,8 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0011_listing_parse_requests` | Açıklamadan ilan formu doldurma isteklerinin günlük sayımı (#48) |
 | `0012_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
 | `0013_club_memberships` | Kulüp üyelik istekleri ve `listings.club_id` yabancı anahtarı (#40) |
+| `0014_ratings_trust` | Yoklama, puanlar, engelleme ve no-show itirazları (#49) |
+| `0015_push_deliveries` | Cihaz bazında Expo gönderimleri ve receipt takibi (#42) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -110,6 +112,11 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `raise ApiError(409, "LISTING_FULL", "Listing full", "…")` yeterlidir. Belirli bir alana ait
   iş kuralı hatası (422) için `raise field_error("startTime", "start_time_in_past", "…")`;
   `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
+- İstek gövdeleri `CamelModel`'den (`app/schemas/common.py`) türeyen şemalardır: alan adları
+  camelCase'dir ve NUL karakteri (U+0000) içeren her metin 422 ile reddedilir, çünkü PostgreSQL
+  bu karakteri saklayamaz (#88). Yol ve sorgu parametrelerindeki NUL (çözülmüş değerde) de
+  `create_app`'te tüm rotalara eklenen `reject_nul_in_parameters` (`app/api/deps.py`) bağımlılığı
+  ile aynı 422 yanıtıyla reddedilir (#109); yeni uç noktalar kendiliğinden kapsanır.
 - Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
 
 ## İlanlar (#28)
@@ -130,7 +137,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   veya yayımlanmaz; organizatör formu gözden geçirip `POST /api/v1/listings` ile yayımlar (FR-42).
 - Tek bir Gemini çağrısı (`app/listing_ai/`): JSON şemalı yanıt, temperature 0. Yapay zekâya yalnızca
   açıklama metni gider (NFR-05.3); bugünün tarihi ve iki haftalık takvim İstanbul saatiyle
-  talimattadır, göreli tarihler ("bu cumartesi", "yarın") buna göre çözülür (FR-43.2).
+  talimattadır, göreli tarihler ("bu cumartesi", "yarın") buna göre çözülür (FR-43.2). Hafta
+  pazartesi–pazardır (PO kararı, 5 Aralık 2026): "haftaya X" / "next X" bir sonraki takvim
+  haftasının X günü, "bu X" / "this X" içinde bulunulan haftanın X günü (geçtiyse bir sonraki X);
+  takvimdeki her gün bu adlarla etiketlenir.
 - Her değer elle doldurulan formun kurallarından geçer (NFR-17.1); geçmeyen ya da metinde
   yazmayan değer `null` olur ve `unfilledFields`'ta yer alır ("sabah" saat değildir, FR-41.2).
   `description` organizatörün kendi metnidir. Tarih ve saat ayrıca `startDate` ve `startTimeOfDay`
@@ -144,9 +154,10 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   geçersiz JSON dönerse `503 AI_SERVICE_UNAVAILABLE` döner; form elle doldurulur (NFR-11).
 - Yapay zekâ değerlendirmesi (pytest dışında, gerçek servisle):
   `python backend/scripts/eval_listing_extraction.py [--verbose]`. Örnekler
-  `tests/backend/listing_ai/samples.json`'da; doğru doldurulan alan oranı (FR-41.1, ≥ %80),
-  süre p90 (NFR-07, ≤ 5 sn) ve talimat gömülü örneklerde talimatsız hâlle aynı sonuç oranı
-  (NFR-17.2, ≥ %95) yazdırılır. `GEMINI_API_KEY` yoksa açıklamayla çıkar (çıkış kodu 2).
+  `tests/backend/listing_ai/samples.json`'da (42 örnek, TR ve EN); doğru doldurulan alan oranı
+  (FR-41.1, ≥ %80), alan bazında doğruluk, başlık uygunluğu, `unfilledFields` doğruluğu, süre p90
+  (NFR-07, ≤ 5 sn) ve talimat gömülü örneklerde talimatsız hâlle aynı sonuç oranı (NFR-17.2,
+  ≥ %95) yazdırılır. Ortak seçenekler ve son sonuçlar için "Yapay zekâ değerlendirmesi (#53)".
 
 - API: http://localhost:8000
 - Swagger dokümantasyonu: http://localhost:8000/docs
@@ -245,19 +256,27 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Yapay zekâ değerlendirmesi (pytest dışında, gerçek servisle):
   `python backend/scripts/eval_recommendations.py`. Seed verisini bellek içi veritabanına yazar,
   gerçek embedding'leri üretir ve her seed kullanıcısının ilk 5 önerisinden ilgi alanıyla eşleşen
-  oranı yazdırır (FR-39.1: ≥ %70). `GEMINI_API_KEY` yoksa açıklamayla çıkar (çıkış kodu 2).
+  oranı yazdırır (FR-39.1: ≥ %70); ayrıca her kategori için tek ilgi alanlı bir değerlendirme
+  kullanıcısıyla precision@1, R-precision@5 ve ilgi alanı kapsamı (ek embedding yok). Ortak
+  seçenekler için "Yapay zekâ değerlendirmesi (#53)".
 
 ## Bildirimler ve arka plan görevi (#42)
 
 - Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
   `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
-  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); uygulama içi bildirim okunurken eklenir.
   Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
   `POST|DELETE /users/me/push-tokens`.
-- Push "outbox" düzeniyle gider: arka plan görevi bekleyen bildirimleri kayıtlı cihazlara
-  gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
-  Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
+- Expo gönderimini `PUSH_SENDER=expo` ile açın. Varsayılan `logging` modu yerel geliştirme
+  içindir. Ek Expo push güvenliği açıksa `EXPO_PUSH_ACCESS_TOKEN` gerekir.
+  Expo gönderimi başlatılmış bildirimler, `logging` moduna geçilirse bekler. İşleme
+  `expo` modu açıldığında devam edilir.
+- Arka plan görevi cihaz başına gönderim durumunu saklar ve geçici hataları yeniden dener.
+  Expo ticket'ları 15 dakika sonra receipt ile kontrol edilir. Geçersiz token yalnızca kayıt
+  sahibi ve gönderim sırasında okunan kayıt zamanı hâlâ eşleşiyorsa kaldırılır.
+- Expo'ya genel bir bildirim gönderilir. Etkinlik ayrıntıları, kullanıcı giriş yaptıktan sonra
+  uygulama içi bildirimlerden okunur.
 - Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
   hatırlatmaları (24 ve 2 saat kala) ve push'ları işler. `BACKGROUND_JOBS_ENABLED=false` ile
   kapatılır; testler kapatır ve gerektiğinde `jobs.run_once()` ile elle çalıştırır.
@@ -293,8 +312,11 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Resmi etkinlik: `POST /listings` gövdesinde `clubId`; yalnızca kulübün yöneticisi yayımlar (FR-16.1,
   diğerleri 403). `audience: club_members` yalnızca `clubId` ile olur ve üye olmayanın isteği `403
   RESTRICTED_LISTING` alır (FR-16.2). `clubId` ve üyelere açık olma düzenlemeyle değişmez.
+- Yalnızca kulübün üniversitesinde doğrulanmış öğrenci yönetici yapılabilir (`409
+  NOT_VERIFIED_STUDENT`; UT-05, FR-14.1, #110).
 - Son yönetici ayrılamaz, çıkarılamaz, rolü düşürülemez (`409 LAST_ADMIN`, FR-15.5). Hesabını silerse
-  en eski üye yönetici olur; başka üye yoksa kulüp kapanır (`rejected`, görünmez).
+  kulübün üniversitesinde doğrulanmış en eski üye yönetici olur; böyle bir üye yoksa kulüp kapanır
+  (`rejected`, görünmez).
 - Ayrılan veya çıkarılan üyenin üyelere açık yaklaşan etkinliklerdeki cevaplanmamış istekleri ve
   teklifleri cezasız düşer; onaylı katılımı kalır.
 - Kilit sırası kullanıcı → kulüp → ilan → üye satırıdır (`app/services/club_service.py`). Eşzamanlılık
@@ -323,6 +345,57 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   olacaksa yeri bekleme listesine teklif edilir. Ban'de adresleri yasaklı listesine girer,
   yeniden açınca çıkar.
 - Her moderatör işlemi (alan adı ekleme/silme dahil) `moderator_actions`'a yazılır (NFR-20).
+
+## Yoklama, puanlama, güven puanı ve engelleme (#49)
+
+Kurallar `services/rating_service.py` (yoklama, puan, itiraz) ve `services/trust_service.py`
+(güven puanı, rozet, engelleme) başındaki yorumlarda. E = etkinliğin bitişi (başlangıç + süre):
+
+- E'de ilan `completed` olur, organizatöre yoklama hatırlatması gider (arka plan görevi; uç
+  noktalar da ilanı tamamlar). E – E+24 sa: `PUT /listings/{id}/attendance` (yalnızca
+  organizatör; dışında `409 ATTENDANCE_WINDOW_CLOSED`). No-show işaretlenen kullanıcıya itiraz son
+  tarihiyle bildirim gider. İşaretlenmeyenler E+24 sa'te gelmiş sayılır.
+- E+24 sa – E+72 sa: puanlama penceresi. `GET /listings/{id}/ratings/mine` (puanlayabileceğim
+  katılımcılar), `POST /listings/{id}/ratings` (`NOT_AN_ATTENDEE`, `ALREADY_RATED`,
+  `RATING_WINDOW_CLOSED`). Katılımcılar: organizatör ve no-show olmayan onaylı katılımcılar.
+- No-show itirazı: `POST /listings/{id}/no-show-dispute`, pencere kapanana kadar bir kez; kuyruğa
+  `no_show_dispute` olarak girer. Moderatör `POST /moderation/disputes/{id}/decision` ile kabul
+  eder (no-show `attended` olur) veya reddeder. Organizatör işaretlemeyi düzeltirse bekleyen
+  itiraz kabul sayılır.
+- Güven puanı saklanmaz, her okumada hesaplanır: penceresi kapanmış puanların ortalaması - 0.5 ×
+  no-show - 0.25 × (katılımcının son dakika iptali + organizatörün geç iptali), 0 – 5, bir
+  ondalık. 3 puandan az: `score: null`, `isNewMember: true`. Son 90 günde 3+ olay:
+  `oftenCancels`. Ceza değerleri Software Design Report'ta sabitlenecek; değişirse
+  `trust_service`'teki sabitler değişir. Puan, kullanıcı özetinin olduğu her yerde
+  (`api/user_views.user_summary`) ve profillerde döner.
+- Engelleme: `PUT|DELETE /users/{id}/block` (idempotent), `GET /users/me/blocks`. Engellenen,
+  engelleyenin ilanlarını keşifte ve önerilerde görmez; iki taraf da birbirinin etkinliğine istek
+  gönderemez (`403 BLOCKED`). Ortak katılımlar kalır. `PublicProfile.isBlockedByMe`.
+
+## Yapay zekâ değerlendirmesi (#53)
+
+Üç bileşen pytest dışında, gerçek Gemini servisiyle ölçülür; yöntem, son sonuçlar, istek sayısı
+ve maliyet `docs/ai-evaluation.md`'de, ham sonuçlar `docs/ai-evaluation/*.json`'dadır.
+
+- `python backend/scripts/eval_moderation.py`: `tests/backend/ai_eval/moderation_samples.json`
+  (128 etiketli metin, TR ve EN) Gemini sınıflandırıcısından ve anahtar kelime yedeğinden ayrı
+  ayrı geçer; "not safe" için precision, recall, F1 (FR-44: ≥ %80 / ≥ %70), sınıf matrisi, grup
+  bazında hatalar ve NFR-17.2 yazdırılır. `--groups borderline,injection` yalnızca bu grupları
+  (ve talimatlı örneklerin taban metinlerini) çalıştırır.
+- `eval_listing_extraction.py` ve `eval_recommendations.py`: yukarıdaki bölümlerde.
+- Ortak seçenekler: `--runs N` (tekrar sayısı; ortalama ve standart sapma yazdırılır),
+  `--output FILE` (JSON, her koşudan sonra yazılır), `--env-file PATH` (anahtarı başka bir `.env`
+  dosyasından okur; anahtar ekrana basılmaz), `--limit N` (ilk N örnek), `--max-requests N`
+  (istek bütçesi, yeniden denemeler dahil; aşılacaksa istek atmadan durur), `--mock` (yapay zekâ
+  servisi olmadan, beklenen cevaplarla; script'i sınar, modeli değil).
+- Yalnızca `eval_listing_extraction.py`: `--ids tr-17,en-17` yalnızca bu örnekleri (ve talimatlı
+  örneklerin taban metinlerini) çalıştırır; `--rescore FILE` daha önce `--output` ile yazılmış
+  cevapları güncel beklenen değerlerle yeniden puanlar (istek atmaz, dosyayı değiştirmez).
+- Servis hatası (429, 5xx, zaman aşımı) arka plan görevinin `Backoff`'uyla en çok 3 kez yeniden
+  denenir; art arda 5 örnek cevapsız kalırsa koşu durur. Süre (NFR-07) yalnızca cevap gelen
+  isteğin süresidir. `AI_EVAL_LEDGER=FILE` ile her istek dosyaya da yazılır (koşular arası sayım).
+- `GEMINI_API_KEY` yoksa script'ler açıklamayla çıkar (çıkış kodu 2). `--mock` modu
+  `tests/backend/ai_eval/test_eval_scripts.py`'de test edilir.
 
 ## Ayarlar
 

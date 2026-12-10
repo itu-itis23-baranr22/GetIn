@@ -1,8 +1,9 @@
 """GetIn API giriş noktası: `uvicorn app.main:app`."""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.deps import reject_nul_in_parameters
 from app.api.routers import (
     auth,
     board,
@@ -13,6 +14,7 @@ from app.api.routers import (
     moderation,
     notifications,
     participation,
+    ratings,
     recommendations,
     student_verification,
     universities,
@@ -27,7 +29,14 @@ API_PREFIX = "/api/v1"
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=background_jobs)
+    # Yol ve sorgu parametrelerinde NUL yasağı (#109): uygulamaya eklenen bağımlılık tüm
+    # rotalarda, rotanın kendi bağımlılıklarından önce çalışır; gövdeler CamelModel'de (#88).
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        lifespan=background_jobs,
+        dependencies=[Depends(reject_nul_in_parameters)],
+    )
 
     app.add_middleware(
         CORSMiddleware,
@@ -44,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(categories.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(participation.router, prefix=API_PREFIX)
+    app.include_router(ratings.router, prefix=API_PREFIX)
     app.include_router(recommendations.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(board.router, prefix=API_PREFIX)

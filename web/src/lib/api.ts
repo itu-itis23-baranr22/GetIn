@@ -1,4 +1,4 @@
-import { loadSession } from '@/lib/auth-storage'
+import { loadSession, sessionGeneration } from '@/lib/auth-storage'
 import { API_URL } from '@/lib/env'
 
 /** Backend 2xx dışı bir yanıt döndüğünde fırlatılır. */
@@ -14,7 +14,10 @@ export class ApiError extends Error {
   }
 }
 
-let unauthorizedHandler: (() => void) | null = null
+/** İşleve, 401'i alan isteğin başladığı andaki oturum kimliği (`sessionGeneration`) verilir. */
+type UnauthorizedHandler = (requestGeneration: number) => void
+
+let unauthorizedHandler: UnauthorizedHandler | null = null
 
 function isSuspended(status: number, body: unknown): boolean {
   return (
@@ -30,8 +33,10 @@ function isSuspended(status: number, body: unknown): boolean {
  * çağrılacak işlevi kaydeder. İşlev, isteğin token taşıyıp taşımadığına bakılmadan çağrılır:
  * token'ın süresi sayfa açıkken dolmuşsa istek zaten token'sız gider. Oturum gerçekten açık
  * mı karar vermek (ör. giriş formundaki yanlış şifre oturumu etkilemez) AuthProvider'ın işidir.
+ * İşleve isteğin başladığı andaki oturum kimliği de verilir; yanıt geç dönerse, o arada başka bir
+ * oturum açılmışsa yok sayılabilsin diye.
  */
-export function setUnauthorizedHandler(handler: (() => void) | null) {
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   unauthorizedHandler = handler
 }
 
@@ -44,6 +49,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
   const token = loadSession()?.token
+  // loadSession süresi dolmuş kaydı silebilir; kimlik bundan sonra alınır ki istekle tutarlı olsun.
+  const requestGeneration = sessionGeneration()
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`)
   }
@@ -57,7 +64,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const data: unknown = text ? JSON.parse(text) : undefined
 
   if (!response.ok) {
-    if (response.status === 401 || isSuspended(response.status, data)) unauthorizedHandler?.()
+    if (response.status === 401 || isSuspended(response.status, data)) unauthorizedHandler?.(requestGeneration)
     throw new ApiError(response.status, data)
   }
   return data as T

@@ -32,7 +32,8 @@ session_factory = lock_tests.session_factory
 
 @pytest.fixture
 def club(client, people, session_factory, clock):
-    """İki yöneticili (Ece, Mert) ve bir üyeli (Deniz) aktif kulüp; kayıtlar doğrudan yazılır."""
+    """İki yöneticili (Ece, Mert) ve bir üyeli (Deniz) aktif kulüp; kayıtlar doğrudan yazılır.
+    Üçü de kulübün üniversitesinde doğrulanmış öğrenci."""
     headers = {name: people.add(name) for name in ("Ece", "Mert", "Deniz")}
     ids = {name: uuid.UUID(user_id(client, h)) for name, h in headers.items()}
     club_id, university_id = uuid.uuid4(), uuid.uuid4()
@@ -58,6 +59,9 @@ def club(client, people, session_factory, clock):
                 ClubMember(club_id=club_id, user_id=id_, role=role.value, created_at=clock.now())
             )
         db.commit()
+    # Yöneticiler ve yönetici olabilecek üye kulübün üniversitesinde doğrulanmış (#110).
+    for name in headers:
+        people.verify_student(name, university_id)
     return club_id, headers, ids
 
 
