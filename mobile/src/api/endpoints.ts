@@ -206,6 +206,26 @@ export function deleteMessage(listingId: string, messageId: string): Promise<voi
 
 // ───────── bildirimler (US-22; app/api/routers/notifications.py) ─────────
 
+export type PushPreference = { type: string; enabled: boolean };
+
+/** Tür başına push açık/kapalı (US-38); listede olmayan türler açıktır. */
+export function getNotificationPreferences(): Promise<{ push: PushPreference[] }> {
+  return apiFetch('/users/me/notification-preferences');
+}
+
+export function putNotificationPreferences(push: PushPreference[]): Promise<{ push: PushPreference[] }> {
+  return apiFetch('/users/me/notification-preferences', { method: 'PUT', body: JSON.stringify({ push }) });
+}
+
+/** Bu cihazın Expo push token'ını oturumdaki kullanıcıya kaydeder. */
+export function registerPushToken(token: string, platform: 'android' | 'ios'): Promise<void> {
+  return apiFetch('/users/me/push-tokens', post({ token, platform }));
+}
+
+export function deletePushToken(token: string): Promise<void> {
+  return apiFetch(`/users/me/push-tokens/${encodeURIComponent(token)}`, { method: 'DELETE' });
+}
+
 export function getNotifications(): Promise<NotificationPage> {
   return apiFetch<NotificationPage>('/notifications?page=1&pageSize=50');
 }

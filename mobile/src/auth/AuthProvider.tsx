@@ -4,6 +4,7 @@ import { setAccessToken, setUnauthorizedHandler } from '../api/client';
 import { getMe, login, logout, register, updateMe } from '../api/endpoints';
 import type { CurrentUser, RegisterRequest, TokenResponse, UpdateProfileRequest } from '../api/types';
 import { Alert, Button, Loading, Screen } from '../components/ui';
+import { forgetPushToken } from '../push';
 
 type AuthValue = {
   user: CurrentUser | null;
@@ -100,6 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     // Capture the authorization before clearing the local session.
+    // Bu cihazın push token'ı da silinir; çıkış yapan hesaba push gitmesin.
+    void forgetPushToken().catch(() => undefined);
     void logout().catch(() => undefined);
     await clear();
   }, [clear]);
