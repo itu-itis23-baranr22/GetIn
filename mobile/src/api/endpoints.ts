@@ -24,6 +24,7 @@ import type {
   UserSummaryPage,
   WithdrawResponse,
 } from './types';
+import type { ListingDraft } from '../listing-draft';
 import type { ListingInput } from '../listing-form';
 
 /**
@@ -104,6 +105,11 @@ export function cancelListing(
   reason: string | null,
 ): Promise<{ listing: ListingDetail; lateCancellation: boolean; notifiedUsers: number }> {
   return apiFetch(`/listings/${id(listingId)}/cancel`, post({ reason }));
+}
+
+/** Açıklamadan form taslağı (US-27). Hiçbir şey kaydedilmez; günde 20 istek (429), yapay zekâ yoksa 503. */
+export function parseDescription(text: string): Promise<ListingDraft> {
+  return apiFetch<ListingDraft>('/listings/parse-description', post({ text }));
 }
 
 export function getUniversities(): Promise<{ items: { id: string; name: string; domains: string[] }[] }> {
