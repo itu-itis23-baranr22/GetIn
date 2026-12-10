@@ -5,9 +5,13 @@ import type {
   CategoryList,
   CurrentUser,
   Dispute,
+  JoinRequest,
   JoinRequestPage,
+  JoinRequestStatus,
   ListingDetail,
   ListingPage,
+  NotificationPage,
+  ParticipantList,
   LoginRequest,
   PublicProfile,
   Rating,
@@ -16,6 +20,7 @@ import type {
   TokenResponse,
   UpdateProfileRequest,
   UserSummaryPage,
+  WithdrawResponse,
 } from './types';
 
 /**
@@ -79,14 +84,70 @@ export function getListing(listingId: string): Promise<ListingDetail> {
   return apiFetch<ListingDetail>(`/listings/${id(listingId)}`);
 }
 
-/** Düzenlediğim ve tamamlanmış etkinlikler, en yenisi önce. */
-export function getMyCompletedListings(): Promise<ListingPage> {
-  return apiFetch<ListingPage>('/listings?organizer=me&status=completed&pageSize=50');
+/** Düzenlediğim tüm ilanlar (her durumda), en yenisi önce. */
+export function getMyListings(): Promise<ListingPage> {
+  return apiFetch<ListingPage>('/listings?organizer=me&pageSize=50');
 }
 
-/** Onaylı katılımlarım (geçmiş dahil), başlangıca göre eskiden yeniye. */
-export function getMyParticipations(): Promise<JoinRequestPage> {
-  return apiFetch<JoinRequestPage>('/users/me/join-requests?status=approved&upcomingOnly=false&pageSize=100');
+/** İsteklerim ve katılımlarım; başlangıca göre, en yakını önce. */
+export function getMyJoinRequests(
+  options: { statuses?: JoinRequestStatus[]; upcomingOnly?: boolean } = {},
+): Promise<JoinRequestPage> {
+  const search = new URLSearchParams();
+  for (const status of options.statuses ?? []) search.append('status', status);
+  search.set('upcomingOnly', String(options.upcomingOnly ?? true));
+  search.set('pageSize', '100');
+  return apiFetch<JoinRequestPage>(`/users/me/join-requests?${search.toString()}`);
+}
+
+// ───────── katılım (US-18 – US-21, US-36; app/api/routers/participation.py) ─────────
+
+export const JOIN_MESSAGE_MAX = 300;
+
+/** Sonuç: onay gerekiyorsa `pending`, açık ilanda `approved`, doluysa `waitlisted`. */
+export function sendJoinRequest(listingId: string, message: string | null): Promise<JoinRequest> {
+  return apiFetch<JoinRequest>(`/listings/${id(listingId)}/join-requests`, post({ message }));
+}
+
+/** Yalnızca organizatör; bekleyen istekler ve bekleme listesi, alınma sırasına göre. */
+export function getListingJoinRequests(listingId: string): Promise<JoinRequestPage> {
+  return apiFetch<JoinRequestPage>(
+    `/listings/${id(listingId)}/join-requests?status=pending&status=waitlisted&status=offered&pageSize=100`,
+  );
+}
+
+/** Yalnızca organizatör ve onaylı katılımcılar. */
+export function getParticipants(listingId: string): Promise<ParticipantList> {
+  return apiFetch<ParticipantList>(`/listings/${id(listingId)}/participants`);
+}
+
+function requestAction<T>(requestId: string, path: string, body?: unknown): Promise<T> {
+  return apiFetch<T>(`/join-requests/${id(requestId)}/${path}`, {
+    method: 'POST',
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+}
+
+export const approveJoinRequest = (requestId: string) => requestAction<JoinRequest>(requestId, 'approve');
+export const rejectJoinRequest = (requestId: string) => requestAction<JoinRequest>(requestId, 'reject', { reason: null });
+export const removeParticipant = (requestId: string) => requestAction<JoinRequest>(requestId, 'remove', { reason: null });
+/** İsteği geri çekme ya da etkinlikten ayrılma (US-21). */
+export const withdrawJoinRequest = (requestId: string) => requestAction<WithdrawResponse>(requestId, 'withdraw');
+export const acceptOffer = (requestId: string) => requestAction<JoinRequest>(requestId, 'offer/accept');
+export const declineOffer = (requestId: string) => requestAction<JoinRequest>(requestId, 'offer/decline');
+
+// ───────── bildirimler (US-22; app/api/routers/notifications.py) ─────────
+
+export function getNotifications(): Promise<NotificationPage> {
+  return apiFetch<NotificationPage>('/notifications?page=1&pageSize=50');
+}
+
+export function markNotificationRead(notificationId: string): Promise<void> {
+  return apiFetch<void>(`/notifications/${id(notificationId)}/read`, { method: 'POST' });
+}
+
+export function markAllNotificationsRead(): Promise<void> {
+  return apiFetch<void>('/notifications/read-all', { method: 'POST' });
 }
 
 // ───────── yoklama, puanlama, no-show itirazı ─────────

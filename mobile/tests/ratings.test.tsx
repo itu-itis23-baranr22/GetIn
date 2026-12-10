@@ -99,11 +99,15 @@ describe('sign in', () => {
 });
 
 describe('my activities', () => {
-  it('lists finished activities I organized or joined, newest first, and opens one', async () => {
+  it('lists upcoming and finished activities and opens one', async () => {
     fakeApi({
       ...login,
       [`GET ${api}/users/me/blocks?page=1&pageSize=50`]: { status: 200, body: { ...blocksPage, totalItems: 0, items: [] } },
-      [`GET ${api}/listings?organizer=me&status=completed&pageSize=50`]: { status: 200, body: organizedPage },
+      [`GET ${api}/listings?organizer=me&pageSize=50`]: { status: 200, body: organizedPage },
+      [`GET ${api}/users/me/join-requests?status=pending&status=approved&status=waitlisted&status=offered&upcomingOnly=true&pageSize=100`]: {
+        status: 200,
+        body: { ...joinedPage, totalItems: 1, items: [joinedPage.items[1]!] },
+      },
       [`GET ${api}/users/me/join-requests?status=approved&upcomingOnly=false&pageSize=100`]: { status: 200, body: joinedPage },
       [`GET ${listingPath}`]: { status: 200, body: listing('participant') },
       [`GET ${listingPath}/ratings/mine`]: { status: 200, body: ratingTasks },
@@ -114,12 +118,12 @@ describe('my activities', () => {
 
     const links = await screen.findAllByRole('link');
     expect(links.map((link) => link.props.accessibilityLabel)).toEqual([
-      'Belgrad Ormanı sabah yürüyüşü, you joined',
-      'Moda sahil koşusu, you organized',
+      'Upcoming climbing, Going',
+      'Belgrad Ormanı sabah yürüyüşü, You joined',
+      'Moda sahil koşusu, You organized',
     ]);
-    expect(screen.queryByText('Upcoming climbing')).toBeNull();
 
-    await fireEvent.press(links[0]!);
+    await fireEvent.press(links[1]!);
     expect(screen).toHavePathname(`/activity/${listingId}`);
     expect(await screen.findByRole('header', { name: 'Ratings' })).toBeVisible();
   });
@@ -174,6 +178,13 @@ describe('after an activity', () => {
       ...login,
       [`GET ${listingPath}`]: { status: 200, body: listing('organizer') },
       [`GET ${listingPath}/attendance`]: { status: 200, body: attendance },
+      [`GET ${listingPath}/join-requests?status=pending&status=waitlisted&status=offered&pageSize=100`]: {
+        status: 200, body: { page: 1, pageSize: 100, totalItems: 0, items: [] },
+      },
+      [`GET ${listingPath}/participants`]: {
+        status: 200,
+        body: { organizer: ece, items: [{ user: mert, joinRequestId: 'j9', approvedAt: '2030-01-02T10:00:00+03:00', promotedFromWaitlist: false }] },
+      },
       [`PUT ${listingPath}/attendance`]: {
         status: 200,
         body: { ...attendance, entries: [{ user: ece, status: 'unmarked' }, { user: mert, status: 'no_show' }] },

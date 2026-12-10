@@ -93,31 +93,101 @@ export type UserSummary = {
   trust: Trust;
 };
 
+export type Difficulty = 'beginner' | 'intermediate' | 'advanced';
+export type JoinMode = 'approval_required' | 'open';
+export type Audience = 'everyone' | 'verified_students' | 'one_university' | 'club_members';
+export type Cost = { type: 'free' | 'estimated'; amountPerPerson: number | null; currency: 'TRY' | null };
+
 export type ListingSummary = {
   id: string;
   title: string;
   category: { id: string; name: string };
   startTime: string;
   durationMinutes: number;
-  publicArea: { district: string; city: string };
+  publicArea: { district: string; city: string; center: { lat: number; lng: number } };
+  /** İlçe merkezine, tam km; istekte konum verilmediyse null. */
+  distanceKm: number | null;
+  capacity: number;
+  placesLeft: number;
+  waitlistOnly: boolean;
+  difficulty: Difficulty;
+  cost: Cost;
+  joinMode: JoinMode;
+  audience: Audience;
   status: ListingStatus;
   organizer: UserSummary;
+  club: { id: string; name: string; logoUrl: string | null } | null;
 };
 
 export type ListingPage = { page: number; pageSize: number; totalItems: number; items: ListingSummary[] };
 
 export type ListingDetail = ListingSummary & {
   description: string;
-  viewer: { role: 'organizer' | 'participant' | 'applicant' | 'none' };
+  /** Yalnızca organizatöre ve onaylı katılımcılara döner (FR-13). */
+  exactLocation: { lat: number; lng: number; address: string } | null;
+  requirements: string | null;
+  restrictedUniversity: { id: string; name: string } | null;
+  viewer: {
+    role: 'organizer' | 'participant' | 'applicant' | 'none';
+    joinRequestId: string | null;
+    joinRequestStatus: JoinRequestStatus | null;
+  };
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt: string | null;
 };
+
+export type JoinRequestStatus =
+  | 'pending' | 'approved' | 'waitlisted' | 'offered' | 'rejected' | 'expired' | 'withdrawn' | 'removed';
 
 export type JoinRequest = {
   id: string;
   listing: { id: string; title: string; startTime: string; status: ListingStatus };
-  status: string;
+  applicant: UserSummary;
+  message: string | null;
+  status: JoinRequestStatus;
+  /** Yalnızca bekleme listesindeyken: 1 = sıradaki. */
+  waitlistPosition: number | null;
+  /** Yalnızca `offered` durumunda (US-20). */
+  offer: { offeredAt: string; expiresAt: string } | null;
+  promotedFromWaitlist: boolean;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type JoinRequestPage = { page: number; pageSize: number; totalItems: number; items: JoinRequest[] };
+
+export type WithdrawResponse = { joinRequest: JoinRequest; lastMinuteCancellation: boolean };
+
+export type Participant = {
+  user: UserSummary;
+  joinRequestId: string;
+  approvedAt: string;
+  promotedFromWaitlist: boolean;
+};
+
+export type ParticipantList = { organizer: UserSummary; items: Participant[] };
+
+// ───────── bildirimler (app/schemas/notification.py) ─────────
+
+export type AppNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  target: { listingId: string | null; clubId: string | null; joinRequestId: string | null };
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type NotificationPage = {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  /** Sayfadan bağımsız, tüm okunmamışlar. */
+  unreadCount: number;
+  items: AppNotification[];
+};
 
 export type UserSummaryPage = { page: number; pageSize: number; totalItems: number; items: UserSummary[] };
 
