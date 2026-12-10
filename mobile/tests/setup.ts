@@ -22,3 +22,24 @@ jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
   getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: 41.0151, longitude: 28.9795 } })),
 }));
+
+// Push (#42): testlerde simülatör gibi davranır; push testleri bu mock'ları kendisi değiştirir.
+jest.mock('expo-device', () => ({ isDevice: false }));
+
+jest.mock('expo-notifications', () => {
+  // Düz fonksiyon: jest.resetAllMocks kullanan dosyalarda da abonelik nesnesi döner.
+  const responseListeners: ((response: unknown) => void)[] = [];
+  return {
+    __responseListeners: responseListeners,
+    addNotificationResponseReceivedListener: (listener: (response: unknown) => void) => {
+      responseListeners.push(listener);
+      return { remove: () => responseListeners.splice(responseListeners.indexOf(listener), 1) };
+    },
+    AndroidImportance: { DEFAULT: 3 },
+    setNotificationHandler: jest.fn(),
+    setNotificationChannelAsync: jest.fn(async () => null),
+    getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
+    getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[test-device]' })),
+  };
+});

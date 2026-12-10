@@ -42,6 +42,27 @@ $env:EXPO_PUBLIC_API_URL = 'http://192.168.1.20:8000'
 npm start -- --go
 ```
 
+### Push bildirimleri
+
+Expo Go, SDK 53'ten beri Android'de push desteklemiyor. Push'u denemek için
+Android development build gerekiyor:
+
+1. `npx eas init` ile EAS projesi oluştur. Komut `app.json`'a
+   `extra.eas.projectId` ekler.
+2. Firebase projesindeki `google-services.json` dosyasını EAS'e yükle. Bu,
+   FCM kimlik bilgisi içindir.
+3. `npx eas build --profile development --platform android` ile build al.
+
+Uygulama giriş yapınca bildirim izni ister ve cihazın Expo push token'ını
+`POST /users/me/push-tokens` ile kaydeder; çıkışta token silinir.
+Notifications sekmesindeki "Notification settings" ekranı şunları sağlar:
+
+- Cihazı yeniden kaydetme.
+- Bildirim türü başına push'u açıp kapatma (US-38).
+
+projectId yoksa bu ekran "Push is not set up for this build yet." der. Expo Go'da
+ya da simülatörde ise push'un kurulu uygulamada çalıştığını söyler.
+
 ## Geliştirici kontrolleri
 
 `mobile/` içinde:

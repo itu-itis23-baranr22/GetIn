@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { AuthProvider } from '../auth/AuthProvider';
+import { PushRegistration } from '../components/PushRegistration';
 import { theme } from '../theme';
 
 /**
@@ -9,6 +10,7 @@ import { theme } from '../theme';
 export default function RootLayout() {
   return (
     <AuthProvider>
+      <PushRegistration />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: theme.colors.surface },
@@ -22,6 +24,7 @@ export default function RootLayout() {
         <Stack.Screen name="listings/new" options={{ title: 'New activity' }} />
         <Stack.Screen name="listings/[id]/edit" options={{ title: 'Edit activity' }} />
         <Stack.Screen name="verify-student" options={{ title: 'Student verification' }} />
+        <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy notice' }} />
       </Stack>
     </AuthProvider>
