@@ -32,7 +32,7 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  jest.clearAllMocks();
   jest.mocked(getItemAsync).mockResolvedValue(null);
 });
 

@@ -168,6 +168,28 @@ export type Participant = {
 
 export type ParticipantList = { organizer: UserSummary; items: Participant[] };
 
+// ───────── mesaj panosu (app/schemas/message.py) ─────────
+
+export type BoardMessage = {
+  id: string;
+  /** Hesabını silmiş yazarda null. */
+  author: { id: string; displayName: string } | null;
+  /** Silinmişse ya da bakan kullanıcıdan gizliyse (incelemede, kaldırılmış) null. */
+  body: string | null;
+  moderationStatus: 'visible' | 'under_review' | 'removed';
+  deleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MessageList = {
+  items: BoardMessage[];
+  /** Daha fazla mesaj varsa sonraki `after`; `changedSince` yanıtında hep null. */
+  nextCursor: string | null;
+  /** Sunucu saati; sonraki `changedSince`. */
+  syncedAt: string;
+};
+
 // ───────── bildirimler (app/schemas/notification.py) ─────────
 
 export type AppNotification = {

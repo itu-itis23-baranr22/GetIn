@@ -12,7 +12,7 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(),
 }));
 beforeEach(() => {
-  jest.resetAllMocks();
+  jest.clearAllMocks();
   // Kayıtlı oturum var: ekranlar doğrudan açılır.
   jest.mocked(getItemAsync).mockResolvedValue(session.accessToken);
 });

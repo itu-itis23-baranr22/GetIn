@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { AfterActivity } from '../../components/AfterActivity';
 import { JoinPanel } from '../../components/JoinPanel';
 import { LoginForm } from '../../components/LoginForm';
+import { MessageBoard } from '../../components/MessageBoard';
 import { OrganizerPanel } from '../../components/OrganizerPanel';
 import { Person } from '../../components/Person';
 import { Alert, Body, Heading, Loading, Screen, Section, Status } from '../../components/ui';
@@ -34,10 +35,10 @@ export default function ActivityScreen() {
     );
   }
   // Oturum değişince izleyicinin rolü değişir; `key` ile baştan yüklenir.
-  return <Activity key={user.id} id={id} />;
+  return <Activity key={user.id} id={id} myId={user.id} />;
 }
 
-function Activity({ id }: { id: string }) {
+function Activity({ id, myId }: { id: string; myId: string }) {
   const listing = useLoad(id, () => getListing(id));
   const [flash, setFlash] = useState<string | null>(null);
 
@@ -100,6 +101,9 @@ function Activity({ id }: { id: string }) {
       </Section>
 
       {isOrganizer ? <OrganizerPanel listing={data} onChanged={changed} /> : <JoinPanel listing={data} onChanged={changed} />}
+      {(isOrganizer || data.viewer.role === 'participant') && data.status !== 'cancelled' && (
+        <MessageBoard listingId={data.id} myId={myId} isOrganizer={isOrganizer} />
+      )}
       <AfterActivity listing={data} />
     </Screen>
   );
