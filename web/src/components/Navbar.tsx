@@ -26,6 +26,9 @@ export default function Navbar() {
         {/* Dar ekranda (flex-wrap) düğmeler taşmak yerine alt satıra geçer. */}
         <span className="flex-1" />
         <Button asChild variant="ghost" size="sm">
+          <Link to="/discover">Discover</Link>
+        </Button>
+        <Button asChild variant="ghost" size="sm">
           <Link to="/clubs">Clubs</Link>
         </Button>
         <ThemeToggle />
