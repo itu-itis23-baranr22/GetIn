@@ -24,6 +24,7 @@ import type {
   UserSummaryPage,
   WithdrawResponse,
 } from './types';
+import type { ListingInput } from '../listing-form';
 
 /**
  * Mobilin kullandığı uçlar. Backend: app/api/routers/{auth,users,listings,participation,ratings}.py.
@@ -84,6 +85,29 @@ export function getMyBlocks(): Promise<UserSummaryPage> {
 
 export function getListing(listingId: string): Promise<ListingDetail> {
   return apiFetch<ListingDetail>(`/listings/${id(listingId)}`);
+}
+
+// ───────── ilan oluşturma, düzenleme, iptal (US-09 – US-11) ─────────
+
+export function createListing(input: ListingInput): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>('/listings', post(input));
+}
+
+/** Yalnızca değişen alanlar gönderilir; tarih, saat ya da yer değişirse katılımcılara bildirim gider. */
+export function updateListing(listingId: string, input: Partial<ListingInput>): Promise<ListingDetail> {
+  return apiFetch<ListingDetail>(`/listings/${id(listingId)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+/** `lateCancellation`: başlangıca 24 saatten az kala iptal, organizatörün güven puanını etkiler. */
+export function cancelListing(
+  listingId: string,
+  reason: string | null,
+): Promise<{ listing: ListingDetail; lateCancellation: boolean; notifiedUsers: number }> {
+  return apiFetch(`/listings/${id(listingId)}/cancel`, post({ reason }));
+}
+
+export function getUniversities(): Promise<{ items: { id: string; name: string; domains: string[] }[] }> {
+  return apiFetch('/universities');
 }
 
 /** Keşif ve arama (US-16, US-17, US-35); sorgu `discover.ts` içindeki `searchQuery` ile kurulur. */

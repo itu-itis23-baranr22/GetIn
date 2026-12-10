@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { getMyJoinRequests, getMyListings } from '../../api/endpoints';
 import type { JoinRequestStatus, ListingStatus } from '../../api/types';
@@ -102,6 +102,7 @@ function Activities({ userId }: { userId: string }) {
 
 export default function MyActivities() {
   const { user } = useAuth();
+  const router = useRouter();
   if (!user) {
     return (
       <PlaceholderScreen
@@ -113,6 +114,7 @@ export default function MyActivities() {
   return (
     <Screen>
       <Heading>My Activities</Heading>
+      <Button label="Create an activity" onPress={() => router.push('/listings/new')} />
       <Activities userId={user.id} />
     </Screen>
   );
