@@ -1,4 +1,5 @@
 import type { ListingDetail } from '@/lib/listings-api'
+import type { JoinRequest, JoinRequestStatus } from '@/lib/participation-api'
 import { USER } from '@/test/utils'
 
 export const LISTING_ID = '44444444-4444-4444-8444-444444444444'
@@ -62,6 +63,52 @@ export function othersListing(overrides: Partial<ListingDetail> = {}): ListingDe
     },
     exactLocation: null,
     viewer: { role: 'none', joinRequestId: null, joinRequestStatus: null },
+    ...overrides,
+  })
+}
+
+export const REQUEST_ID = '66666666-6666-4666-8666-666666666666'
+
+/** Ada'nın (USER) başkasının ilanına gönderdiği istek. */
+export function joinRequest(overrides: Partial<JoinRequest> = {}): JoinRequest {
+  return {
+    id: REQUEST_ID,
+    listing: {
+      id: LISTING_ID,
+      title: 'Belgrad Forest walk',
+      startTime: '2027-01-10T09:00:00+03:00',
+      status: 'open',
+    },
+    applicant: {
+      id: USER.id,
+      displayName: USER.displayName,
+      photoUrl: null,
+      verifiedStudent: null,
+      trust: USER.trust,
+    },
+    message: null,
+    status: 'pending',
+    waitlistPosition: null,
+    offer: null,
+    promotedFromWaitlist: false,
+    createdAt: '2026-12-05T10:00:00+03:00',
+    updatedAt: '2026-12-05T10:00:00+03:00',
+    ...overrides,
+  }
+}
+
+/** Başkasının ilanı, isteği olan kullanıcının gözünden. */
+export function viewerWith(
+  role: ListingDetail['viewer']['role'],
+  status: JoinRequestStatus | null,
+  overrides: Partial<ListingDetail> = {},
+): ListingDetail {
+  return othersListing({
+    viewer: { role, joinRequestId: status ? REQUEST_ID : null, joinRequestStatus: status },
+    // Tam nokta yalnızca onaylı katılımcıya döner (FR-13).
+    ...(role === 'participant' && {
+      exactLocation: { lat: 41.1795, lng: 28.985, address: 'Neşet Suyu entrance' },
+    }),
     ...overrides,
   })
 }

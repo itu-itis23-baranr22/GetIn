@@ -132,6 +132,7 @@ export default function PublicProfilePage() {
       </dl>
 
       <BlockButton
+        key={profile.id}
         userId={profile.id}
         displayName={profile.displayName}
         blocked={profile.isBlockedByMe}

@@ -299,9 +299,13 @@ function StarPicker({
 
 function RatingPanel({ listingId, isOrganizer }: { listingId: string; isOrganizer: boolean }) {
   // Pencerenin kapanıp kapanmadığı yanıt geldiği anda hesaplanır (render saf kalsın).
+  // Tarayıcı saati sunucudan ilerideyse sunucunun `windowOpen: true` kararı önceliklidir.
   const tasks = useLoad(listingId, async () => {
     const data = await getRatingTasks(listingId)
-    const closed = data.windowClosesAt !== null && Date.parse(data.windowClosesAt) <= Date.now()
+    const closed =
+      !data.windowOpen &&
+      data.windowClosesAt !== null &&
+      Date.parse(data.windowClosesAt) <= Date.now()
     return { ...data, closed }
   })
   const [stars, setStars] = useState<Record<string, number>>({})

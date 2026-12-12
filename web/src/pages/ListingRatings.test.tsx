@@ -37,12 +37,16 @@ const OPEN_TASKS: RatingTasks = {
 }
 
 const PATH = `/listings/${LISTING_ID}`
+const EMPTY_PAGE = { page: 1, pageSize: 100, totalItems: 0, items: [] }
 
 async function open(current: ListingDetail, extra: Parameters<typeof stubApi>[0] = {}) {
   startSignedIn()
   const fetchMock = stubApi({
     'GET /users/me': jsonResponse(USER),
     [`GET ${PATH}`]: jsonResponse(current),
+    // Organizatör paneli istekleri ve katılımcıları ister.
+    [`GET ${PATH}/join-requests`]: jsonResponse(EMPTY_PAGE),
+    [`GET ${PATH}/participants`]: jsonResponse({ organizer: current.organizer, items: [] }),
     ...extra,
   })
   renderApp(PATH)
@@ -222,6 +226,20 @@ describe('Puanlama (US-24)', () => {
     const panel = await screen.findByRole('region', { name: 'Ratings' })
     expect(within(panel).getByText(/The rating window closed on/)).toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: /^Rate / })).not.toBeInTheDocument()
+  })
+
+  it('tarayıcı saati ileride olsa bile sunucu windowOpen true dediyse puanlama açık kalır', async () => {
+    await open(completedAsParticipant(), {
+      [`GET ${PATH}/ratings/mine`]: jsonResponse({
+        windowOpen: true,
+        windowClosesAt: '2026-11-20T11:30:00+03:00',
+        attendees: [{ user: GRACE, ratedByMe: false }],
+      }),
+    })
+
+    const panel = await screen.findByRole('region', { name: 'Ratings' })
+    expect(within(panel).getByRole('button', { name: `Rate ${GRACE.displayName}` })).toBeInTheDocument()
+    expect(within(panel).queryByText(/The rating window closed on/)).not.toBeInTheDocument()
   })
 
   it('gerçekleşmeyen etkinlikte puanlama bölümü yoktur', async () => {

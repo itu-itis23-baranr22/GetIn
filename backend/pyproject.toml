@@ -6,3 +6,14 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 # FastAPI'de `Depends(...)` varsayılan argüman olarak kullanılır.
 ignore = ["B008"]
+
+[tool.coverage.run]
+branch = true
+relative_files = true
+source = ["backend/app"]
+
+[tool.coverage.xml]
+output = "backend/coverage/coverage.xml"
+
+[tool.coverage.html]
+directory = "backend/coverage/html"

@@ -143,6 +143,30 @@ class PushToken(Base):
     )
 
 
+class PushDelivery(Base):
+    """Expo delivery state. Token keys are digests of the device registrations."""
+
+    __tablename__ = "push_deliveries"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_values(PushStatus)})", name="ck_push_deliveries_status"),
+    )
+
+    notification_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey(
+            "notifications.id", ondelete="CASCADE", name="fk_push_deliveries_notification_id"
+        ),
+        primary_key=True,
+    )
+    token_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    token_updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    status: Mapped[str] = mapped_column(String(10))
+    attempts: Mapped[int] = mapped_column(Integer)
+    next_attempt_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    ticket_id: Mapped[str | None] = mapped_column(String(200))
+    receipt_deadline_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
 class DisabledPushType(Base):
     """Kullanıcının push'u kapattığı türler (FR-28, US-38). Listede olmayan türler açıktır."""
 

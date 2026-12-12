@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { API_PREFIX } from '@/lib/env'
+import type { JoinRequestStatus } from '@/lib/participation-api'
 
 /** İlan uçları (backend: app/api/routers/listings.py, app/schemas/listing.py; #28, #30). */
 
@@ -91,7 +92,8 @@ export interface ListingDetail {
   viewer: {
     role: 'organizer' | 'participant' | 'applicant' | 'none'
     joinRequestId: string | null
-    joinRequestStatus: string | null
+    /** Backend `effective_status`: süresi geçmiş teklif/istek burada `expired` görünür. */
+    joinRequestStatus: JoinRequestStatus | null
   }
   moderationStatus: 'visible' | 'under_review' | 'removed'
   createdAt: string

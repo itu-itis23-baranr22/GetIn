@@ -5,29 +5,71 @@ Kullanım:
     dependencies=[Depends(require_role(UserRole.MODERATOR))]
     moderation: ModerationService = Depends(get_moderation_service)
     extractor: ListingExtractor | None = Depends(get_listing_extractor)
+
+Yol ve sorgu parametrelerindeki NUL yasağı (`reject_nul_in_parameters`) create_app'te tüm
+rotalara eklenir; uç noktaların ayrıca bir şey yapması gerekmez.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic.alias_generators import to_camel
 from sqlalchemy.orm import Session
 
 from app.core import clock
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.errors import ApiError, unauthenticated
+from app.core.errors import VALIDATION_DETAIL, VALIDATION_TITLE, ApiError, unauthenticated
 from app.core.security import TokenClaims, decode_access_token
 from app.listing_ai import ListingExtractor, build_extractor
 from app.models.user import User, UserRole
 from app.moderation import GeminiClassifier, ModerationService, TextClassifier
 from app.repositories import auth_records, users
+from app.schemas.common import NUL_MESSAGE
 from app.services.email import EmailSender, build_email_sender
 from app.services.moderation_store import DbKeywordStore, DbModerationQueue
 
 _bearer = HTTPBearer(auto_error=False)
+
+
+def reject_nul_in_parameters(request: Request) -> None:
+    """Yol ya da sorgu parametresinde NUL (U+0000) varsa 422 (#109).
+
+    #88'deki CamelModel kuralı yalnızca istek gövdelerini kapsar. PostgreSQL metinlerde NUL
+    saklayamaz ve psycopg onu sorgu parametresi olarak da reddeder; NUL'lu bir yol ya da sorgu
+    parametresi veritabanına ulaşınca API 500 veriyordu (ör. `GET /clubs?q=`). Bu bağımlılık
+    create_app'te uygulamanın kendisine eklenir, böylece yeni uç noktalar da kendiliğinden
+    kapsanır.
+
+    Çözülmüş değerlere bakılır: `%00` NUL'dur, `%2500` ise `%00` metnidir ve geçer. Rota
+    eşleştikten sonra (bilinmeyen yol yine 404) ve uç noktanın diğer bağımlılıklarından (oturum,
+    veritabanı) önce çalışır. Tanımlı olmayan sorgu parametreleri de denetlenir. Hata, gövdedeki
+    NUL hatasıyla aynıdır; alan yol parametresinin camelCase adı (`pushToken`) ya da sorgu
+    parametresinin gönderilen adıdır (`q`, `kind`). Birden çok parametrede NUL varsa hepsi
+    listelenir.
+    """
+    fields: list[str] = []
+    for name, value in request.path_params.items():
+        if isinstance(value, str) and "\x00" in value:
+            fields.append(to_camel(name))
+    for name, value in request.query_params.multi_items():
+        if "\x00" in name or "\x00" in value:
+            field = name or "query"
+            if field not in fields:
+                fields.append(field)
+    if fields:
+        raise ApiError(
+            422,
+            "VALIDATION_FAILED",
+            VALIDATION_TITLE,
+            VALIDATION_DETAIL,
+            errors=[
+                {"field": field, "code": "value_error", "message": NUL_MESSAGE} for field in fields
+            ],
+        )
 
 
 def _suspended(user: User) -> ApiError:
