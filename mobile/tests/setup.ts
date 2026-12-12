@@ -18,7 +18,7 @@ jest.mock('react-native-maps', () => {
 });
 
 jest.mock('expo-location', () => ({
-  Accuracy: { Balanced: 3 },
+  Accuracy: { Balanced: 3, High: 4 },
   requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
   getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: 41.0151, longitude: 28.9795 } })),
 }));

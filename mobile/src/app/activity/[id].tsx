@@ -7,10 +7,12 @@ import { AfterActivity } from '../../components/AfterActivity';
 import { JoinPanel } from '../../components/JoinPanel';
 import { LoginForm } from '../../components/LoginForm';
 import { MessageBoard } from '../../components/MessageBoard';
+import { OrganizerActions } from '../../components/OrganizerActions';
 import { OrganizerPanel } from '../../components/OrganizerPanel';
 import { Person } from '../../components/Person';
 import { Alert, Body, Heading, Loading, Screen, Section, Status } from '../../components/ui';
 import { useLoad } from '../../components/useLoad';
+import { useRefreshOnFocus } from '../../components/useRefreshOnFocus';
 import { formatCost, formatDateTime, formatDuration } from '../../format';
 
 const STATUS_NOTE: Partial<Record<ListingDetail['status'], string>> = {
@@ -41,6 +43,8 @@ export default function ActivityScreen() {
 function Activity({ id, myId }: { id: string; myId: string }) {
   const listing = useLoad(id, () => getListing(id));
   const [flash, setFlash] = useState<string | null>(null);
+  // Düzenleme ekranından dönünce güncel hâl gösterilsin.
+  useRefreshOnFocus(listing.reload);
 
   if (!listing.value) {
     return (
@@ -100,6 +104,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
         <Person user={data.organizer} />
       </Section>
 
+      {isOrganizer && <OrganizerActions listing={data} onChanged={changed} />}
       {isOrganizer ? <OrganizerPanel listing={data} onChanged={changed} /> : <JoinPanel listing={data} onChanged={changed} />}
       {(isOrganizer || data.viewer.role === 'participant') && data.status !== 'cancelled' && (
         <MessageBoard listingId={data.id} myId={myId} isOrganizer={isOrganizer} />
