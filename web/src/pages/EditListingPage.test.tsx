@@ -38,7 +38,8 @@ describe('EditListingPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument()
     expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest walk')
-    expect(screen.getByLabelText('Start (Istanbul time)')).toHaveValue('2027-01-10T09:00')
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-01-10')
+    expect(screen.getByLabelText('Start time (Istanbul)')).toHaveValue('09:00')
     expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(150)
     expect(screen.getByLabelText('Meeting point description')).toHaveValue('Neşet Suyu entrance')
   })
@@ -51,9 +52,8 @@ describe('EditListingPage', () => {
     const capacity = screen.getByLabelText('Capacity')
     await userEvent.clear(capacity)
     await userEvent.type(capacity, '10')
-    fireEvent.change(screen.getByLabelText('Start (Istanbul time)'), {
-      target: { value: '2027-01-11T10:30' },
-    })
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-11' } })
+    fireEvent.change(screen.getByLabelText('Start time (Istanbul)'), { target: { value: '10:30' } })
     await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
     await save()
 
