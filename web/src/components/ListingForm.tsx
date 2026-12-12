@@ -68,11 +68,18 @@ function FieldShell({
   )
 }
 
-/** Uyarısı olan alanı (ör. açıklamadan doldurulamayan) çerçeveyle öne çıkarır. */
+/**
+ * Uyarısı olan alanı (ör. açıklamadan doldurulamayan) çerçeveyle öne çıkarır. Sarmalayıcı her zaman
+ * çizilir, yalnızca sınıfı değişir: uyarı kalkınca alan yeniden kurulup odağını kaybetmesin.
+ */
 function Noted({ note, children }: { note?: string; children: ReactNode }) {
-  if (!note) return <>{children}</>
   return (
-    <div data-note className="grid gap-5 rounded-2xl border border-dashed border-primary/60 p-3">
+    <div
+      data-note={note ? '' : undefined}
+      className={
+        note ? 'grid gap-5 rounded-2xl border border-dashed border-primary/60 p-3' : 'contents'
+      }
+    >
       {children}
     </div>
   )
