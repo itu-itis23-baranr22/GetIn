@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import type { ListingDraft } from '@/lib/listings-api'
 import { CATEGORIES, HIKING, LISTING_ID, listing } from '@/test/listings'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
@@ -128,5 +129,314 @@ describe('CreateListingPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Publish listing' })).toBeEnabled(),
     )
+  })
+})
+
+// ───────── açıklamadan doldurma (US-27) ─────────
+
+const HIKE_TEXT = 'Saturday 9am hike in Belgrad Forest, 6 people, free'
+
+/** Backend'in US-27-S1 yanıtı (tests/backend/listing_ai/test_us27_scenarios.py), gelecekteki bir tarihle. */
+function draft(overrides: Partial<ListingDraft> = {}): ListingDraft {
+  return {
+    title: 'Belgrad Forest hike',
+    categoryId: HIKING,
+    description: HIKE_TEXT,
+    startDate: '2027-01-09',
+    startTimeOfDay: '09:00',
+    startTime: '2027-01-09T09:00:00+03:00',
+    durationMinutes: null,
+    locationQuery: 'Belgrad Forest',
+    capacity: 6,
+    difficulty: null,
+    cost: { type: 'free', amountPerPerson: null, currency: null },
+    unfilledFields: ['durationMinutes', 'difficulty'],
+    ...overrides,
+  }
+}
+
+const PARSE = 'POST /listings/parse-description'
+
+async function describeActivity(text = HIKE_TEXT) {
+  await userEvent.type(screen.getByLabelText('Describe your activity'), text)
+  await userEvent.click(screen.getByRole('button', { name: 'Fill the form' }))
+}
+
+function parseBodies(fetchMock: ReturnType<typeof setup>) {
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith('/listings/parse-description'))
+    .map(([, init]) => JSON.parse(init!.body as string))
+}
+
+describe('CreateListingPage: açıklamadan doldurma (US-27)', () => {
+  it('US-27-S1: açıklamadan formu doldurur, özet gösterir ve hiçbir şey yayımlamaz', async () => {
+    const fetchMock = await openForm({ [PARSE]: jsonResponse(draft()) })
+
+    await describeActivity(`  ${HIKE_TEXT}  `)
+
+    expect(
+      await screen.findByText('We filled 7 fields. Check everything before publishing.'),
+    ).toBeInTheDocument()
+    expect(parseBodies(fetchMock)).toEqual([{ text: HIKE_TEXT }])
+    expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest hike')
+    expect(screen.getByLabelText('Category')).toHaveValue(HIKING)
+    expect(screen.getByLabelText('Description')).toHaveValue(HIKE_TEXT)
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-01-09')
+    expect(screen.getByLabelText('Start time (Istanbul)')).toHaveValue('09:00')
+    expect(screen.getByLabelText('Capacity')).toHaveValue(6)
+    expect(screen.getByLabelText('Free')).toBeChecked()
+    // Yer adı koordinat değil: açıklama alanına yazılır, nokta haritadan seçilmeli.
+    expect(screen.getByLabelText('Meeting point description')).toHaveValue('Belgrad Forest')
+    expect(screen.getByText('Pick the exact point on the map.')).toBeInTheDocument()
+    expect(postBodies(fetchMock)).toEqual([])
+  })
+
+  it('US-27-S1: doldurulan form düzenlenip yayımlanır', async () => {
+    const fetchMock = await openForm({
+      [PARSE]: jsonResponse(draft()),
+      'POST /listings': jsonResponse(listing(), 201),
+    })
+    await describeActivity()
+    await screen.findByText(/We filled/)
+
+    const title = screen.getByLabelText('Title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Belgrad Forest morning hike')
+    await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
+    await publish()
+
+    expect(await screen.findByText('Your listing is published.')).toBeInTheDocument()
+    expect(postBodies(fetchMock)).toEqual([
+      {
+        title: 'Belgrad Forest morning hike',
+        categoryId: HIKING,
+        description: HIKE_TEXT,
+        startTime: '2027-01-09T09:00:00+03:00',
+        durationMinutes: 120,
+        location: { lat: 41.1795, lng: 28.985, address: 'Belgrad Forest' },
+        capacity: 6,
+        difficulty: 'beginner',
+        requirements: null,
+        cost: { type: 'free' },
+        joinMode: 'approval_required',
+        audience: 'everyone',
+        restrictedUniversityId: null,
+      },
+    ])
+  })
+
+  it('US-27-S1: doldurulamayan alanlar formda uyarıyla vurgulanır, alan değişince uyarı kalkar', async () => {
+    await openForm({ [PARSE]: jsonResponse(draft()) })
+    await describeActivity()
+    await screen.findByText(/We filled/)
+
+    const duration = screen.getByLabelText('Duration (minutes)')
+    expect(duration).toHaveAccessibleDescription(
+      'Not found in your description. Check this value.',
+    )
+    expect(screen.getByLabelText('Difficulty')).toHaveAccessibleDescription(
+      'Not found in your description. Check this value.',
+    )
+    expect(screen.getByLabelText('Title')).not.toHaveAccessibleDescription(/Not found/)
+
+    await userEvent.clear(duration)
+    await userEvent.type(duration, '180')
+    // Uyarı kalkınca alan yeniden kurulmaz: odak ve yazılan değer yerinde kalır.
+    expect(duration).toHaveFocus()
+    expect(duration).toHaveValue(180)
+    expect(duration).not.toHaveAccessibleDescription(/Not found/)
+  })
+
+  it('US-27-S6: yalnızca tarih belliyse tarih yazılır, saat boş kalır ve saat istenir', async () => {
+    await openForm({
+      [PARSE]: jsonResponse(
+        draft({
+          startTimeOfDay: null,
+          startTime: null,
+          unfilledFields: ['startTimeOfDay', 'startTime', 'durationMinutes', 'difficulty'],
+        }),
+      ),
+    })
+    await describeActivity('Saturday morning hike in Belgrad Forest')
+    await screen.findByText(/We filled/)
+
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-01-09')
+    const time = screen.getByLabelText('Start time (Istanbul)')
+    expect(time).toHaveValue('')
+    expect(time).toHaveAccessibleDescription(
+      'Your description gives the date but not the time. Choose the start time.',
+    )
+
+    await publish()
+    expect(screen.getByText('Choose the start time.')).toBeInTheDocument()
+  })
+
+  it('US-27-S2: tarih yoksa saat yazılır ve tarih istenir', async () => {
+    await openForm({
+      [PARSE]: jsonResponse(
+        draft({ startDate: null, startTime: null, unfilledFields: ['startDate', 'startTime'] }),
+      ),
+    })
+    await describeActivity('9am hike in Belgrad Forest, 6 people, free')
+    await screen.findByText(/We filled/)
+
+    expect(screen.getByLabelText('Start time (Istanbul)')).toHaveValue('09:00')
+    expect(screen.getByLabelText('Date')).toHaveAccessibleDescription(
+      'Your description gives the time but not the date. Choose the date.',
+    )
+  })
+
+  it('US-27-S4: yapay zekâ kullanılamıyorsa (503) mesaj gösterir, form elle doldurulur', async () => {
+    const fetchMock = await openForm({
+      [PARSE]: problem(503, 'AI_SERVICE_UNAVAILABLE', 'Auto-fill unavailable'),
+      'POST /listings': jsonResponse(listing(), 201),
+    })
+    await describeActivity()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'AI is unavailable right now. Fill the form manually.',
+    )
+    expect(screen.getByRole('button', { name: 'Fill the form' })).toBeEnabled()
+    await fillValidForm()
+    await publish()
+    expect(await screen.findByText('Your listing is published.')).toBeInTheDocument()
+    expect(postBodies(fetchMock)).toHaveLength(1)
+  })
+
+  it('US-27-S4: ağ hatasında da aynı mesajı gösterir', async () => {
+    await openForm({
+      [PARSE]: () => Promise.reject(new TypeError('Failed to fetch')),
+    })
+    await describeActivity()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'AI is unavailable right now. Fill the form manually.',
+    )
+    expect(screen.getByLabelText('Title')).toBeEnabled()
+  })
+
+  it('günlük sınır (429) aşılınca formu elle doldurmasını söyler', async () => {
+    await openForm({
+      [PARSE]: problem(429, 'DAILY_LIMIT_REACHED', 'Daily limit reached'),
+    })
+    await describeActivity()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Daily limit reached. Fill the form manually.',
+    )
+    expect(screen.getByRole('button', { name: 'Fill the form' })).toBeEnabled()
+  })
+
+  it('metin uzunluğu: sunucunun 422 hatası kutunun altında gösterilir', async () => {
+    await openForm({
+      [PARSE]: problem(422, 'VALIDATION_FAILED', 'Invalid request', [
+        { field: 'text', code: 'too_short', message: 'String should have at least 10 characters' },
+      ]),
+    })
+    await describeActivity()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Describe your activity in 10–1000 characters.',
+    )
+    expect(screen.getByLabelText('Describe your activity')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('metin uzunluğu: 10 karakterden kısa metin istek göndermeden reddedilir, sayaç kırpılmış uzunluğu gösterir', async () => {
+    const fetchMock = await openForm()
+    await describeActivity('   short   ')
+
+    expect(screen.getByText('5 / 1000 characters')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Describe your activity in 10–1000 characters.',
+    )
+    expect(parseBodies(fetchMock)).toEqual([])
+  })
+
+  it('istek sürerken düğme kilitlidir; çift tıklama tek istek gönderir', async () => {
+    let answer: (response: Response) => void = () => {}
+    const fetchMock = await openForm({
+      [PARSE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    })
+    await userEvent.type(screen.getByLabelText('Describe your activity'), HIKE_TEXT)
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Fill the form' }))
+
+    expect(screen.getByRole('button', { name: 'Filling the form…' })).toBeDisabled()
+    // İstek sürerken form kullanılabilir.
+    expect(screen.getByLabelText('Title')).toBeEnabled()
+    expect(parseBodies(fetchMock)).toHaveLength(1)
+
+    await act(async () => answer(jsonResponse(draft())))
+    expect(await screen.findByText(/We filled/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fill the form' })).toBeEnabled()
+  })
+
+  it('kullanıcının yazdığı değerlerin üzerine yazmadan önce onay ister', async () => {
+    await openForm({ [PARSE]: jsonResponse(draft()) })
+    await userEvent.type(screen.getByLabelText('Title'), 'My forest walk')
+    await userEvent.type(screen.getByLabelText('Requirements'), 'Good shoes')
+
+    await describeActivity()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('This replaces what you entered in: Title. Replace it?')
+
+    // Vazgeçince form olduğu gibi kalır.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep my entries' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('My forest walk')
+    expect(screen.getByLabelText('Capacity')).toHaveValue(8)
+
+    // Onaylayınca taslak yazılır; taslakta olmayan alanlar (gereksinimler) korunur.
+    await userEvent.click(screen.getByRole('button', { name: 'Fill the form' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Replace' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest hike')
+    expect(screen.getByLabelText('Capacity')).toHaveValue(6)
+    expect(screen.getByLabelText('Requirements')).toHaveValue('Good shoes')
+    expect(screen.getByText(/We filled 7 fields/)).toBeInTheDocument()
+  })
+
+  it('istek sürerken forma yazılan değer, yanıt gelince sorulmadan silinmez', async () => {
+    let answer: (response: Response) => void = () => {}
+    await openForm({ [PARSE]: () => new Promise<Response>((resolve) => (answer = resolve)) })
+    await describeActivity()
+
+    await userEvent.type(screen.getByLabelText('Title'), 'Typed while waiting')
+    await act(async () => answer(jsonResponse(draft())))
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Title')
+    expect(screen.getByLabelText('Title')).toHaveValue('Typed while waiting')
+  })
+
+  it('açıklamada hiçbir bilgi bulunamazsa bunu söyler', async () => {
+    await openForm({
+      [PARSE]: jsonResponse(
+        draft({
+          title: null,
+          categoryId: null,
+          description: null,
+          startDate: null,
+          startTimeOfDay: null,
+          startTime: null,
+          locationQuery: null,
+          capacity: null,
+          cost: null,
+          unfilledFields: [],
+        }),
+      ),
+    })
+    await describeActivity('something something')
+
+    expect(
+      await screen.findByText(
+        'We could not find any details in your description. Fill the form manually.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('düzenleme sayfasında açıklama kutusu yoktur', async () => {
+    setup()
+    renderApp(`/listings/${LISTING_ID}/edit`)
+    await screen.findByRole('heading', { name: 'Edit listing' })
+
+    expect(screen.queryByLabelText('Describe your activity')).not.toBeInTheDocument()
   })
 })
