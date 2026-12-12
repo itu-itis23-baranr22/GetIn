@@ -1,5 +1,6 @@
 import { apiFetch } from './client';
 import type {
+  VerifiedStudentBadge,
   Attendance,
   AttendanceStatus,
   BoardMessage,
@@ -24,6 +25,7 @@ import type {
   UserSummaryPage,
   WithdrawResponse,
 } from './types';
+import type { ListingDraft } from '../listing-draft';
 import type { ListingInput } from '../listing-form';
 
 /**
@@ -57,6 +59,16 @@ export function getMe(): Promise<CurrentUser> {
 
 export function updateMe(data: UpdateProfileRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>('/users/me', { method: 'PATCH', body: JSON.stringify(data) });
+}
+
+/** Okul adresine 24 saat geçerli doğrulama linki gönderir (US-07); eski linkler geçersiz olur. */
+export function requestStudentVerification(email: string): Promise<{ email: string; expiresAt: string }> {
+  return apiFetch('/users/me/student-verification', post({ email }));
+}
+
+/** Linkteki token'ı onaylar; giriş gerekmez. Geçersiz ya da kullanılmış linkte 400 VERIFICATION_TOKEN_INVALID. */
+export function confirmStudentVerification(token: string): Promise<{ verifiedStudent: VerifiedStudentBadge; verifiedAt: string }> {
+  return apiFetch('/student-verification/confirm', post({ token }));
 }
 
 export function getCategories(): Promise<CategoryList> {
@@ -104,6 +116,11 @@ export function cancelListing(
   reason: string | null,
 ): Promise<{ listing: ListingDetail; lateCancellation: boolean; notifiedUsers: number }> {
   return apiFetch(`/listings/${id(listingId)}/cancel`, post({ reason }));
+}
+
+/** Açıklamadan form taslağı (US-27). Hiçbir şey kaydedilmez; günde 20 istek (429), yapay zekâ yoksa 503. */
+export function parseDescription(text: string): Promise<ListingDraft> {
+  return apiFetch<ListingDraft>('/listings/parse-description', post({ text }));
 }
 
 export function getUniversities(): Promise<{ items: { id: string; name: string; domains: string[] }[] }> {
