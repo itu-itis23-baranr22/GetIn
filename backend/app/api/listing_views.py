@@ -1,6 +1,7 @@
 """ORM ilanını, bakan kullanıcıya göre ListingDetail ya da ListingSummary yanıtına çevirir
 (FR-13)."""
 
+from app.api.user_views import user_summary
 from app.core import clock
 from app.models.listing import Listing, ListingStatus
 from app.models.participation import JoinRequestStatus
@@ -15,10 +16,8 @@ from app.schemas.listing import (
     ListingSummary,
     PublicAreaOut,
     UniversityRef,
-    UserSummary,
     ViewerRelation,
 )
-from app.schemas.user import VerifiedStudentBadge
 from app.services import listing_service, participation_service
 from app.services.geo import distance_km
 
@@ -50,11 +49,7 @@ def _summary_values(listing: Listing, status: ListingStatus) -> dict:
         "join_mode": listing.join_mode,
         "audience": listing.audience,
         "status": status,
-        "organizer": UserSummary(
-            id=listing.organizer.id,
-            display_name=listing.organizer.display_name,
-            verified_student=VerifiedStudentBadge.of(listing.organizer),
-        ),
+        "organizer": user_summary(listing.organizer),
     }
 
 
@@ -70,6 +65,12 @@ def listing_summary(
     if point is not None:
         distance = round(distance_km(*point, listing.area_center_lat, listing.area_center_lng))
     return ListingSummary(**_summary_values(listing, status), club=club, distance_km=distance)
+
+
+def club_badge(listing: Listing) -> ClubBadge | None:
+    """FR-16.1: resmi etkinlikte kulübün adı ve rozeti."""
+    club = listing.club
+    return ClubBadge(id=club.id, name=club.name, logo_url=club.logo_url) if club else None
 
 
 def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
@@ -88,6 +89,7 @@ def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
         restricted_university=(
             UniversityRef(id=university.id, name=university.name) if university else None
         ),
+        club=club_badge(listing),
         viewer=viewer_relation(listing, viewer),
         moderation_status=listing.moderation_status,
         created_at=listing.created_at,

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import PasswordField from '@/components/PasswordField'
 import TextField from '@/components/TextField'
@@ -10,6 +10,7 @@ import { validateLogin, type FormErrors, type LoginValues } from '@/lib/validati
 
 export default function LoginPage() {
   const { signIn } = useAuth()
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
   const [values, setValues] = useState<LoginValues>({ email: '', password: '' })
   const [errors, setErrors] = useState<FormErrors<LoginValues>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -42,6 +43,11 @@ export default function LoginPage() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="grid gap-4">
+        {notice && (
+          <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+            {notice}
+          </p>
+        )}
         {formError && <Alert>{formError}</Alert>}
         <TextField
           label="Email"

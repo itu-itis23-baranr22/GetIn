@@ -33,6 +33,7 @@ from app.models.participation import ACTIVE_STATUSES, JoinRequest, JoinRequestSt
 from app.models.user import User
 from app.schemas.common import ISTANBUL
 from app.services import notification_service as notices
+from app.services import trust_service
 
 S = JoinRequestStatus
 
@@ -400,7 +401,7 @@ def joinable_conditions(
         Listing.organizer_id != user.id,
         ~has_request,
         audience_condition(user, club_ids),
-        # TODO(FR-38): engellenen ve engelleyen kullanıcıların ilanları (#49).
+        trust_service.no_block_with_organizer(user.id),  # FR-38.2
     ]
 
 
@@ -469,7 +470,13 @@ def create_request(
         )
     clubs = member_club_ids(db, user.id) if listing.audience is Audience.CLUB_MEMBERS else ()
     _check_restriction(listing, user, clubs)
-    # Engelleme (FR-38, BLOCKED) puanlama ve engelleme ile (#49) eklenecek.
+    if trust_service.blocked_between(db, user.id, listing.organizer_id):
+        raise ApiError(  # FR-38.2, US-40-S2
+            403,
+            "BLOCKED",
+            "Request not possible",
+            "You cannot join this activity because one of you blocked the other.",
+        )
     _check_daily_limit(db, user, now)
     if free_places(listing, now) > 0 and listing.join_mode is not JoinMode.OPEN:
         _check_pending_limit(db, user)  # yeni istek bekleyen olacak
@@ -630,6 +637,8 @@ def withdraw(db: Session, request_id: uuid.UUID, user: User) -> WithdrawResult:
         notices.participant_left(db, listing, request)  # US-21-S1: organizatöre
     # Önceki son dakika iptali kaydı silinmez (yeniden katılıp ayrılınca kaybolmasın, FR-37).
     request.last_minute_cancellation = request.last_minute_cancellation or last_minute
+    if last_minute and request.last_minute_cancelled_at is None:
+        request.last_minute_cancelled_at = now  # "Often cancels" rozeti (FR-54)
     refresh(listing, now)  # US-21-S1: yer bekleme listesindeki ilk kişiye teklif edilir
     db.commit()
     db.refresh(request)
@@ -736,6 +745,7 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             JoinRequest.status.in_(ACTIVE_STATUSES),
             or_(JoinRequest.status != S.APPROVED, Listing.start_time > now),
         )
+        .order_by(JoinRequest.listing_id)
     ).all()
     for listing_id in listing_ids:
         listing = _lock_listing(db, listing_id)
@@ -744,6 +754,35 @@ def withdraw_all_for_user(db: Session, user_id: uuid.UUID, now: datetime) -> int
             _set_status(request, S.WITHDRAWN, now)  # son dakika iptali yazılmaz
         refresh(listing, now)
     return len(listing_ids)
+
+
+def withdraw_from_club_events(
+    db: Session, club_id: uuid.UUID, user_id: uuid.UUID, now: datetime
+) -> None:
+    """Kulüpten ayrılan veya çıkarılan üye (FR-16.2, US-14-S3): kulübün yalnızca üyelere açık
+    yaklaşan etkinliklerindeki cevaplanmamış istekleri, bekleme listesi sırası ve teklifleri
+    cezasız düşer. Onaylanmış katılımı kalır; organizatör isterse çıkarabilir.
+
+    İlan satırları aynı sırayla kilitlenir. Kulüp üyeliği, bu kilitler alındıktan sonra silinmeli:
+    o sırada gelen katılım isteği kilitte bekler ve üyeliğin silindiğini görür. Commit çağırana
+    aittir.
+    """
+    listing_ids = db.scalars(
+        select(Listing.id)
+        .where(
+            Listing.club_id == club_id,
+            Listing.audience == Audience.CLUB_MEMBERS,
+            Listing.status.in_((ListingStatus.OPEN, ListingStatus.FULL)),
+            Listing.start_time > now,
+        )
+        .order_by(Listing.id)
+    ).all()
+    for listing_id in listing_ids:
+        listing = _lock_listing(db, listing_id)
+        request = next((r for r in listing.join_requests if r.applicant_id == user_id), None)
+        if request is not None and request.status in (S.PENDING, S.WAITLISTED, S.OFFERED):
+            _set_status(request, S.WITHDRAWN, now)
+            refresh(listing, now)
 
 
 def refresh_listings_of(db: Session, user_id: uuid.UUID, now: datetime) -> None:

@@ -38,14 +38,6 @@ describe('routes (giriş yapmamış)', () => {
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
   })
 
-  it('şifremi unuttum bağlantısı yer tutucu sayfaya gider', async () => {
-    renderApp('/login')
-
-    await userEvent.click(screen.getByRole('link', { name: 'Forgot password?' }))
-
-    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeInTheDocument()
-  })
-
   it('tema düğmesi koyudan açığa geçirir', async () => {
     renderApp('/')
 
@@ -90,6 +82,21 @@ describe('routes (giriş yapmış)', () => {
     expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Profile' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  it('navbar’daki Profile bağlantısı kendi profile götürür', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      'GET /categories': jsonResponse({ items: [] }),
+    })
+    const router = renderApp('/profile/edit')
+    await screen.findByRole('heading', { name: 'Edit profile' })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Profile' }))
+
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/profile')
   })
 
   it('istekler kayıtlı token ile Authorization başlığı taşır', async () => {
@@ -165,7 +172,8 @@ describe('routes (giriş yapmış)', () => {
       await getMe().catch(() => undefined)
     })
 
-    const init = fetchMock.mock.calls[1][1]
+    // İstek URL'ye göre bulunur (navbar'ın bildirim isteği de araya girebilir).
+    const init = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/users/me'))[1][1]
     expect(new Headers(init?.headers).has('Authorization')).toBe(false)
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
@@ -208,10 +216,10 @@ describe('routes (giriş yapmış)', () => {
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    const [url, init] = fetchMock.mock.calls[1]
-    expect(String(url)).toContain('/auth/logout')
-    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token')
+    // İstek URL'ye göre bulunur (navbar'ın bildirim isteği de araya girebilir).
+    const logout = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/logout'))
+    await waitFor(() => expect(logout()).toHaveLength(1))
+    expect(new Headers(logout()[0][1]?.headers).get('Authorization')).toBe('Bearer test-token')
   })
 
   it('puan yokken (score null) profilde "null" görünmez', async () => {

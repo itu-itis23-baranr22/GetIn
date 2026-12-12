@@ -1,20 +1,12 @@
 """ORM katılım isteklerini API yanıtlarına çevirir."""
 
+from app.api.user_views import user_summary
 from app.core import clock
 from app.models.participation import JoinRequest, JoinRequestStatus
-from app.models.user import User
-from app.schemas.listing import UserSummary
 from app.schemas.participation import JoinRequestOut, JoinRequestPage, ListingRef, WaitlistOffer
-from app.schemas.user import VerifiedStudentBadge
 from app.services import listing_service, participation_service
 
-
-def user_summary(user: User) -> UserSummary:
-    return UserSummary(
-        id=user.id,
-        display_name=user.display_name,
-        verified_student=VerifiedStudentBadge.of(user),
-    )
+__all__ = ["join_request_out", "paginate", "user_summary"]
 
 
 def join_request_out(request: JoinRequest) -> JoinRequestOut:

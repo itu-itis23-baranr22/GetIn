@@ -2,8 +2,16 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import ValidationInfo, field_validator, model_validator
+from pydantic import (
+    EmailStr,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # .env yolları çalışma klasörüne göre değil, bu dosyanın konumuna göre çözülür (#60).
@@ -32,9 +40,19 @@ class Settings(BaseSettings):
     # eşleşmez; production'da bir kez belirlenip sabit kalmalı.
     email_hash_key: str = DEFAULT_EMAIL_HASH_KEY
 
+    # E-posta gönderimi (#37): anahtar varsa Brevo, yoksa ConsoleEmailSender. `email_from` Brevo'da
+    # doğrulanmış gönderen adresidir; anahtarla birlikte zorunludur.
+    brevo_api_key: SecretStr | None = None
+    email_from: EmailStr | None = None
+    email_from_name: str = "GetIn"
+    email_timeout_seconds: float = Field(default=10.0, gt=0, allow_inf_nan=False)
+
     # Arka plan görevi (#42): zaman aşımları, hatırlatmalar ve push gönderimi. Testler kapatır.
     background_jobs_enabled: bool = True
     background_jobs_interval_seconds: float = 30.0
+    push_sender: Literal["logging", "expo"] = "logging"
+    expo_push_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    expo_push_access_token: SecretStr | None = None
 
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
@@ -65,6 +83,8 @@ class Settings(BaseSettings):
         env_file=(REPO_ROOT / ".env", BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        # Ayar hatalarının metnine değerler (anahtarlar, veritabanı adresi) yazılmasın.
+        hide_input_in_errors=True,
     )
 
     @field_validator("database_url")
@@ -77,6 +97,11 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
+        "expo_push_access_token",
+        "brevo_api_key",
+        "email_from",
+        "email_from_name",
+        "email_timeout_seconds",
         "gemini_api_key",
         "gemini_moderation_model",
         "moderation_timeout_seconds",
@@ -109,6 +134,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "EMAIL_HASH_KEY must be set to a real secret when ENVIRONMENT=production"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def require_sender_with_brevo_key(self) -> "Settings":
+        """Anahtar olup gönderen adresi olmazsa hiçbir e-posta gitmez; açılışta fark edilsin."""
+        if self.brevo_api_key is not None and self.email_from is None:
+            raise ValueError("EMAIL_FROM must be set when BREVO_API_KEY is set")
         return self
 
     @property

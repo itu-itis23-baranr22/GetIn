@@ -14,6 +14,14 @@ export interface AuthContextValue {
   signIn: (input: LoginInput) => Promise<void>
   signUp: (input: RegisterInput) => Promise<void>
   signOut: () => Promise<void>
+  /** Bu cihazdaki oturumu sunucuya istek atmadan kapatır (ör. şifre sıfırlanınca sunucu zaten kapattı). */
+  discardSession: () => void
+  /**
+   * Sunucudan dönen güncel kullanıcıyı (ör. `PATCH /users/me` yanıtı) oturuma yazar. Fonksiyon
+   * verilirse o anki kullanıcıya uygulanır (geç dönen bir yanıtı güncel veriyle birleştirmek için).
+   * Oturum kapandıysa ya da bu arada başka bir hesapla giriş yapıldıysa (kimlik farklıysa) yok sayılır.
+   */
+  updateUser: (next: CurrentUser | ((current: CurrentUser) => CurrentUser)) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

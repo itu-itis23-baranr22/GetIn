@@ -1,9 +1,9 @@
 """Kulüpler ve kulüp üyeleri (FR-14, FR-51; WBS-7.1 #40 ve WBS-15.1 #51).
 
-Bu modül kulüp başvurusunu ve moderatör onayını kapsar: doğrulanmış öğrenci başvurur, kulüp
-`pending` olarak yalnızca başvurana ve moderatörlere görünür; onaylanınca `active` olur ve
-başvuran ilk yönetici olarak `club_members`'a yazılır. Üyelik istekleri, üye yönetimi ve
-resmi etkinlikler #40'ta eklenecek.
+Doğrulanmış öğrenci başvurur, kulüp `pending` olarak yalnızca başvurana ve moderatörlere görünür;
+onaylanınca `active` olur ve başvuran ilk yönetici olarak `club_members`'a yazılır. Giriş yapmış
+kullanıcılar üyelik isteği gönderir, yöneticiler karar verir (FR-15, FR-17.2). Resmi etkinlikler
+`listings.club_id` ile kulübe bağlanır (FR-16).
 """
 
 import uuid
@@ -19,6 +19,7 @@ from app.models.types import UtcDateTime
 
 if TYPE_CHECKING:
     from app.models.university import University
+    from app.models.user import User
 
 
 class ClubStatus(StrEnum):
@@ -30,6 +31,12 @@ class ClubStatus(StrEnum):
 class ClubRole(StrEnum):
     ADMIN = "admin"
     MEMBER = "member"
+
+
+class MembershipRequestStatus(StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
 
 
 OPEN_STATUSES = "status IN ('pending', 'active')"
@@ -94,3 +101,44 @@ class ClubMember(Base):
     )
     role: Mapped[str] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+    user: Mapped["User"] = relationship()
+
+
+class MembershipRequest(Base):
+    """Kulüp üyelik isteği (FR-17.2, FR-15.1). Bir kullanıcının bir kulüpte aynı anda tek bekleyen
+    isteği olur; reddedilen veya kulüpten ayrılan kullanıcı yeniden isteyebilir (yeni satır)."""
+
+    __tablename__ = "club_membership_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'rejected')",
+            name="ck_club_membership_requests_status",
+        ),
+        Index(
+            "uq_club_membership_requests_pending",
+            "club_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+        Index("ix_club_membership_requests_club_id", "club_id", "status", "created_at"),
+        Index("ix_club_membership_requests_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    club_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("clubs.id", ondelete="CASCADE", name="fk_club_membership_requests_club_id"),
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_club_membership_requests_user_id"),
+    )
+    message: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(10), default=MembershipRequestStatus.PENDING.value)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    user: Mapped["User"] = relationship()

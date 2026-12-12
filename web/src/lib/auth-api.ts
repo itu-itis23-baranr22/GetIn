@@ -65,3 +65,81 @@ export function logout(): Promise<void> {
 export function getMe(): Promise<CurrentUser> {
   return apiFetch<CurrentUser>(`${API_PREFIX}/users/me`)
 }
+
+export interface PublicProfile {
+  id: string
+  displayName: string
+  photoUrl: string | null
+  bio: string | null
+  interests: Interest[]
+  verifiedStudent: { universityId: string; universityName: string } | null
+  trust: CurrentUser['trust']
+  memberSince: string
+}
+
+export interface Category {
+  id: string
+  name: string
+  description: string
+}
+
+/** `PATCH /users/me` gövdesi: yalnızca değişen alanlar gönderilir; `interests` listenin tamamını değiştirir. */
+export interface UpdateProfileInput {
+  displayName?: string
+  bio?: string | null
+  photoUrl?: string | null
+  interests?: { categoryId: string; experienceLevel: ExperienceLevel }[]
+}
+
+export function updateMe(input: UpdateProfileInput): Promise<CurrentUser> {
+  return apiFetch<CurrentUser>(`${API_PREFIX}/users/me`, { method: 'PATCH', body: JSON.stringify(input) })
+}
+
+export function getPublicProfile(userId: string): Promise<PublicProfile> {
+  return apiFetch<PublicProfile>(`${API_PREFIX}/users/${encodeURIComponent(userId)}`)
+}
+
+export async function getCategories(): Promise<Category[]> {
+  const response = await apiFetch<{ items: Category[] }>(`${API_PREFIX}/categories`)
+  return response.items
+}
+
+export function requestPasswordReset(email: string): Promise<void> {
+  return apiFetch<void>(`${API_PREFIX}/auth/password-reset/request`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export function confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+  return apiFetch<void>(`${API_PREFIX}/auth/password-reset/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword }),
+  })
+}
+
+export interface StudentVerificationPending {
+  email: string
+  expiresAt: string
+}
+
+export interface StudentVerificationResult {
+  verifiedStudent: { universityId: string; universityName: string }
+  verifiedAt: string
+}
+
+/** Okul adresine 24 saat geçerli doğrulama linki gönderir (US-07). */
+export function requestStudentVerification(email: string): Promise<StudentVerificationPending> {
+  return apiFetch<StudentVerificationPending>(`${API_PREFIX}/users/me/student-verification`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+/** E-postadaki linkin token'ını onaylar; giriş gerektirmez. */
+export function confirmStudentVerification(token: string): Promise<StudentVerificationResult> {
+  return apiFetch<StudentVerificationResult>(`${API_PREFIX}/student-verification/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+}

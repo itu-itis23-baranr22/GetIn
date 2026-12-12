@@ -23,7 +23,7 @@ from app.core.errors import field_error, unauthenticated
 from app.models.listing import CostType, Difficulty, Listing, ListingStatus, ModerationStatus
 from app.models.user import User
 from app.repositories import listings as repo
-from app.services import geo, listing_service
+from app.services import geo, listing_service, trust_service
 
 # Büyük/küçük harf farkı için: SQLite'ın lower()'ı yalnızca ASCII'yi çevirir, PostgreSQL'inki
 # veritabanının diline bağlıdır. Türkçe harfler iki yerde de önce elle çevrilir; İ, I ve ı, i ile
@@ -68,19 +68,22 @@ def search(
             conditions.append(listing_service.effective_status_sql(now).in_(filters.statuses))
         order = (Listing.start_time.desc(), Listing.id)
     else:
-        conditions += _discoverable(now)
+        conditions += _discoverable(now, viewer)
         order = (Listing.start_time, Listing.id)
     return repo.search(db, conditions, order, (page - 1) * page_size, page_size)
 
 
-def _discoverable(now: datetime) -> list[ColumnElement[bool]]:
-    """FR-18: yaklaşan açık ve dolu ilanlar; FR-45: incelemedeki ve kaldırılmış ilanlar hariç."""
-    return [
+def _discoverable(now: datetime, viewer: User | None) -> list[ColumnElement[bool]]:
+    """FR-18: yaklaşan açık ve dolu ilanlar; FR-45: incelemedeki ve kaldırılmış ilanlar hariç;
+    FR-38.1: bakan kullanıcıyı engelleyenlerin ilanları hariç."""
+    conditions = [
         Listing.status.in_((ListingStatus.OPEN, ListingStatus.FULL)),
         Listing.start_time > now,
         Listing.moderation_status == ModerationStatus.VISIBLE,
-        # TODO(FR-38): bakan kullanıcıyı engelleyenlerin ilanları (#49).
     ]
+    if viewer is not None:
+        conditions.append(trust_service.organizer_did_not_block(viewer.id))
+    return conditions
 
 
 def _check(filters: ListingFilters) -> None:
@@ -105,8 +108,8 @@ def _utc(field: str, value: datetime) -> datetime:
 
 def _filter_conditions(filters: ListingFilters) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
-    # Metinlerde NUL olamaz (PostgreSQL parametre olarak da kabul etmez).
-    keyword = (filters.q or "").replace("\x00", "").strip()
+    # NUL'lu `q` buraya gelmez: yol ve sorgu parametreleri create_app'te denetlenir (#109).
+    keyword = (filters.q or "").strip()
     if keyword:
         conditions.append(_contains(keyword))
     if filters.categories:

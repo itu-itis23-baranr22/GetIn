@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { validateLogin, validateRegister, type RegisterValues } from '@/lib/validation'
+import {
+  passwordError,
+  validateLogin,
+  validateProfile,
+  validateRegister,
+  validateResetPassword,
+  type ProfileValues,
+  type RegisterValues,
+} from '@/lib/validation'
 
 const VALID: RegisterValues = {
   name: 'Ada Lovelace',
@@ -49,5 +57,65 @@ describe('validateLogin', () => {
       email: expect.any(String),
       password: expect.any(String),
     })
+  })
+})
+
+describe('passwordError', () => {
+  it('kısa ve 72 byte’ı aşan şifreleri reddeder, geçerliyi kabul eder', () => {
+    expect(passwordError('short')).toBe('Password must have at least 8 characters.')
+    expect(passwordError('ş'.repeat(37))).toMatch(/at most 72 bytes/)
+    expect(passwordError('correct-horse')).toBeUndefined()
+  })
+})
+
+describe('validateProfile', () => {
+  const VALID_PROFILE: ProfileValues = {
+    displayName: 'Ada',
+    bio: '',
+    photoUrl: '',
+    interests: [{ categoryId: 'a', experienceLevel: 'beginner' }],
+  }
+
+  it('geçerli profili kabul eder', () => {
+    expect(validateProfile(VALID_PROFILE)).toEqual({})
+    expect(validateProfile({ ...VALID_PROFILE, photoUrl: 'https://example.com/a.png' })).toEqual({})
+  })
+
+  it('ad, bio, fotoğraf bağlantısı ve ilgi alanı kurallarını uygular', () => {
+    expect(validateProfile({ ...VALID_PROFILE, displayName: '   ' }).displayName).toBeDefined()
+    expect(validateProfile({ ...VALID_PROFILE, displayName: 'a'.repeat(61) }).displayName).toBeDefined()
+    expect(validateProfile({ ...VALID_PROFILE, displayName: 'a'.repeat(60) }).displayName).toBeUndefined()
+    expect(validateProfile({ ...VALID_PROFILE, bio: 'x'.repeat(501) }).bio).toBeDefined()
+    expect(validateProfile({ ...VALID_PROFILE, bio: 'x'.repeat(500) }).bio).toBeUndefined()
+    expect(validateProfile({ ...VALID_PROFILE, photoUrl: 'javascript:alert(1)' }).photoUrl).toBeDefined()
+    expect(validateProfile({ ...VALID_PROFILE, photoUrl: 'not a url' }).photoUrl).toBeDefined()
+  })
+
+  it('ilgi alanlarında yinelenen kategori, geçersiz seviye ve 20 sınırını reddeder', () => {
+    const twice = [
+      { categoryId: 'a', experienceLevel: 'beginner' },
+      { categoryId: 'a', experienceLevel: 'advanced' },
+    ]
+    expect(validateProfile({ ...VALID_PROFILE, interests: twice }).interests).toMatch(/only once/)
+    expect(
+      validateProfile({ ...VALID_PROFILE, interests: [{ categoryId: 'a', experienceLevel: 'expert' }] })
+        .interests,
+    ).toMatch(/beginner, intermediate or advanced/)
+    const many = Array.from({ length: 21 }, (_, i) => ({
+      categoryId: String(i),
+      experienceLevel: 'beginner',
+    }))
+    expect(validateProfile({ ...VALID_PROFILE, interests: many }).interests).toMatch(/at most 20/)
+  })
+})
+
+describe('validateResetPassword', () => {
+  it('şifre kurallarını ve eşleşmeyi denetler', () => {
+    expect(validateResetPassword({ newPassword: 'short', confirmPassword: 'short' }).newPassword).toBeDefined()
+    expect(
+      validateResetPassword({ newPassword: 'correct-horse', confirmPassword: 'other-horse' })
+        .confirmPassword,
+    ).toBe('Passwords do not match.')
+    expect(validateResetPassword({ newPassword: 'correct-horse', confirmPassword: 'correct-horse' })).toEqual({})
   })
 })
