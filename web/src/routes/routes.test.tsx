@@ -172,7 +172,8 @@ describe('routes (giriş yapmış)', () => {
       await getMe().catch(() => undefined)
     })
 
-    const init = fetchMock.mock.calls[1][1]
+    // İstek URL'ye göre bulunur (navbar'ın bildirim isteği de araya girebilir).
+    const init = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/users/me'))[1][1]
     expect(new Headers(init?.headers).has('Authorization')).toBe(false)
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
@@ -215,10 +216,10 @@ describe('routes (giriş yapmış)', () => {
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    const [url, init] = fetchMock.mock.calls[1]
-    expect(String(url)).toContain('/auth/logout')
-    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token')
+    // İstek URL'ye göre bulunur (navbar'ın bildirim isteği de araya girebilir).
+    const logout = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/logout'))
+    await waitFor(() => expect(logout()).toHaveLength(1))
+    expect(new Headers(logout()[0][1]?.headers).get('Authorization')).toBe('Bearer test-token')
   })
 
   it('puan yokken (score null) profilde "null" görünmez', async () => {

@@ -1,5 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import { useAuth } from '@/auth/useAuth'
+import JoinPanel from '@/components/JoinPanel'
+import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -14,10 +17,14 @@ import { cancelListing, getListing, type ListingDetail, type ListingStatus } fro
 import { errorMessage, toProblem } from '@/lib/problem'
 import { trustLabel } from '@/lib/profile'
 
+/**
+ * `key`: sonucun ait olduğu ilan ve oturum (`ilanId|durum|kullanıcıId`). Yanıt, sayfa ya da
+ * oturum değiştikten sonra gelirse ekranda gösterilmez.
+ */
 type Result =
-  | { listingId: string; kind: 'ok'; listing: ListingDetail }
-  | { listingId: string; kind: 'not-found' }
-  | { listingId: string; kind: 'error'; message: string }
+  | { key: string; kind: 'ok'; listing: ListingDetail }
+  | { key: string; kind: 'not-found' }
+  | { key: string; kind: 'error'; message: string }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -129,25 +136,39 @@ export default function ListingDetailPage() {
   const { listingId = '' } = useParams()
   const location = useLocation()
   const published = (location.state as { published?: boolean } | null)?.published === true
+  const { status, user } = useAuth()
+  const userId = user?.id ?? null
   const [result, setResult] = useState<Result | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  // Katılım işlemlerinden sonra ilan yeniden istenir; eski görüntü yenisi gelene kadar ekranda kalır.
+  const [reloadToken, setReloadToken] = useState(0)
+  // Yanıt `viewer` rolünü ve tam adresi oturuma göre döndürür (FR-13). Oturum kapanınca (süre dolması,
+  // askıya alma) ya da hesap değişince ilan yeniden istenir; eski rol ve adres ekranda kalmaz.
+  const key = `${listingId}|${status}|${userId ?? ''}`
+  // En güncel anahtar: bir işlem sürerken sayfa ya da oturum değiştiyse sonucu yok saymak için.
+  const latestKey = useRef(key)
+  useEffect(() => {
+    latestKey.current = key
+  }, [key])
 
   useEffect(() => {
+    // Oturum doğrulanırken istek atılmaz: yanıt birazdan değişecek oturuma göre olurdu.
+    if (status === 'loading') return
     let active = true
     getListing(listingId)
-      .then((listing): Result => ({ listingId, kind: 'ok', listing }))
+      .then((listing): Result => ({ key, kind: 'ok', listing }))
       .catch((error: unknown): Result => {
-        const status = toProblem(error)?.status
-        if (status === 404 || status === 422) return { listingId, kind: 'not-found' }
-        return { listingId, kind: 'error', message: errorMessage(error) }
+        const code = toProblem(error)?.status
+        if (code === 404 || code === 422) return { key, kind: 'not-found' }
+        return { key, kind: 'error', message: errorMessage(error) }
       })
       .then((next) => active && setResult(next))
     return () => {
       active = false
     }
-  }, [listingId])
+  }, [listingId, status, key, reloadToken])
 
-  if (!result || result.listingId !== listingId) return <PageLoader />
+  if (!result || result.key !== key) return <PageLoader />
   if (result.kind === 'not-found') {
     return (
       <section className="grid justify-items-start gap-4 py-24">
@@ -171,6 +192,14 @@ export default function ListingDetailPage() {
   }
 
   const { listing } = result
+
+  /** Katılım işleminden sonra: mesajı göster, ilanı yeniden yükle. */
+  function handleChanged(text: string) {
+    // Bu render'ın anahtarı; işlem başladıktan sonra oturum değiştiyse sonuç eskidir.
+    if (latestKey.current !== key) return
+    setMessage(text)
+    setReloadToken((current) => current + 1)
+  }
   const isOrganizer = listing.viewer.role === 'organizer'
   const changeable =
     isOrganizer &&
@@ -206,11 +235,18 @@ export default function ListingDetailPage() {
           <CancelPanel
             listing={listing}
             onCancelled={(next, text) => {
-              setResult({ listingId, kind: 'ok', listing: next })
+              if (latestKey.current !== key) return // İptal sürerken oturum değişti.
+              setResult({ key, kind: 'ok', listing: next })
               setMessage(text)
             }}
           />
         </div>
+      )}
+
+      {isOrganizer ? (
+        <OrganizerPanel key={listing.id} listing={listing} onChanged={handleChanged} />
+      ) : (
+        <JoinPanel key={listing.id} listing={listing} onChanged={handleChanged} />
       )}
 
       <p className="whitespace-pre-line">{listing.description}</p>
