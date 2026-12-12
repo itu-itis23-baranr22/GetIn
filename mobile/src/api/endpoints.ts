@@ -2,6 +2,7 @@ import { apiFetch } from './client';
 import type {
   Attendance,
   AttendanceStatus,
+  BoardMessage,
   CategoryList,
   CurrentUser,
   Dispute,
@@ -13,6 +14,7 @@ import type {
   NotificationPage,
   ParticipantList,
   LoginRequest,
+  MessageList,
   PublicProfile,
   Rating,
   RatingTasks,
@@ -135,6 +137,26 @@ export const removeParticipant = (requestId: string) => requestAction<JoinReques
 export const withdrawJoinRequest = (requestId: string) => requestAction<WithdrawResponse>(requestId, 'withdraw');
 export const acceptOffer = (requestId: string) => requestAction<JoinRequest>(requestId, 'offer/accept');
 export const declineOffer = (requestId: string) => requestAction<JoinRequest>(requestId, 'offer/decline');
+
+// ───────── mesaj panosu (US-23, US-37; app/api/routers/board.py) ─────────
+
+/** Backend kuralı: kırpıldıktan sonra en fazla 1000 karakter. */
+export const MESSAGE_MAX = 1000;
+/** Backend'in bir istekte döndürdüğü en fazla mesaj. */
+export const MESSAGE_PAGE_SIZE = 100;
+
+export function listMessages(listingId: string, params: { after?: string; changedSince?: string }): Promise<MessageList> {
+  const search = new URLSearchParams({ ...params, limit: String(MESSAGE_PAGE_SIZE) });
+  return apiFetch<MessageList>(`/listings/${id(listingId)}/messages?${search.toString()}`);
+}
+
+export function postMessage(listingId: string, body: string): Promise<BoardMessage> {
+  return apiFetch<BoardMessage>(`/listings/${id(listingId)}/messages`, post({ body }));
+}
+
+export function deleteMessage(listingId: string, messageId: string): Promise<void> {
+  return apiFetch<void>(`/listings/${id(listingId)}/messages/${id(messageId)}`, { method: 'DELETE' });
+}
 
 // ───────── bildirimler (US-22; app/api/routers/notifications.py) ─────────
 
