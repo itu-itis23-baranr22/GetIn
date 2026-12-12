@@ -114,8 +114,8 @@ src/
   `/listings/:listingId` (ilan detayı) herkese açık. Menüde girişliler için "Create listing" düğmesi var.
 - Form (`ListingForm`) oluşturma ve düzenlemede ortaktır; doğrulama ve dönüşümler `@/lib/listing-form`'da,
   uçlar `@/lib/listings-api`'de. Sınırlar backend'deki `app/schemas/listing.py` ile aynıdır.
-- Zaman her zaman İstanbul saatidir (sabit UTC+3): `datetime-local` değeri `+03:00` ile gönderilir ve
-  gösterim `Europe/Istanbul` ile yapılır, tarayıcının saat dilimi önemsizdir.
+- Zaman her zaman İstanbul saatidir (sabit UTC+3): tarih ve saat ayrı alanlarda seçilir, `+03:00` ile
+  gönderilir ve gösterim `Europe/Istanbul` ile yapılır, tarayıcının saat dilimi önemsizdir.
 - Buluşma noktası Leaflet (react-leaflet) haritasına tıklanarak seçilir; harita OpenStreetMap
   karolarını kullanır ve yalnızca formu açan sayfada yüklenir (`lazy`). Tam nokta API'den yalnızca
   organizatöre ve onaylı katılımcılara döner; diğerleri ilçeyi görür (FR-13).
@@ -123,6 +123,23 @@ src/
   Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
 - Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
   ilan örnekleri `@/test/listings`'te.
+
+## Açıklamadan ilan oluşturma (#50)
+
+US-27, FR-41 – FR-43. Oluşturma sayfasının üstündeki "Describe your activity" kutusu (`ListingAutofill`)
+bir-iki cümlelik açıklamayı `POST /listings/parse-description`'a gönderir ve dönen taslakla formu doldurur.
+Hiçbir şey kendiliğinden yayımlanmaz; kullanıcı formu kontrol edip "Publish listing" ile kendisi yayımlar.
+Kutu yalnızca oluşturma sayfasında var, düzenleme sayfasında yok.
+
+- Metin 10–1000 karakter olmalı (baştaki ve sondaki boşluklar sayılmaz); sınır dışında istek gönderilmez.
+- Taslak `draftToFormValues` (`@/lib/listing-form`) ile formun üzerine yazılır; boş (null) alanlara dokunulmaz.
+  Kullanıcının elle yazdığı bir değer değişecekse önce onay istenir ("Replace" / "Keep my entries").
+- Doldurulamayan alanlar ve yarım kalan tarih/saat formda çerçeve ve uyarıyla gösterilir
+  (`draftNotes`); kullanıcı alanı değiştirince uyarı kalkar. "Saturday morning" gibi yalnızca tarihi belli
+  bir açıklamada tarih yazılır, saat kullanıcıya bırakılır.
+- Yer adı (`locationQuery`) koordinat değildir: buluşma noktası açıklamasına yazılır, nokta haritadan seçilir.
+- Hatalar formu kilitlemez: 422 metin uzunluğu, 429 günlük 20 istek sınırı, 503 ve ağ hatası "AI is
+  unavailable right now" mesajıyla gösterilir; form elle doldurulmaya devam eder.
 
 ## Katılım ve bildirimler (#44)
 
