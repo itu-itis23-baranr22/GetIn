@@ -11,6 +11,10 @@ type AuthValue = {
   signUp: (data: RegisterRequest) => Promise<void>;
   signOut: () => Promise<void>;
   saveProfile: (data: UpdateProfileRequest) => Promise<void>;
+  /** Profili sunucudan yeniden okur (ör. doğrulama linki başka cihazda açıldıktan sonra). */
+  refreshUser: () => Promise<void>;
+  /** Yanıttan gelen değişikliği oturumdaki kullanıcıya yazar. */
+  updateUser: (update: (current: CurrentUser) => CurrentUser) => void;
 };
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -106,7 +110,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (token.current === currentToken) setUser(profile);
   }, []);
 
-  const value = useMemo(() => ({ user, signIn, signUp, signOut, saveProfile }), [user, signIn, signUp, signOut, saveProfile]);
+  const refreshUser = useCallback(async () => {
+    const currentToken = token.current;
+    if (currentToken === null) return;
+    const profile = await getMe();
+    if (token.current === currentToken) setUser(profile);
+  }, []);
+
+  const updateUser = useCallback((update: (current: CurrentUser) => CurrentUser) => {
+    setUser((current) => (current ? update(current) : current));
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, signIn, signUp, signOut, saveProfile, refreshUser, updateUser }),
+    [user, signIn, signUp, signOut, saveProfile, refreshUser, updateUser],
+  );
   if (startup === 'loading') return <Screen><Loading label="Restoring session…" /></Screen>;
   if (startup === 'error') {
     return (

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { errorMessage, fieldErrors } from '../../api/client';
 import { createListing } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthProvider';
+import { DescribeBox } from '../../components/DescribeBox';
 import { ListingForm } from '../../components/ListingForm';
 import { LoginForm } from '../../components/LoginForm';
 import { Alert, Body, Button, Heading, Screen } from '../../components/ui';
@@ -14,6 +15,7 @@ import {
   type ListingFormErrors,
   type ListingFormValues,
 } from '../../listing-form';
+import { applyDraft } from '../../listing-draft';
 
 /** Yeni ilan (US-09): yayımlanınca ilan ekranı açılır. */
 export default function NewListingScreen() {
@@ -56,7 +58,15 @@ export default function NewListingScreen() {
     <Screen>
       <Heading>New activity</Heading>
       <Body muted>Others see the district until you approve them; the exact meeting point stays private.</Body>
-      <ListingForm values={values} errors={errors} onChange={(patch) => setValues((previous) => ({ ...previous, ...patch }))} />
+      <ListingForm
+        values={values}
+        errors={errors}
+        onChange={(patch) => setValues((previous) => ({ ...previous, ...patch }))}
+        aboveFields={<DescribeBox onDraft={(draft) => {
+          setValues((previous) => ({ ...previous, ...applyDraft(previous, draft) }));
+          setErrors({});
+        }} />}
+      />
       {error && <Alert>{error}</Alert>}
       <Button label={busy ? 'Publishing…' : 'Publish activity'} disabled={busy} onPress={publish} />
     </Screen>

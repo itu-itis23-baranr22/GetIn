@@ -6,6 +6,7 @@ import type { UserSummary } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
 import { LoginForm } from '../../components/LoginForm';
 import { Person, TrustBadge } from '../../components/Person';
+import { StudentVerification } from '../../components/StudentVerification';
 import { ProfileEditor } from '../../components/ProfileEditor';
 import { RegisterForm } from '../../components/RegisterForm';
 import { Alert, Body, Button, Heading, Loading, Screen, Section, styles as ui } from '../../components/ui';
@@ -93,6 +94,7 @@ export default function Profile() {
         {!editing && <Button variant="outline" label="Edit profile" onPress={() => setEditing(true)} />}
       </Section>
       {editing && <ProfileEditor user={user} close={() => setEditing(false)} />}
+      <StudentVerification />
       <BlockedUsers userId={user.id} />
       <Button variant="outline" label="Sign out" onPress={() => {
         setEditing(false);
