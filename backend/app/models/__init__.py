@@ -13,6 +13,7 @@ from app.models.moderation import (
     ModerationCaseRecord,
     ModerationKeyword,
     ModeratorAction,
+    PendingModerationCheck,
     Report,
 )
 from app.models.notification import DisabledPushType, Notification, PushToken
@@ -31,6 +32,7 @@ __all__ = [
     "ModeratorAction",
     "ModerationKeyword",
     "ModerationCaseRecord",
+    "PendingModerationCheck",
     "BannedEmail",
     "Base",
     "BioStatus",

@@ -107,7 +107,7 @@ def test_guard_does_not_change_the_result_of_ordinary_text(make_service, queue, 
     result = service.check(ContentRef(ContentType.MESSAGE, "m11", text))
 
     assert not result.flagged and result.visibility is Visibility.PUBLIC
-    assert result.source is CheckSource.AI_CLASSIFICATION
+    assert result.source is CheckSource.GEMINI
     assert queue.open_cases() == []
 
 
@@ -176,9 +176,9 @@ def test_gemini_classifier_returns_category_and_sends_only_text():
 
 
 @pytest.mark.parametrize(
-    "error,message",
+    "error,message,expected_status",
     [
-        (TimeoutError("timeout"), "AI classification unavailable: TimeoutError"),
+        (TimeoutError("timeout"), "AI classification unavailable: TimeoutError", None),
         (
             genai_errors.ClientError(
                 429,
@@ -191,23 +191,26 @@ def test_gemini_classifier_returns_category_and_sends_only_text():
                 },
             ),
             "AI classification unavailable: ClientError (HTTP 429)",
+            429,
         ),
         (
             genai_errors.ServerError(
                 503, {"error": {"code": 503, "message": "Overloaded", "status": "UNAVAILABLE"}}
             ),
             "AI classification unavailable: ServerError (HTTP 503)",
+            503,
         ),
     ],
     ids=["timeout", "quota", "server"],
 )
-def test_gemini_errors_make_the_classifier_unavailable(caplog, error, message):
+def test_gemini_errors_make_the_classifier_unavailable(caplog, error, message, expected_status):
     clf, _ = _gemini(error=error)
 
     with caplog.at_level(logging.WARNING, logger="app.moderation"):
-        with pytest.raises(ClassifierUnavailable):
+        with pytest.raises(ClassifierUnavailable) as exc_info:
             clf.classify("hello")
 
+    assert exc_info.value.status == expected_status
     # The HTTP status is logged, the error message (which may repeat the request) is not.
     assert [r.getMessage() for r in caplog.records] == [message]
 
@@ -352,7 +355,7 @@ def test_build_service_without_api_key_uses_keywords(monkeypatch, api_key):
         InMemoryKeywordStore([Keyword("aptal")]), settings=make_settings()
     )
     result = service.check(ContentRef(ContentType.MESSAGE, "m10", "aptal"))
-    assert result.flagged and result.source is CheckSource.KEYWORD_LIST
+    assert result.flagged and result.source is CheckSource.KEYWORD_FALLBACK
 
 
 @pytest.mark.parametrize("value", [None, "", "   "], ids=["unset", "empty", "blank"])
@@ -397,3 +400,48 @@ def test_build_service_reads_the_settings(monkeypatch, fresh_settings):
     moderation.build_moderation_service()  # no settings: get_settings() is used
 
     assert created == [{"api_key": "test-key", "model": "other-model", "timeout_seconds": 2.5}]
+
+
+def test_pending_recheck_recorded_only_for_keyword_safe_and_cleared_when_ai_answers(
+    keywords, queue
+):
+    from app.moderation import InMemoryPendingRecheckStore, ModerationService
+
+    pending = InMemoryPendingRecheckStore()
+    clf = FakeClassifier(unavailable=True)
+    service = ModerationService(clf, keywords, queue, pending)
+
+    # Keyword-safe while unavailable -> queued once.
+    res1 = service.check(ContentRef(ContentType.MESSAGE, "m1", "Saat 9'da buluşalım"))
+    assert not res1.flagged and res1.pending_recheck and res1.source is CheckSource.KEYWORD_FALLBACK
+    assert pending.all() == [(ContentType.MESSAGE, "m1")]
+
+    # Checking the same content again while unavailable keeps a single pending entry.
+    service.check(ContentRef(ContentType.MESSAGE, "m1", "Saat 10'da buluşalım"))
+    assert pending.count() == 1
+
+    # Keyword-flagged while unavailable -> queued as case, NOT pending recheck.
+    res_flag = service.check(ContentRef(ContentType.MESSAGE, "m2", "Sen aptalsın"))
+    assert res_flag.flagged and not res_flag.pending_recheck
+    assert pending.all() == [(ContentType.MESSAGE, "m1")]
+
+    # Once AI answers for m1, its pending entry is removed.
+    clf.unavailable = False
+    res_ai = service.check(ContentRef(ContentType.MESSAGE, "m1", "Saat 10'da buluşalım"))
+    assert res_ai.source is CheckSource.GEMINI and not res_ai.pending_recheck
+    assert pending.count() == 0
+
+
+def test_keyless_keyword_only_mode_never_enqueues_pending_recheck(keywords, queue):
+    """PR #124 review #2: when no classifier is configured (classifier=None), keyword-safe
+    content must not be added to pending rechecks."""
+    from app.moderation import InMemoryPendingRecheckStore, ModerationService
+
+    pending = InMemoryPendingRecheckStore()
+    service = ModerationService(None, keywords, queue, pending)
+
+    result = service.check(ContentRef(ContentType.MESSAGE, "m1", "Saat 9'da buluşalım"))
+
+    assert not result.flagged and not result.pending_recheck
+    assert result.source is CheckSource.KEYWORD_FALLBACK
+    assert pending.count() == 0

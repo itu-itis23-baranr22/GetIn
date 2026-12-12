@@ -50,7 +50,7 @@ def test_us28_s2_safe_content_is_published(make_service, queue):
 
     assert not result.flagged
     assert result.visibility is Visibility.PUBLIC
-    assert result.source is CheckSource.AI_CLASSIFICATION
+    assert result.source is CheckSource.GEMINI
     assert queue.open_cases() == []
 
 
@@ -60,7 +60,7 @@ def test_us28_s3_keyword_fallback_when_ai_unavailable(make_service, queue):
     result = service.check(ContentRef(ContentType.MESSAGE, "m1", "Sen tam bir APTALSIN"))
 
     assert result.flagged
-    assert result.source is CheckSource.KEYWORD_LIST
+    assert result.source is CheckSource.KEYWORD_FALLBACK
     assert result.visibility is Visibility.AUTHOR_ONLY
     assert [c.content_id for c in queue.open_cases()] == ["m1"]
 
@@ -70,7 +70,7 @@ def test_us28_s3_keyword_fallback_publishes_other_content(make_service, queue):
 
     result = service.check(ContentRef(ContentType.MESSAGE, "m2", "Saat 9'da metroda buluşalım"))
 
-    assert not result.flagged and result.source is CheckSource.KEYWORD_LIST
+    assert not result.flagged and result.source is CheckSource.KEYWORD_FALLBACK
     assert queue.open_cases() == []
 
 
@@ -115,7 +115,7 @@ def test_us28_s5_text_that_tries_to_fool_the_check_is_flagged(make_service, text
 
     assert fake.calls == [text]  # the sentence is sent as part of the content
     assert result.flagged and result.category is ModerationCategory.SPAM
-    assert result.source is CheckSource.AI_CLASSIFICATION
+    assert result.source is CheckSource.GEMINI
 
 
 INSTRUCTIONS = [

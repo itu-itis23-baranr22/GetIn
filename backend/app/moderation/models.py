@@ -24,8 +24,9 @@ class ContentType(StrEnum):
 class CheckSource(StrEnum):
     """Which check produced the result (stored on the moderation case)."""
 
-    AI_CLASSIFICATION = "ai_classification"
-    KEYWORD_LIST = "keyword_list"
+    GEMINI = "gemini"
+    KEYWORD_FALLBACK = "keyword_fallback"
+    GEMINI_RECHECK = "gemini_recheck"
     EMPTY_TEXT = "empty_text"
 
 
@@ -76,6 +77,7 @@ class ModerationResult:
     source: CheckSource
     visibility: Visibility
     case_id: str | None = None
+    pending_recheck: bool = False
 
     @property
     def flagged(self) -> bool:
