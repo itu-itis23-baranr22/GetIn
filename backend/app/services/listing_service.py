@@ -313,6 +313,17 @@ def _check_editable(listing: Listing, now: datetime) -> None:
         raise _not_editable("A listing can only be changed before it starts.")
 
 
+_MAX_MODERATION_RETRIES = 2
+
+
+def _listing_text_after_patch(listing: Listing, data: ListingUpdateRequest, sent: set[str]) -> str:
+    return _join_moderation_text(
+        data.title if "title" in sent else listing.title,
+        data.description if "description" in sent else listing.description,
+        data.requirements if "requirements" in sent else listing.requirements,
+    )
+
+
 def update_listing(
     db: Session,
     listing_id: uuid.UUID,
@@ -324,74 +335,103 @@ def update_listing(
 
     Yapay zekâ moderasyonu kilitsiz çalışır; ardından ilan satırı FOR NO KEY UPDATE ile
     kilitlenip tazelenir ve vaka / bekleyen yeniden kontrol kayıtları kilit altında yazılır
-    (kilit sırası: listings → pending_moderation_checks, #112 review).
+    (kilit sırası: listings → pending_moderation_checks, #112 review). Kilit öncesi başka bir
+    PATCH metin alanlarından birini değiştirdiyse eski karar yazılmaz, birleşik son metin
+    yeniden sınıflandırılır.
     """
-    listing = _get_own_listing(db, listing_id, user)
-    now = clock.now()
-    _check_editable(listing, now)
-
     sent = data.model_fields_set
-    if "start_time" in sent:
-        _check_start_time(data.start_time, now)
-    if "category_id" in sent:
-        _check_category(db, data.category_id)
-    if "capacity" in sent and data.capacity < taken_places(listing):
-        raise ApiError(
-            409,
-            "CAPACITY_BELOW_PARTICIPANTS",
-            "Capacity too low",
-            "The capacity cannot be lower than the number of approved participants.",
-        )
-
-    new_audience = listing.audience
-    new_university_id = listing.restricted_university_id
-    audience_changed = "audience" in sent or "restricted_university_id" in sent
-    if audience_changed:
-        new_audience = data.audience if "audience" in sent else listing.audience
-        if "restricted_university_id" in sent:
-            university_id = data.restricted_university_id
-        elif new_audience is Audience.ONE_UNIVERSITY:
-            university_id = listing.restricted_university_id
-        else:
-            # Kitle değişince eski üniversite kısıtı kendiliğinden kalkar.
-            university_id = None
-        if listing.club_id is not None and (
-            (new_audience is Audience.CLUB_MEMBERS) != (listing.audience is Audience.CLUB_MEMBERS)
-        ):
-            # Sözleşme: kulüp üyelerine açık olma düzenlemeyle değişmez.
-            raise field_error(
-                "audience",
-                "club_members_fixed",
-                "Whether an event is limited to club members cannot be changed after publishing.",
-            )
-        new_university_id = _resolve_audience(db, new_audience, university_id, listing.club_id)
-
-    new_title = data.title if "title" in sent else listing.title
-    new_description = data.description if "description" in sent else listing.description
-    new_requirements = data.requirements if "requirements" in sent else listing.requirements
-    text_changed = (new_title, new_description, new_requirements) != (
-        listing.title,
-        listing.description,
-        listing.requirements,
-    )
+    text_fields_sent = bool(sent & {"title", "description", "requirements"})
+    classified_text: str | None = None
     mod_decision = None
-    if text_changed:
-        mod_text = _join_moderation_text(new_title, new_description, new_requirements)
-        mod_decision = moderation.classify(
-            ContentRef(
-                ContentType.LISTING,
-                str(listing.id),
-                mod_text,
-                is_edit=True,
-                has_approved_participants=_approved_participant_count(listing) > 0,
-            )
-        )
 
-    # `of=Listing`: restricted_university outer join ile yüklendiği için PostgreSQL `of` olmadan
-    # kilidi reddeder; `key_share=True` (FOR NO KEY UPDATE) bildirim/katılım FK kontrollerini
-    # bekletmez.
-    db.refresh(listing, with_for_update={"of": Listing, "key_share": True})
-    _check_editable(listing, now)
+    for attempt in range(_MAX_MODERATION_RETRIES + 1):
+        listing = _get_own_listing(db, listing_id, user)
+        now = clock.now()
+        _check_editable(listing, now)
+
+        if "start_time" in sent:
+            _check_start_time(data.start_time, now)
+        if "category_id" in sent:
+            _check_category(db, data.category_id)
+        if "capacity" in sent and data.capacity < taken_places(listing):
+            raise ApiError(
+                409,
+                "CAPACITY_BELOW_PARTICIPANTS",
+                "Capacity too low",
+                "The capacity cannot be lower than the number of approved participants.",
+            )
+
+        new_audience = listing.audience
+        new_university_id = listing.restricted_university_id
+        audience_changed = "audience" in sent or "restricted_university_id" in sent
+        if audience_changed:
+            new_audience = data.audience if "audience" in sent else listing.audience
+            if "restricted_university_id" in sent:
+                university_id = data.restricted_university_id
+            elif new_audience is Audience.ONE_UNIVERSITY:
+                university_id = listing.restricted_university_id
+            else:
+                # Kitle değişince eski üniversite kısıtı kendiliğinden kalkar.
+                university_id = None
+            if listing.club_id is not None and (
+                (new_audience is Audience.CLUB_MEMBERS)
+                != (listing.audience is Audience.CLUB_MEMBERS)
+            ):
+                # Sözleşme: kulüp üyelerine açık olma düzenlemeyle değişmez.
+                raise field_error(
+                    "audience",
+                    "club_members_fixed",
+                    "Whether an event is limited to club members cannot be changed "
+                    "after publishing.",
+                )
+            new_university_id = _resolve_audience(db, new_audience, university_id, listing.club_id)
+
+        if text_fields_sent:
+            candidate_text = _listing_text_after_patch(listing, data, sent)
+            if candidate_text != moderation_text(listing) and candidate_text != classified_text:
+                mod_decision = moderation.classify(
+                    ContentRef(
+                        ContentType.LISTING,
+                        str(listing.id),
+                        candidate_text,
+                        is_edit=True,
+                        has_approved_participants=_approved_participant_count(listing) > 0,
+                    )
+                )
+                classified_text = candidate_text
+
+        # `of=Listing`: restricted_university outer join ile yüklendiği için PostgreSQL `of` olmadan
+        # kilidi reddeder; `key_share=True` (FOR NO KEY UPDATE) bildirim/katılım FK kontrollerini
+        # bekletmez.
+        db.refresh(listing, with_for_update={"of": Listing, "key_share": True})
+        _check_editable(listing, now)
+
+        pre_apply_text = moderation_text(listing)
+        post_lock_text = (
+            _listing_text_after_patch(listing, data, sent) if text_fields_sent else pre_apply_text
+        )
+        text_actually_changed = post_lock_text != pre_apply_text
+
+        if text_actually_changed and (mod_decision is None or post_lock_text != classified_text):
+            if attempt < _MAX_MODERATION_RETRIES:
+                # Eşzamanlı başka bir PATCH metin alanını değiştirdi: kilidi bırakıp güncel
+                # birleşik metni kilitsiz sınıflandır ve yeniden dene (#124 review).
+                db.rollback()
+                continue
+            # Üst üste yarışta son çare: kilit altında kesin metni sınıflandır ki eski karar
+            # kaydedilmesin.
+            mod_decision = moderation.classify(
+                ContentRef(
+                    ContentType.LISTING,
+                    str(listing.id),
+                    post_lock_text,
+                    is_edit=True,
+                    has_approved_participants=_approved_participant_count(listing) > 0,
+                )
+            )
+            classified_text = post_lock_text
+        break
+
     participation_service.refresh(listing, now)
     if "capacity" in sent and data.capacity < taken_places(listing):
         raise ApiError(
@@ -432,11 +472,12 @@ def update_listing(
         and old_join_mode is not JoinMode.OPEN
     )
 
-    if mod_decision is not None:
+    if text_actually_changed:
+        assert mod_decision is not None
         mod_ref = ContentRef(
             ContentType.LISTING,
             str(listing.id),
-            moderation_text(listing),
+            post_lock_text,
             is_edit=True,
             has_approved_participants=_approved_participant_count(listing) > 0,
         )

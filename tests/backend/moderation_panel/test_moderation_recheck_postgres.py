@@ -127,11 +127,12 @@ def test_postgres_pending_upsert_recheck_and_sources(
     assert items[member_id]["source"] == "gemini_recheck"
 
 
-def test_postgres_concurrent_rechecks_create_single_case_and_notification(
+def test_postgres_concurrent_rechecks_claim_atomically_and_call_gemini_once(
     client, people, session_factory, clock
 ):
-    """PR #124 review #3: two concurrent workers rechecking the same harmful listing on
-    PostgreSQL must create only one open moderation case (DR-10) and one author notification."""
+    """PR #124 review #3 + P2: two concurrent workers rechecking the same harmful listing on
+    PostgreSQL must atomically claim the row before calling Gemini so only one worker calls
+    Gemini (zero duplicate quota burn), creating a single case (DR-10) and single notification."""
     clf = ToggleClassifier(
         {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=True
     )
@@ -139,35 +140,60 @@ def test_postgres_concurrent_rechecks_create_single_case_and_notification(
     organizer = people.add("Ece")
     listing = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
 
-    # Barrier inside classify() forces both workers to reach the DB write phase simultaneously.
-    both_classified = threading.Barrier(2, timeout=WAIT)
-
-    class BarrierClassifier:
-        def classify(self, _text: str) -> ModerationCategory:
-            both_classified.wait()
-            return ModerationCategory.HARASSMENT_OR_HATE
-
+    worker1_in_classify = threading.Event()
+    worker2_finished = threading.Event()
+    classify_calls: list[str] = []
+    calls_lock = threading.Lock()
     results: list[int] = []
     errors: list[BaseException] = []
 
-    def worker() -> None:
+    class PausedWorker1Classifier:
+        def classify(self, text: str) -> ModerationCategory:
+            with calls_lock:
+                classify_calls.append(text)
+            worker1_in_classify.set()
+            assert worker2_finished.wait(timeout=WAIT)
+            return ModerationCategory.HARASSMENT_OR_HATE
+
+    class Worker2Classifier:
+        def classify(self, text: str) -> ModerationCategory:  # pragma: no cover
+            with calls_lock:
+                classify_calls.append(text)
+            return ModerationCategory.HARASSMENT_OR_HATE
+
+    def run_worker1() -> None:
         try:
             with session_factory() as db:
                 results.append(
-                    moderation_recheck.recheck_pending(db, BarrierClassifier(), clock.now())
+                    moderation_recheck.recheck_pending(db, PausedWorker1Classifier(), clock.now())
                 )
         except BaseException as exc:  # pragma: no cover - surfaced by assertion below
             errors.append(exc)
 
-    threads = [threading.Thread(target=worker) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=WAIT)
-        assert not t.is_alive()
+    def run_worker2() -> None:
+        try:
+            assert worker1_in_classify.wait(timeout=WAIT)
+            with session_factory() as db:
+                results.append(
+                    moderation_recheck.recheck_pending(db, Worker2Classifier(), clock.now())
+                )
+        except BaseException as exc:  # pragma: no cover - surfaced by assertion below
+            errors.append(exc)
+        finally:
+            worker2_finished.set()
+
+    t1 = threading.Thread(target=run_worker1)
+    t2 = threading.Thread(target=run_worker2)
+    t1.start()
+    t2.start()
+    t1.join(timeout=WAIT)
+    t2.join(timeout=WAIT)
+    assert not t1.is_alive() and not t2.is_alive()
 
     assert errors == []
     assert sorted(results) == [0, 1]
+    # Atomic claim before external I/O guarantees Gemini was called only ONCE across both workers.
+    assert len(classify_calls) == 1
     with session_factory() as db:
         cases = db.scalars(
             select(ModerationCaseRecord).where(
@@ -284,3 +310,101 @@ def test_postgres_recheck_does_not_overwrite_concurrent_profile_bio_edit(
         assert user.bio_status is BioStatus.VISIBLE
         assert db.scalars(select(PendingModerationCheck)).all() == []
         assert db.scalars(select(ModerationCaseRecord)).all() == []
+
+
+def test_postgres_concurrent_listing_patches_reverify_combined_text(
+    client, people, session_factory
+):
+    """PR #124 P1 #2 on real PostgreSQL: PATCH A edits title while PATCH B concurrently edits
+    description to harmful text via keyword fallback. PATCH A must detect the changed text under
+    FOR NO KEY UPDATE, re-classify the combined text, and flag the listing without deadlocking."""
+    from app.moderation import ModerationService
+    from app.schemas.listing import ListingUpdateRequest
+    from app.services import listing_service
+    from app.services.moderation_store import (
+        DbKeywordStore,
+        DbModerationQueue,
+        DbPendingModerationStore,
+    )
+
+    client.app.dependency_overrides[get_text_classifier] = lambda: ToggleClassifier(
+        unavailable=False
+    )
+    organizer = people.add("Ece")
+    organizer_id = uuid.UUID(client.get(f"{API}/users/me", headers=organizer).json()["id"])
+    listing = new_listing(client, organizer, title="İlk Başlık", description=SAFE_TEXT)
+    listing_id = uuid.UUID(listing["id"])
+
+    patch_a_in_classify = threading.Event()
+    patch_b_committed = threading.Event()
+    patch_a_calls: list[str] = []
+    errors: list[BaseException] = []
+
+    class PausedPatchAClassifier:
+        def classify(self, text: str) -> ModerationCategory:
+            patch_a_calls.append(text)
+            if len(patch_a_calls) == 1:
+                patch_a_in_classify.set()
+                assert patch_b_committed.wait(timeout=WAIT)
+                return ModerationCategory.SAFE
+            if HIDDEN_HARM_LISTING in text:
+                return ModerationCategory.HARASSMENT_OR_HATE
+            return ModerationCategory.SAFE
+
+    def run_patch_a() -> None:
+        try:
+            with session_factory() as db:
+                user = db.get(User, organizer_id)
+                mod = ModerationService(
+                    PausedPatchAClassifier(),
+                    DbKeywordStore(db),
+                    DbModerationQueue(db),
+                    DbPendingModerationStore(db),
+                )
+                listing_service.update_listing(
+                    db, listing_id, user, ListingUpdateRequest(title="Yeni Başlık"), mod
+                )
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+
+    def run_patch_b() -> None:
+        try:
+            assert patch_a_in_classify.wait(timeout=WAIT)
+            with session_factory() as db:
+                user = db.get(User, organizer_id)
+                mod = ModerationService(
+                    ToggleClassifier(unavailable=True, status=503),
+                    DbKeywordStore(db),
+                    DbModerationQueue(db),
+                    DbPendingModerationStore(db),
+                )
+                listing_service.update_listing(
+                    db,
+                    listing_id,
+                    user,
+                    ListingUpdateRequest(description=HIDDEN_HARM_LISTING),
+                    mod,
+                )
+        except BaseException as exc:  # pragma: no cover
+            errors.append(exc)
+        finally:
+            patch_b_committed.set()
+
+    t_a = threading.Thread(target=run_patch_a)
+    t_b = threading.Thread(target=run_patch_b)
+    t_a.start()
+    t_b.start()
+    t_a.join(timeout=WAIT)
+    t_b.join(timeout=WAIT)
+    assert not t_a.is_alive() and not t_b.is_alive()
+
+    assert errors == []
+    assert len(patch_a_calls) == 2
+    assert HIDDEN_HARM_LISTING in patch_a_calls[1]
+    with session_factory() as db:
+        stored = db.get(Listing, listing_id)
+        assert stored.title == "Yeni Başlık"
+        assert stored.description == HIDDEN_HARM_LISTING
+        assert stored.moderation_status is ModerationStatus.UNDER_REVIEW
+        assert len(db.scalars(select(ModerationCaseRecord)).all()) == 1
+        assert db.scalars(select(PendingModerationCheck)).all() == []

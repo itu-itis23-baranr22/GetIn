@@ -11,6 +11,7 @@ FR-45 visibility, moderation case with `source="gemini_recheck"`, and author not
 import logging
 import re
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import event, select
@@ -861,3 +862,268 @@ def test_observability_logs_fallback_and_pending_counts_without_personal_data(
         assert secret_text not in msg
         assert "EceOzelIsim" not in msg
         assert "@example.com" not in msg
+
+
+# ───────── 6. Concurrent update_listing text race & atomic recheck claim (#124) ─────────
+
+
+@pytest.mark.parametrize("gemini_up_on_retry", [True, False], ids=["gemini_up", "gemini_down"])
+def test_update_listing_reclassifies_when_concurrent_patch_changes_another_text_field(
+    client, people, moderator, session_factory, gemini_up_on_retry
+):
+    """PR #124 P1 #2: PATCH A edits title while PATCH B concurrently edits description to harmful
+    text while Gemini is unavailable. PATCH A must detect that the locked combined text differs
+    from what it classified and re-verify the new text instead of writing a stale SAFE decision
+    that deletes PATCH B's pending recheck."""
+    organizer = people.add("Ece")
+    use_classifier(client, ToggleClassifier(unavailable=False))
+    listing = new_listing(client, organizer, title="İlk Başlık", description=SAFE_TEXT)
+
+    class RacingClassifier:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+            self._raced = False
+
+        def classify(self, text: str) -> ModerationCategory:
+            self.calls.append(text)
+            if not self._raced:
+                self._raced = True
+                # Simulate concurrent PATCH B editing description while Gemini is unavailable.
+                use_classifier(client, ToggleClassifier(unavailable=True, status=503))
+                res = client.patch(
+                    f"{LISTINGS}/{listing['id']}",
+                    json={"description": HIDDEN_HARM_LISTING},
+                    headers=organizer,
+                )
+                assert res.status_code == 200
+                assert pending_rows(session_factory) == [("listing", uuid.UUID(listing["id"]))]
+                # Restore classifier for PATCH A's retry (it uses the same moderation instance).
+                use_classifier(client, self)
+                return ModerationCategory.SAFE
+            if not gemini_up_on_retry:
+                raise ClassifierUnavailable("still down", status=503)
+            if HIDDEN_HARM_LISTING in text:
+                return ModerationCategory.HARASSMENT_OR_HATE
+            return ModerationCategory.SAFE
+
+    racing = RacingClassifier()
+    use_classifier(client, racing)
+
+    response = client.patch(
+        f"{LISTINGS}/{listing['id']}", json={"title": "Yeni Başlık"}, headers=organizer
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == "Yeni Başlık"
+    assert body["description"] == HIDDEN_HARM_LISTING
+    assert len(racing.calls) == 2
+    assert HIDDEN_HARM_LISTING in racing.calls[1]
+
+    if gemini_up_on_retry:
+        assert body["moderationStatus"] == "under_review"
+        assert pending_rows(session_factory) == []
+        assert len(queue(client, moderator)) == 1
+    else:
+        assert body["moderationStatus"] == "visible"
+        # Pending recheck for the combined text MUST NOT be deleted by PATCH A's stale SAFE.
+        assert pending_rows(session_factory) == [("listing", uuid.UUID(listing["id"]))]
+        assert queue(client, moderator) == []
+
+
+def test_update_listing_no_net_text_change_after_concurrent_patch_keeps_pending_check(
+    client, people, session_factory
+):
+    """PR #124 P1 #2: if PATCH A classified 'T2 + safe' as SAFE, while PATCH B already committed
+    'T2 + harmful' via keyword fallback, PATCH A makes zero net change to the locked text and
+    must NOT call record() with its stale SAFE decision or clear PATCH B's pending row."""
+    organizer = people.add("Ece")
+    use_classifier(client, ToggleClassifier(unavailable=False))
+    listing = new_listing(client, organizer, title="Başlık 1", description=SAFE_TEXT)
+
+    class RacingClassifier:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def classify(self, text: str) -> ModerationCategory:
+            self.calls.append(text)
+            use_classifier(client, ToggleClassifier(unavailable=True, status=503))
+            res = client.patch(
+                f"{LISTINGS}/{listing['id']}",
+                json={"title": "Başlık 2", "description": HIDDEN_HARM_LISTING},
+                headers=organizer,
+            )
+            assert res.status_code == 200
+            use_classifier(client, self)
+            return ModerationCategory.SAFE
+
+    racing = RacingClassifier()
+    use_classifier(client, racing)
+
+    response = client.patch(
+        f"{LISTINGS}/{listing['id']}", json={"title": "Başlık 2"}, headers=organizer
+    )
+    assert response.status_code == 200
+    assert response.json()["title"] == "Başlık 2"
+    assert response.json()["description"] == HIDDEN_HARM_LISTING
+    # Stale SAFE for "Başlık 2 + safe" must NOT wipe the pending row for "Başlık 2 + harmful".
+    assert pending_rows(session_factory) == [("listing", uuid.UUID(listing["id"]))]
+
+
+def test_update_listing_classifies_when_unchanged_field_becomes_changed_under_lock(
+    client, people, moderator, monkeypatch
+):
+    """PR #124 P1 #2: PATCH A sends the listing's current title (appearing unchanged before lock),
+    but PATCH B changes title and description before PATCH A acquires the lock. PATCH A now
+    changes the locked text and must classify the new combined text before saving."""
+    from app.services import listing_service
+
+    organizer = people.add("Ece")
+    clf = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=False
+    )
+    use_classifier(client, clf)
+    listing = new_listing(client, organizer, title="Başlık 1", description=SAFE_TEXT)
+
+    orig_check_editable = listing_service._check_editable
+    intervened = [False]
+
+    def race_before_lock(item, now):
+        orig_check_editable(item, now)
+        if not intervened[0]:
+            intervened[0] = True
+            # Concurrent PATCH B writes Başlık 2 + harmful (keyword-safe while Gemini down).
+            use_classifier(client, ToggleClassifier(unavailable=True, status=503))
+            res = client.patch(
+                f"{LISTINGS}/{listing['id']}",
+                json={"title": "Başlık 2", "description": HIDDEN_HARM_LISTING},
+                headers=organizer,
+            )
+            assert res.status_code == 200
+            use_classifier(client, clf)
+
+    monkeypatch.setattr(listing_service, "_check_editable", race_before_lock)
+    clf.calls.clear()
+
+    response = client.patch(
+        f"{LISTINGS}/{listing['id']}", json={"title": "Başlık 1", "capacity": 12}, headers=organizer
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == "Başlık 1"
+    assert body["description"] == HIDDEN_HARM_LISTING
+    assert body["moderationStatus"] == "under_review"
+    assert len(clf.calls) == 1
+    assert "Başlık 1" in clf.calls[0] and HIDDEN_HARM_LISTING in clf.calls[0]
+    assert len(queue(client, moderator)) == 1
+
+
+def test_recheck_claims_item_atomically_so_second_worker_skips_it(
+    client, people, session_factory, clock
+):
+    """PR #124 P2: while worker 1 is mid-Gemini call on a pending item, worker 2 must not claim
+    the same item or consume Gemini quota on it."""
+    use_classifier(client, ToggleClassifier(unavailable=True))
+    organizer = people.add("Ece")
+    listing = new_listing(client, organizer, description=HIDDEN_HARM_LISTING)
+
+    worker2_calls: list[str] = []
+    worker2_checked: list[int] = []
+    seen_claim_until: list[object] = []
+
+    class Worker2Classifier:
+        def classify(self, text: str) -> ModerationCategory:
+            worker2_calls.append(text)
+            return ModerationCategory.HARASSMENT_OR_HATE
+
+    class Worker1Classifier:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def classify(self, text: str) -> ModerationCategory:
+            self.calls.append(text)
+            with session_factory() as check_db:
+                row = check_db.get(PendingModerationCheck, ("listing", uuid.UUID(listing["id"])))
+                seen_claim_until.append(row.claimed_until if row else None)
+            # Worker 2 runs while worker 1 is still waiting on Gemini.
+            worker2_checked.append(run_recheck(session_factory, Worker2Classifier(), clock))
+            return ModerationCategory.HARASSMENT_OR_HATE
+
+    w1 = Worker1Classifier()
+    assert run_recheck(session_factory, w1, clock) == 1
+    assert len(w1.calls) == 1
+    assert worker2_checked == [0]
+    assert worker2_calls == []
+    assert seen_claim_until == [
+        clock.now() + timedelta(seconds=moderation_recheck.CLAIM_LEASE_SECONDS)
+    ]
+    assert pending_rows(session_factory) == []
+
+
+def test_recheck_releases_claim_on_unavailable_and_reclaims_after_lease_expiry(
+    client, people, session_factory, clock
+):
+    """PR #124 P2: ClassifierUnavailable clears the claim immediately for prompt retry; if a
+    worker crashes leaving claimed_until set, another worker reclaims once the lease expires."""
+    use_classifier(client, ToggleClassifier(unavailable=True))
+    organizer = people.add("Ece")
+    listing = new_listing(client, organizer, description=SAFE_TEXT)
+    key = ("listing", uuid.UUID(listing["id"]))
+
+    # 1. ClassifierUnavailable releases claimed_until immediately.
+    failing = ToggleClassifier(unavailable=True, status=503)
+    assert run_recheck(session_factory, failing, clock) == 0
+    with session_factory() as db:
+        row = db.get(PendingModerationCheck, key)
+        assert row is not None and row.claimed_until is None
+
+    # 2. Simulate a crashed worker holding a 120s lease.
+    with session_factory() as db:
+        row = db.get(PendingModerationCheck, key)
+        row.claimed_until = clock.now() + timedelta(seconds=moderation_recheck.CLAIM_LEASE_SECONDS)
+        db.commit()
+
+    live = ToggleClassifier(unavailable=False)
+    clock.advance(seconds=60)
+    assert run_recheck(session_factory, live, clock) == 0
+    assert live.calls == []
+
+    # Lease expires at +120s -> reclaimed and checked.
+    clock.advance(seconds=60)
+    assert run_recheck(session_factory, live, clock) == 1
+    assert len(live.calls) == 1
+    assert pending_rows(session_factory) == []
+
+
+def test_edit_clears_active_claim_so_new_text_is_rechecked_promptly(
+    client, people, session_factory, clock
+):
+    """PR #124 P2: if a pending item has an active lease (e.g. from a crashed worker) and the
+    author edits the listing while Gemini is unavailable, DbPendingModerationStore.add clears
+    claimed_until so the next recheck run inspects the new text immediately."""
+    use_classifier(client, ToggleClassifier(unavailable=True))
+    organizer = people.add("Ece")
+    listing = new_listing(client, organizer, description=SAFE_TEXT)
+    key = ("listing", uuid.UUID(listing["id"]))
+
+    with session_factory() as db:
+        row = db.get(PendingModerationCheck, key)
+        row.claimed_until = clock.now() + timedelta(seconds=moderation_recheck.CLAIM_LEASE_SECONDS)
+        db.commit()
+
+    res = client.patch(
+        f"{LISTINGS}/{listing['id']}", json={"description": HIDDEN_HARM_LISTING}, headers=organizer
+    )
+    assert res.status_code == 200
+    with session_factory() as db:
+        row = db.get(PendingModerationCheck, key)
+        assert row is not None and row.claimed_until is None
+
+    live = ToggleClassifier(
+        {HIDDEN_HARM_LISTING: ModerationCategory.HARASSMENT_OR_HATE}, unavailable=False
+    )
+    assert run_recheck(session_factory, live, clock) == 1
+    assert pending_rows(session_factory) == []
+    assert (
+        client.get(f"{LISTINGS}/{listing['id']}", headers=organizer).json()["moderationStatus"]
+        == "under_review"
+    )

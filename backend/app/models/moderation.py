@@ -172,3 +172,5 @@ class PendingModerationCheck(Base):
     content_type: Mapped[str] = mapped_column(String(20), primary_key=True)
     content_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    # Eşzamanlı worker'ların aynı öğe için tekrarlanan Gemini çağrısı yapmasını önleyen kira (#124).
+    claimed_until: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True, default=None)

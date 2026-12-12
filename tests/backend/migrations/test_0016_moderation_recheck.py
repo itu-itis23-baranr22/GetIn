@@ -1,4 +1,4 @@
-"""Migration 0015 (pending moderation rechecks, flag source normalization, keyword seeding; #112)
+"""Migration 0016 (pending moderation rechecks, flag source normalization, keyword seeding; #112)
 on SQLite.
 
 Uses the database fixture of test_0009_profiles.py (SQLite foreign keys enabled).
@@ -24,28 +24,28 @@ MIGRATION_PATH = (
     / "backend"
     / "alembic"
     / "versions"
-    / "0015_moderation_recheck.py"
+    / "0016_moderation_recheck.py"
 )
 
 
 def _load_migration():
-    spec = importlib.util.spec_from_file_location("migration_0015", MIGRATION_PATH)
+    spec = importlib.util.spec_from_file_location("migration_0016", MIGRATION_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def test_0015_is_single_head_and_gapless_chain(database):  # noqa: F811
+def test_0016_is_single_head_and_gapless_chain(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0015_moderation_recheck"]
-    assert script.get_revision("0015_moderation_recheck").down_revision == "0014_ratings_trust"
+    assert script.get_heads() == ["0016_moderation_recheck"]
+    assert script.get_revision("0016_moderation_recheck").down_revision == "0015_push_deliveries"
     numbers = [revision.revision[:4] for revision in script.walk_revisions()]
     assert numbers == [f"{number:04}" for number in range(len(numbers), 0, -1)]
 
 
-def test_0015_frozen_keyword_list_is_self_contained_and_matches_new_defaults():
+def test_0016_frozen_keyword_list_is_self_contained_and_matches_new_defaults():
     source_text = MIGRATION_PATH.read_text(encoding="utf-8")
     assert "default_keywords" not in source_text
 
@@ -81,12 +81,12 @@ def test_0015_frozen_keyword_list_is_self_contained_and_matches_new_defaults():
     )
 
 
-def test_0015_creates_pending_table_migrates_sources_and_seeds_only_new_keywords(database):  # noqa: F811
+def test_0016_creates_pending_table_migrates_sources_and_seeds_only_new_keywords(database):  # noqa: F811
     config, engine = database
     migration = _load_migration()
     new_norms = {normalized for _, normalized, _ in migration.NEW_KEYWORDS}
 
-    command.upgrade(config, "0014_ratings_trust")
+    command.upgrade(config, "0015_push_deliveries")
 
     ai_case_id = uuid.uuid4().hex
     kw_case_id = uuid.uuid4().hex
@@ -106,7 +106,7 @@ def test_0015_creates_pending_table_migrates_sources_and_seeds_only_new_keywords
                 ),
                 {"id": case_id, "kind": kind, "cid": uuid.uuid4().hex, "source": source},
             )
-        # Simulate an existing DB upgraded from 0014:
+        # Simulate an existing DB upgraded from 0015:
         # - remove all new #112 keywords except one ("beyinsiz") that a moderator already added;
         # - remove an old 0008 keyword ("aptal") that a moderator intentionally deleted;
         # - add a custom moderator keyword ("ozel reklam").
@@ -126,7 +126,13 @@ def test_0015_creates_pending_table_migrates_sources_and_seeds_only_new_keywords
     command.upgrade(config, "head")
 
     assert "pending_moderation_checks" in tables(engine)
+    assert "push_deliveries" in tables(engine)
     assert foreign_key_problems(engine) == []
+
+    inspector = sa.inspect(engine)
+    columns = {col["name"]: col for col in inspector.get_columns("pending_moderation_checks")}
+    assert {"content_type", "content_id", "created_at", "claimed_until"} <= set(columns)
+    assert columns["claimed_until"]["nullable"] is True
 
     with engine.connect() as connection:
         sources = dict(connection.execute(sa.text("SELECT id, source FROM moderation_cases")).all())
@@ -141,7 +147,7 @@ def test_0015_creates_pending_table_migrates_sources_and_seeds_only_new_keywords
         kw_case_id: "keyword_fallback",
         report_case_id: "report",
     }
-    # All 28 new keywords are present (including the pre-existing "beyinsiz" via ON CONFLICT).
+    # All 19 new keywords are present (including the pre-existing "beyinsiz" via ON CONFLICT).
     assert new_norms <= stored_keywords
     # Moderator's deletion of old keyword "aptal" was respected (not re-added!).
     assert "aptal" not in stored_keywords
@@ -149,7 +155,7 @@ def test_0015_creates_pending_table_migrates_sources_and_seeds_only_new_keywords
     assert {"salak", "bedava bahis", "ozel reklam"} <= stored_keywords
 
 
-def test_0015_pending_table_constraints(database):  # noqa: F811
+def test_0016_pending_table_constraints(database):  # noqa: F811
     config, engine = database
     command.upgrade(config, "head")
     content_id = uuid.uuid4().hex
@@ -184,14 +190,14 @@ def test_0015_pending_table_constraints(database):  # noqa: F811
         )
 
 
-def test_downgrade_removes_only_0015_and_preserves_moderator_added_keywords(database):  # noqa: F811
-    """PR #124 small note 3: if a moderator already added one of the new keywords before 0015
+def test_downgrade_removes_only_0016_and_preserves_moderator_added_keywords(database):  # noqa: F811
+    """PR #124 small note 3: if a moderator already added one of the new keywords before 0016
     ran, upgrade skips it via ON CONFLICT DO NOTHING and downgrade must NOT delete that row."""
     config, engine = database
     migration = _load_migration()
     new_norms = {normalized for _, normalized, _ in migration.NEW_KEYWORDS}
 
-    command.upgrade(config, "0014_ratings_trust")
+    command.upgrade(config, "0015_push_deliveries")
     moderator_brainless_id = uuid.uuid4().hex
     with engine.begin() as connection:
         # Simulate pre-112 DB where none of the 19 new keywords existed, EXCEPT a moderator had
@@ -238,9 +244,10 @@ def test_downgrade_removes_only_0015_and_preserves_moderator_added_keywords(data
     assert new_norms <= set(rows_after_upgrade)
     assert rows_after_upgrade["brainless"] == moderator_brainless_id
 
-    command.downgrade(config, "0014_ratings_trust")
+    command.downgrade(config, "0015_push_deliveries")
 
     assert "pending_moderation_checks" not in tables(engine)
+    assert "push_deliveries" in tables(engine)
     assert "no_show_disputes" in tables(engine)
     with engine.connect() as connection:
         sources = dict(connection.execute(sa.text("SELECT id, source FROM moderation_cases")).all())
@@ -251,7 +258,7 @@ def test_downgrade_removes_only_0015_and_preserves_moderator_added_keywords(data
         recheck_case_id: "ai_classification",
         kw_case_id: "keyword_list",
     }
-    # Downgrade removed ONLY the 18 rows inserted by 0015; the moderator's pre-existing
+    # Downgrade removed ONLY the 18 rows inserted by 0016; the moderator's pre-existing
     # "brainless" row, old 0008 words, and custom "ozel reklam" row all survive untouched!
     assert (new_norms - {"brainless"}).isdisjoint(set(rows_after_downgrade))
     assert rows_after_downgrade["brainless"] == moderator_brainless_id
