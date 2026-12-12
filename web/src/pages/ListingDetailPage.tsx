@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
+import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
@@ -244,10 +245,11 @@ export default function ListingDetailPage() {
       )}
 
       {isOrganizer ? (
-        <OrganizerPanel key={listing.id} listing={listing} onChanged={handleChanged} />
+        <OrganizerPanel key={`organizer|${key}`} listing={listing} onChanged={handleChanged} />
       ) : (
-        <JoinPanel key={listing.id} listing={listing} onChanged={handleChanged} />
+        <JoinPanel key={`join|${key}`} listing={listing} onChanged={handleChanged} />
       )}
+      <AfterActivityPanel key={`after|${key}`} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>
 
