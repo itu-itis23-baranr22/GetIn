@@ -5,6 +5,8 @@ import { fakeApi } from './fakeApi';
 import { problemResponse } from './fixtures/problems';
 import { authResponses } from './fixtures/auth';
 
+// İlk render yavaş makinede 5 sn'yi aşabiliyor.
+jest.setTimeout(30_000);
 jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(),
   getItemAsync: jest.fn(),

@@ -93,6 +93,7 @@ function NotificationList({ userId }: { userId: string }) {
 
 export default function Notifications() {
   const { user } = useAuth();
+  const router = useRouter();
   if (!user) {
     return (
       <PlaceholderScreen
@@ -104,6 +105,7 @@ export default function Notifications() {
   return (
     <Screen>
       <Heading>Notifications</Heading>
+      <Button variant="ghost" label="Notification settings" onPress={() => router.push('/notification-settings')} />
       <NotificationList userId={user.id} />
     </Screen>
   );
