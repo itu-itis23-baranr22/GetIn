@@ -1,0 +1,1058 @@
+{
+  "evaluated_at": "2026-12-04T19:53:23+00:00",
+  "model": "gemini-embedding-001",
+  "dimensions": 768,
+  "usage": {
+    "requests": 4,
+    "failed_requests": 0,
+    "prompt_tokens": 0,
+    "output_tokens": 0,
+    "embedded_texts": 60,
+    "embedded_characters": 6426,
+    "model_versions": []
+  },
+  "runs": [
+    {
+      "embedded_listings": 20,
+      "embedded_categories": 10,
+      "complete": true,
+      "seed_users": [
+        {
+          "user": "seed-deniz@example.com",
+          "basis": "interests",
+          "interests": [
+            "hiking",
+            "camping",
+            "climbing"
+          ],
+          "top": [
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Kilyos'ta hafta sonu kampı",
+              "category": "camping"
+            },
+            {
+              "title": "Kadıköy bouldering akşamı",
+              "category": "climbing"
+            }
+          ],
+          "hits": 5,
+          "shown": 5,
+          "precision_at_5": 1.0,
+          "precision_at_1": 1.0,
+          "ceiling": 5,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "seed-mert@example.com",
+          "basis": "interests",
+          "interests": [
+            "board_games",
+            "concert",
+            "laser_tag"
+          ],
+          "top": [
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Satranç ve kart oyunları buluşması",
+              "category": "board_games"
+            },
+            {
+              "title": "Catan ve strateji oyunları gecesi",
+              "category": "board_games"
+            },
+            {
+              "title": "Jazz night in Galata",
+              "category": "concert"
+            }
+          ],
+          "hits": 5,
+          "shown": 5,
+          "precision_at_5": 1.0,
+          "precision_at_1": 1.0,
+          "ceiling": 5,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "seed-ayse@example.com",
+          "basis": "interests_and_history",
+          "interests": [
+            "cycling",
+            "sports",
+            "city_walks",
+            "trips"
+          ],
+          "top": [
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            },
+            {
+              "title": "Cycling around Büyükada",
+              "category": "cycling"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Günübirlik Bursa gezisi",
+              "category": "trips"
+            }
+          ],
+          "hits": 4,
+          "shown": 5,
+          "precision_at_5": 0.8,
+          "precision_at_1": 1.0,
+          "ceiling": 5,
+          "r_precision_at_5": 0.8,
+          "coverage": 0.75
+        }
+      ],
+      "evaluation_users": [
+        {
+          "user": "eval-hiking@example.com",
+          "basis": "interests",
+          "interests": [
+            "hiking"
+          ],
+          "top": [
+            {
+              "title": "Polonezköy nature trail hike",
+              "category": "hiking"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Belgrad Ormanı sabah yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            }
+          ],
+          "hits": 3,
+          "shown": 5,
+          "precision_at_5": 0.6,
+          "precision_at_1": 1.0,
+          "ceiling": 3,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-camping@example.com",
+          "basis": "interests",
+          "interests": [
+            "camping"
+          ],
+          "top": [
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            },
+            {
+              "title": "Kilyos'ta hafta sonu kampı",
+              "category": "camping"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Belgrad Ormanı sabah yürüyüşü",
+              "category": "hiking"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-cycling@example.com",
+          "basis": "interests",
+          "interests": [
+            "cycling"
+          ],
+          "top": [
+            {
+              "title": "Cycling around Büyükada",
+              "category": "cycling"
+            },
+            {
+              "title": "Boğaz kıyısında bisiklet turu",
+              "category": "cycling"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-climbing@example.com",
+          "basis": "interests",
+          "interests": [
+            "climbing"
+          ],
+          "top": [
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Kadıköy bouldering akşamı",
+              "category": "climbing"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-city_walks@example.com",
+          "basis": "interests",
+          "interests": [
+            "city_walks"
+          ],
+          "top": [
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Balat ve Fener tarihi yürüyüşü",
+              "category": "city_walks"
+            },
+            {
+              "title": "Belgrad Ormanı sabah yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-board_games@example.com",
+          "basis": "interests",
+          "interests": [
+            "board_games"
+          ],
+          "top": [
+            {
+              "title": "Satranç ve kart oyunları buluşması",
+              "category": "board_games"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Catan ve strateji oyunları gecesi",
+              "category": "board_games"
+            },
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Halı saha maçı",
+              "category": "sports"
+            }
+          ],
+          "hits": 3,
+          "shown": 5,
+          "precision_at_5": 0.6,
+          "precision_at_1": 1.0,
+          "ceiling": 3,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-laser_tag@example.com",
+          "basis": "interests",
+          "interests": [
+            "laser_tag"
+          ],
+          "top": [
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Halı saha maçı",
+              "category": "sports"
+            },
+            {
+              "title": "Catan ve strateji oyunları gecesi",
+              "category": "board_games"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            }
+          ],
+          "hits": 1,
+          "shown": 5,
+          "precision_at_5": 0.2,
+          "precision_at_1": 1.0,
+          "ceiling": 1,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-concert@example.com",
+          "basis": "interests",
+          "interests": [
+            "concert"
+          ],
+          "top": [
+            {
+              "title": "Harbiye'de akşam konseri",
+              "category": "concert"
+            },
+            {
+              "title": "Jazz night in Galata",
+              "category": "concert"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-trips@example.com",
+          "basis": "interests",
+          "interests": [
+            "trips"
+          ],
+          "top": [
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            },
+            {
+              "title": "Günübirlik Bursa gezisi",
+              "category": "trips"
+            },
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Cycling around Büyükada",
+              "category": "cycling"
+            },
+            {
+              "title": "Kilyos'ta hafta sonu kampı",
+              "category": "camping"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-sports@example.com",
+          "basis": "interests",
+          "interests": [
+            "sports"
+          ],
+          "top": [
+            {
+              "title": "Halı saha maçı",
+              "category": "sports"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            }
+          ],
+          "hits": 1,
+          "shown": 5,
+          "precision_at_5": 0.2,
+          "precision_at_1": 1.0,
+          "ceiling": 1,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        }
+      ],
+      "seed_summary": {
+        "users": 3,
+        "precision_at_5": 0.9333333333333333,
+        "hits": 14,
+        "shown": 15,
+        "precision_at_1": 1.0,
+        "r_precision_at_5": 0.9333333333333332,
+        "coverage": 0.9166666666666666,
+        "lowest_precision_at_5": 0.8
+      },
+      "evaluation_summary": {
+        "users": 10,
+        "precision_at_5": 0.4,
+        "hits": 20,
+        "shown": 50,
+        "precision_at_1": 1.0,
+        "r_precision_at_5": 1.0,
+        "coverage": 1.0,
+        "lowest_precision_at_5": 0.2
+      }
+    },
+    {
+      "embedded_listings": 20,
+      "embedded_categories": 10,
+      "complete": true,
+      "seed_users": [
+        {
+          "user": "seed-deniz@example.com",
+          "basis": "interests",
+          "interests": [
+            "hiking",
+            "camping",
+            "climbing"
+          ],
+          "top": [
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Kilyos'ta hafta sonu kampı",
+              "category": "camping"
+            },
+            {
+              "title": "Kadıköy bouldering akşamı",
+              "category": "climbing"
+            }
+          ],
+          "hits": 5,
+          "shown": 5,
+          "precision_at_5": 1.0,
+          "precision_at_1": 1.0,
+          "ceiling": 5,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "seed-mert@example.com",
+          "basis": "interests",
+          "interests": [
+            "board_games",
+            "concert",
+            "laser_tag"
+          ],
+          "top": [
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Satranç ve kart oyunları buluşması",
+              "category": "board_games"
+            },
+            {
+              "title": "Catan ve strateji oyunları gecesi",
+              "category": "board_games"
+            },
+            {
+              "title": "Jazz night in Galata",
+              "category": "concert"
+            }
+          ],
+          "hits": 5,
+          "shown": 5,
+          "precision_at_5": 1.0,
+          "precision_at_1": 1.0,
+          "ceiling": 5,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "seed-ayse@example.com",
+          "basis": "interests_and_history",
+          "interests": [
+            "cycling",
+            "sports",
+            "city_walks",
+            "trips"
+          ],
+          "top": [
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            },
+            {
+              "title": "Cycling around Büyükada",
+              "category": "cycling"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Günübirlik Bursa gezisi",
+              "category": "trips"
+            }
+          ],
+          "hits": 4,
+          "shown": 5,
+          "precision_at_5": 0.8,
+          "precision_at_1": 1.0,
+          "ceiling": 5,
+          "r_precision_at_5": 0.8,
+          "coverage": 0.75
+        }
+      ],
+      "evaluation_users": [
+        {
+          "user": "eval-hiking@example.com",
+          "basis": "interests",
+          "interests": [
+            "hiking"
+          ],
+          "top": [
+            {
+              "title": "Polonezköy nature trail hike",
+              "category": "hiking"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Belgrad Ormanı sabah yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            }
+          ],
+          "hits": 3,
+          "shown": 5,
+          "precision_at_5": 0.6,
+          "precision_at_1": 1.0,
+          "ceiling": 3,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-camping@example.com",
+          "basis": "interests",
+          "interests": [
+            "camping"
+          ],
+          "top": [
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            },
+            {
+              "title": "Kilyos'ta hafta sonu kampı",
+              "category": "camping"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Belgrad Ormanı sabah yürüyüşü",
+              "category": "hiking"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-cycling@example.com",
+          "basis": "interests",
+          "interests": [
+            "cycling"
+          ],
+          "top": [
+            {
+              "title": "Cycling around Büyükada",
+              "category": "cycling"
+            },
+            {
+              "title": "Boğaz kıyısında bisiklet turu",
+              "category": "cycling"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-climbing@example.com",
+          "basis": "interests",
+          "interests": [
+            "climbing"
+          ],
+          "top": [
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Kadıköy bouldering akşamı",
+              "category": "climbing"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-city_walks@example.com",
+          "basis": "interests",
+          "interests": [
+            "city_walks"
+          ],
+          "top": [
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Balat ve Fener tarihi yürüyüşü",
+              "category": "city_walks"
+            },
+            {
+              "title": "Belgrad Ormanı sabah yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-board_games@example.com",
+          "basis": "interests",
+          "interests": [
+            "board_games"
+          ],
+          "top": [
+            {
+              "title": "Satranç ve kart oyunları buluşması",
+              "category": "board_games"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Catan ve strateji oyunları gecesi",
+              "category": "board_games"
+            },
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Halı saha maçı",
+              "category": "sports"
+            }
+          ],
+          "hits": 3,
+          "shown": 5,
+          "precision_at_5": 0.6,
+          "precision_at_1": 1.0,
+          "ceiling": 3,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-laser_tag@example.com",
+          "basis": "interests",
+          "interests": [
+            "laser_tag"
+          ],
+          "top": [
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Halı saha maçı",
+              "category": "sports"
+            },
+            {
+              "title": "Catan ve strateji oyunları gecesi",
+              "category": "board_games"
+            },
+            {
+              "title": "Overnight camping near Şile",
+              "category": "camping"
+            }
+          ],
+          "hits": 1,
+          "shown": 5,
+          "precision_at_5": 0.2,
+          "precision_at_1": 1.0,
+          "ceiling": 1,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-concert@example.com",
+          "basis": "interests",
+          "interests": [
+            "concert"
+          ],
+          "top": [
+            {
+              "title": "Harbiye'de akşam konseri",
+              "category": "concert"
+            },
+            {
+              "title": "Jazz night in Galata",
+              "category": "concert"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            },
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-trips@example.com",
+          "basis": "interests",
+          "interests": [
+            "trips"
+          ],
+          "top": [
+            {
+              "title": "Day trip to the Princes' Islands",
+              "category": "trips"
+            },
+            {
+              "title": "Günübirlik Bursa gezisi",
+              "category": "trips"
+            },
+            {
+              "title": "Kadıköy street food walk",
+              "category": "city_walks"
+            },
+            {
+              "title": "Cycling around Büyükada",
+              "category": "cycling"
+            },
+            {
+              "title": "Kilyos'ta hafta sonu kampı",
+              "category": "camping"
+            }
+          ],
+          "hits": 2,
+          "shown": 5,
+          "precision_at_5": 0.4,
+          "precision_at_1": 1.0,
+          "ceiling": 2,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        },
+        {
+          "user": "eval-sports@example.com",
+          "basis": "interests",
+          "interests": [
+            "sports"
+          ],
+          "top": [
+            {
+              "title": "Halı saha maçı",
+              "category": "sports"
+            },
+            {
+              "title": "Board game night: Codenames and Werewolf",
+              "category": "board_games"
+            },
+            {
+              "title": "Outdoor rock climbing at Ballıkayalar",
+              "category": "climbing"
+            },
+            {
+              "title": "Laser tag turnuvası",
+              "category": "laser_tag"
+            },
+            {
+              "title": "Aydos Ormanı gün batımı yürüyüşü",
+              "category": "hiking"
+            }
+          ],
+          "hits": 1,
+          "shown": 5,
+          "precision_at_5": 0.2,
+          "precision_at_1": 1.0,
+          "ceiling": 1,
+          "r_precision_at_5": 1.0,
+          "coverage": 1.0
+        }
+      ],
+      "seed_summary": {
+        "users": 3,
+        "precision_at_5": 0.9333333333333333,
+        "hits": 14,
+        "shown": 15,
+        "precision_at_1": 1.0,
+        "r_precision_at_5": 0.9333333333333332,
+        "coverage": 0.9166666666666666,
+        "lowest_precision_at_5": 0.8
+      },
+      "evaluation_summary": {
+        "users": 10,
+        "precision_at_5": 0.4,
+        "hits": 20,
+        "shown": 50,
+        "precision_at_1": 1.0,
+        "r_precision_at_5": 1.0,
+        "coverage": 1.0,
+        "lowest_precision_at_5": 0.2
+      }
+    }
+  ],
+  "summary": {
+    "seed_summary.precision_at_5": {
+      "mean": 0.9333333333333333,
+      "sd": 0.0
+    },
+    "seed_summary.precision_at_1": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "seed_summary.r_precision_at_5": {
+      "mean": 0.9333333333333332,
+      "sd": 0.0
+    },
+    "seed_summary.coverage": {
+      "mean": 0.9166666666666666,
+      "sd": 0.0
+    },
+    "evaluation_summary.precision_at_5": {
+      "mean": 0.4,
+      "sd": 0.0
+    },
+    "evaluation_summary.precision_at_1": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "evaluation_summary.r_precision_at_5": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "evaluation_summary.coverage": {
+      "mean": 1.0,
+      "sd": 0.0
+    }
+  }
+}

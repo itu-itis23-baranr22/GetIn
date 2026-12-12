@@ -1,0 +1,15 @@
+.env
+__pycache__/
+.venv/
+node_modules/
+dist/
+.expo/
+*.log
+.DS_Store
+.idea/
+.vscode/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+/backend/coverage/

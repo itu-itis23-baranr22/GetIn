@@ -1,0 +1,96 @@
+import { fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { ListingDetail } from '@/lib/listings-api'
+import { CATEGORIES, LISTING_ID, listing, othersListing } from '@/test/listings'
+import { jsonResponse, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
+
+vi.mock('@/components/LocationPicker', () => ({
+  default: ({ onChange }: { onChange: (point: { lat: number; lng: number }) => void }) => (
+    <button type="button" onClick={() => onChange({ lat: 41.2, lng: 29.0 })}>
+      Pick test point
+    </button>
+  ),
+}))
+
+function setup(current: ListingDetail = listing()) {
+  startSignedIn()
+  return stubApi({
+    'GET /users/me': jsonResponse(USER),
+    'GET /categories': jsonResponse(CATEGORIES),
+    [`GET /listings/${LISTING_ID}`]: jsonResponse(current),
+    [`PATCH /listings/${LISTING_ID}`]: jsonResponse(current),
+  })
+}
+
+function patchBodies(fetchMock: ReturnType<typeof setup>) {
+  return fetchMock.mock.calls
+    .filter(([, init]) => init?.method === 'PATCH')
+    .map(([, init]) => JSON.parse(init!.body as string))
+}
+
+const save = () => userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+describe('EditListingPage', () => {
+  it('formu ilanın değerleriyle, İstanbul saatiyle doldurur', async () => {
+    setup()
+    renderApp(`/listings/${LISTING_ID}/edit`)
+
+    expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest walk')
+    expect(screen.getByLabelText('Start (Istanbul time)')).toHaveValue('2027-01-10T09:00')
+    expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(150)
+    expect(screen.getByLabelText('Meeting point description')).toHaveValue('Neşet Suyu entrance')
+  })
+
+  it('yalnızca değişen alanları gönderir', async () => {
+    const fetchMock = setup()
+    renderApp(`/listings/${LISTING_ID}/edit`)
+    await screen.findByRole('heading', { name: 'Edit listing' })
+
+    const capacity = screen.getByLabelText('Capacity')
+    await userEvent.clear(capacity)
+    await userEvent.type(capacity, '10')
+    fireEvent.change(screen.getByLabelText('Start (Istanbul time)'), {
+      target: { value: '2027-01-11T10:30' },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
+    await save()
+
+    expect(await screen.findByRole('heading', { name: 'Belgrad Forest walk' })).toBeInTheDocument()
+    expect(patchBodies(fetchMock)).toEqual([
+      {
+        startTime: '2027-01-11T10:30:00+03:00',
+        capacity: 10,
+        location: { lat: 41.2, lng: 29.0, address: 'Neşet Suyu entrance' },
+      },
+    ])
+  })
+
+  it('değişiklik yoksa istek göndermeden ilana döner', async () => {
+    const fetchMock = setup()
+    renderApp(`/listings/${LISTING_ID}/edit`)
+    await screen.findByRole('heading', { name: 'Edit listing' })
+    await save()
+
+    expect(await screen.findByRole('heading', { name: 'Belgrad Forest walk' })).toBeInTheDocument()
+    expect(patchBodies(fetchMock)).toEqual([])
+  })
+
+  it('başkasının ilanında formu göstermez', async () => {
+    setup(othersListing())
+    renderApp(`/listings/${LISTING_ID}/edit`)
+
+    expect(
+      await screen.findByText('Only the organizer can change this listing.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+  })
+
+  it('iptal edilmiş ilan düzenlenemez', async () => {
+    setup(listing({ status: 'cancelled' }))
+    renderApp(`/listings/${LISTING_ID}/edit`)
+
+    expect(await screen.findByText('This listing can no longer be changed.')).toBeInTheDocument()
+  })
+})
