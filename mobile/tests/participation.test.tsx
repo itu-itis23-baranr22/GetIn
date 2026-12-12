@@ -126,6 +126,29 @@ describe('participant', () => {
     expect(await screen.findByText('You already asked to join this activity.')).toBeVisible();
     expect(await screen.findByRole('button', { name: 'Withdraw request' })).toBeVisible();
   });
+
+  it('refreshes the listing when an accepted waitlist offer has already expired', async () => {
+    const backend = fakeApi({
+      ...me200,
+      [`GET ${listingPath}`]: open({ role: 'applicant', joinRequestId: requestId, joinRequestStatus: 'offered' }),
+      [`GET ${api}/users/me/join-requests?status=offered&upcomingOnly=false&pageSize=100`]: {
+        status: 200,
+        body: { page: 1, pageSize: 100, totalItems: 1, items: [joinRequest('offered', { offer: { offeredAt: '2099-01-02T10:00:00+03:00', expiresAt: '2099-01-03T10:00:00+03:00' } })] },
+      },
+      [`POST ${api}/join-requests/${requestId}/offer/accept`]: problemResponse(
+        `${api}/join-requests/${requestId}/offer/accept`,
+        409,
+        'OFFER_EXPIRED',
+        'Offer expired',
+        'The deadline of this offer passed.',
+      ),
+    });
+    await openActivity();
+    backend.set(`GET ${listingPath}`, open({ joinRequestId: requestId, joinRequestStatus: 'expired' }));
+    await fireEvent.press(screen.getByRole('button', { name: "I'm joining" }));
+    expect(await screen.findByText('The deadline of this offer passed.')).toBeVisible();
+    expect(await screen.findByText('Your earlier request or offer expired.')).toBeVisible();
+  });
 });
 
 describe('organizer', () => {
@@ -163,6 +186,28 @@ describe('organizer', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Confirm removing Mert Demir' }));
     expect(await screen.findByText('Mert Demir was removed.')).toBeVisible();
     expect(backend.callsTo('POST', `${api}/join-requests/r1/remove`)).toHaveLength(1);
+  });
+
+  it('reloads join requests after declining even when listing updatedAt and placesLeft do not change', async () => {
+    const requestsPath = `${listingPath}/join-requests?status=pending&status=waitlisted&status=offered&pageSize=100`;
+    const backend = fakeApi({
+      ...me200,
+      [`GET ${listingPath}`]: open({ role: 'organizer' }),
+      [`GET ${requestsPath}`]: {
+        status: 200, body: { page: 1, pageSize: 100, totalItems: 1, items: [pending] },
+      },
+      [`GET ${listingPath}/participants`]: participants([]),
+      [`POST ${api}/join-requests/r1/reject`]: { status: 200, body: { ...pending, status: 'rejected' } },
+    });
+    await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+    expect(await screen.findByText('“Can I bring my dog?”')).toBeVisible();
+
+    // Backend reject() ilan updatedAt ve placesLeft değerini değiştirmez; yine de liste yenilenmelidir.
+    backend.set(`GET ${requestsPath}`, { status: 200, body: { page: 1, pageSize: 100, totalItems: 0, items: [] } });
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline Mert Demir' }));
+    expect(await screen.findByText("Mert Demir's request was declined.")).toBeVisible();
+    expect(await screen.findByText('No requests are waiting.')).toBeVisible();
+    expect(backend.callsTo('GET', requestsPath)).toHaveLength(2);
   });
 });
 

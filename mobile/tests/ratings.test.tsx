@@ -173,6 +173,19 @@ describe('after an activity', () => {
     expect(screen.getByRole('button', { name: 'Marked as a no-show by mistake?' })).toBeVisible();
   });
 
+  it('keeps rating open when windowOpen is true even if the device clock is ahead of windowClosesAt', async () => {
+    fakeApi({
+      ...login,
+      [`GET ${listingPath}`]: { status: 200, body: listing('participant') },
+      [`GET ${listingPath}/ratings/mine`]: {
+        status: 200,
+        body: { ...ratingTasks, windowOpen: true, windowClosesAt: '2020-01-01T00:00:00+03:00' },
+      },
+    });
+    await openActivity();
+    expect(await screen.findByRole('button', { name: 'Rate Ece Kaya' })).toBeVisible();
+  });
+
   it('lets the organizer mark a no-show and save attendance (US-39)', async () => {
     const backend = fakeApi({
       ...login,

@@ -123,3 +123,26 @@ it('loads more results and shows validation errors from the backend', async () =
   await fireEvent.changeText(screen.getByLabelText('Maximum cost per person (TRY)'), '5.5.5');
   expect(await screen.findByText('Enter a number.')).toBeVisible();
 });
+
+it('fetches once for Next 7 days without looping across re-renders', async () => {
+  const expectedEnd = new Date();
+  expectedEnd.setDate(expectedEnd.getDate() + 7);
+  expectedEnd.setHours(23, 59, 59, 0);
+  const weekPath = `${api}/listings?to=${encodeURIComponent(expectedEnd.toISOString())}&page=1&pageSize=20`;
+  const backend = fakeApi({
+    ...base,
+    [`GET ${api}/listings?page=1&pageSize=20`]: page([summary('l1', 'Morning hike')]),
+    [`GET ${weekPath}`]: page([summary('l2', 'Next week hike')]),
+  });
+  await renderRouter('./src/app', { initialUrl: '/' });
+  await screen.findByRole('link', { name: 'Morning hike' });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Filters' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Next 7 days' }));
+  expect(await screen.findByRole('link', { name: 'Next week hike' })).toBeVisible();
+
+  // Başka bir state değişimi yeniden render tetiklediğinde aynı tarih filtresi tekrar istek atmaz.
+  await fireEvent.changeText(screen.getByLabelText('Search activities'), 'a');
+  expect(screen.getByRole('link', { name: 'Next week hike' })).toBeVisible();
+  expect(backend.callsTo('GET', weekPath)).toHaveLength(1);
+});

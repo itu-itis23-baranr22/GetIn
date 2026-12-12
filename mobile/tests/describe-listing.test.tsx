@@ -68,6 +68,13 @@ describe('draft rules', () => {
   it('names the fields the organizer still has to fill', () => {
     expect(unfilledSummary(draft)).toBe('start time');
     expect(unfilledSummary({ ...draft, unfilledFields: ['locationQuery', 'categoryId', 'startTime'] })).toBe('meeting point, category');
+    expect(unfilledSummary({
+      ...draft,
+      startDate: '2026-12-10',
+      startTimeOfDay: '09:00',
+      startTime: null,
+      unfilledFields: ['startTime'],
+    })).toBe('future start time');
     expect(unfilledSummary({ ...draft, unfilledFields: [] })).toBeNull();
   });
 });
