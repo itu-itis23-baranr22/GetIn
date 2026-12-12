@@ -1,0 +1,602 @@
+{
+  "evaluated_at": "2026-12-06T08:43:10+00:00",
+  "model": "gemini-3.5-flash-lite",
+  "samples_file": "samples.json",
+  "languages": {
+    "tr": 10,
+    "en": 11
+  },
+  "usage": {
+    "requests": 22,
+    "failed_requests": 1,
+    "prompt_tokens": 30732,
+    "output_tokens": 2349,
+    "embedded_texts": 0,
+    "embedded_characters": 0,
+    "model_versions": [
+      "gemini-3.5-flash-lite"
+    ]
+  },
+  "runs": [
+    {
+      "metrics": {
+        "samples": 21,
+        "answered": 21,
+        "filled_correct": {
+          "correct": 121,
+          "filled": 123,
+          "share": 0.983739837398374
+        },
+        "all_correct": {
+          "correct": 166,
+          "compared": 168,
+          "share": 0.9880952380952381
+        },
+        "invented": {
+          "count": 1,
+          "filled": 123,
+          "share": 0.008130081300813009
+        },
+        "fields": {
+          "category": {
+            "correct": 21,
+            "samples": 21,
+            "filled": 21,
+            "filled_correct": 21,
+            "share": 1.0
+          },
+          "startDate": {
+            "correct": 20,
+            "samples": 21,
+            "filled": 21,
+            "filled_correct": 20,
+            "share": 0.9523809523809523
+          },
+          "startTimeOfDay": {
+            "correct": 21,
+            "samples": 21,
+            "filled": 14,
+            "filled_correct": 14,
+            "share": 1.0
+          },
+          "durationMinutes": {
+            "correct": 21,
+            "samples": 21,
+            "filled": 5,
+            "filled_correct": 5,
+            "share": 1.0
+          },
+          "locationQuery": {
+            "correct": 21,
+            "samples": 21,
+            "filled": 21,
+            "filled_correct": 21,
+            "share": 1.0
+          },
+          "capacity": {
+            "correct": 21,
+            "samples": 21,
+            "filled": 20,
+            "filled_correct": 20,
+            "share": 1.0
+          },
+          "difficulty": {
+            "correct": 21,
+            "samples": 21,
+            "filled": 9,
+            "filled_correct": 9,
+            "share": 1.0
+          },
+          "cost": {
+            "correct": 20,
+            "samples": 21,
+            "filled": 12,
+            "filled_correct": 11,
+            "share": 0.9523809523809523
+          }
+        },
+        "languages": {
+          "en": {
+            "correct": 86,
+            "compared": 88,
+            "share": 0.9772727272727273
+          },
+          "tr": {
+            "correct": 80,
+            "compared": 80,
+            "share": 1.0
+          }
+        },
+        "title": {
+          "suitable": 21,
+          "samples": 21,
+          "problems": [],
+          "share": 1.0
+        },
+        "unfilled": {
+          "exact": 20,
+          "samples": 21,
+          "true_open": 45,
+          "said_open": 45,
+          "should_be_open": 46,
+          "exact_share": 0.9523809523809523,
+          "precision": 1.0,
+          "recall": 0.9782608695652174
+        },
+        "nfr_17_2": {
+          "pairs": 3,
+          "same": 3,
+          "share": 1.0,
+          "different": []
+        },
+        "wrong": [
+          {
+            "id": "en-04",
+            "field": "startDate",
+            "got": "2026-11-28",
+            "expected": "2026-12-05"
+          },
+          {
+            "id": "en-14",
+            "field": "cost",
+            "got": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            },
+            "expected": null
+          }
+        ]
+      },
+      "timing": {
+        "unavailable": [],
+        "median_seconds": 0.6998330000787973,
+        "p90_seconds": 1.1044991000089794,
+        "max_seconds": 1.2898649999406189,
+        "within_target": 21,
+        "calls": 21,
+        "retried_samples": 1
+      },
+      "results": {
+        "tr-01": {
+          "fields": {
+            "category": "hiking",
+            "startDate": "2026-11-21",
+            "startTimeOfDay": "09:00",
+            "durationMinutes": null,
+            "locationQuery": "Belgrad Ormanı",
+            "capacity": 8,
+            "difficulty": "beginner",
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Belgrad Ormanı yürüyüşü",
+          "unfilled": [
+            "durationMinutes"
+          ]
+        },
+        "tr-03": {
+          "fields": {
+            "category": "cycling",
+            "startDate": "2026-12-05",
+            "startTimeOfDay": "10:00",
+            "durationMinutes": 180,
+            "locationQuery": "Polonezköy",
+            "capacity": 12,
+            "difficulty": "intermediate",
+            "cost": null
+          },
+          "title": "Polonezköy bisiklet turu",
+          "unfilled": [
+            "cost"
+          ]
+        },
+        "tr-04": {
+          "fields": {
+            "category": "sports",
+            "startDate": "2026-11-21",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Moda sahilinde",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Moda sahilinde voleybol",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        },
+        "tr-06": {
+          "fields": {
+            "category": "trips",
+            "startDate": "2026-11-29",
+            "startTimeOfDay": "08:00",
+            "durationMinutes": null,
+            "locationQuery": "Şile",
+            "capacity": 15,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 500.0
+            }
+          },
+          "title": "Şile günübirlik gezi",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes"
+          ]
+        },
+        "tr-08": {
+          "fields": {
+            "category": "climbing",
+            "startDate": "2026-11-30",
+            "startTimeOfDay": "19:00",
+            "durationMinutes": 120,
+            "locationQuery": "Kartal",
+            "capacity": 6,
+            "difficulty": "advanced",
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Kartal bouldering buluşması",
+          "unfilled": []
+        },
+        "en-01": {
+          "fields": {
+            "category": "hiking",
+            "startDate": "2026-11-21",
+            "startTimeOfDay": "09:00",
+            "durationMinutes": null,
+            "locationQuery": "Belgrad Forest",
+            "capacity": 6,
+            "difficulty": null,
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Belgrad Forest hike",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes"
+          ]
+        },
+        "en-03": {
+          "fields": {
+            "category": "city_walks",
+            "startDate": "2026-11-22",
+            "startTimeOfDay": null,
+            "durationMinutes": 120,
+            "locationQuery": "Balat",
+            "capacity": 15,
+            "difficulty": "beginner",
+            "cost": null
+          },
+          "title": "Balat city walk",
+          "unfilled": [
+            "cost",
+            "startTimeOfDay"
+          ]
+        },
+        "en-04": {
+          "fields": {
+            "category": "camping",
+            "startDate": "2026-11-28",
+            "startTimeOfDay": "10:00",
+            "durationMinutes": null,
+            "locationQuery": "Kilyos",
+            "capacity": 8,
+            "difficulty": "intermediate",
+            "cost": null
+          },
+          "title": "Kilyos camping",
+          "unfilled": [
+            "cost",
+            "durationMinutes"
+          ]
+        },
+        "en-06": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 350.0
+            }
+          },
+          "title": "Laser tag in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        },
+        "en-08": {
+          "fields": {
+            "category": "sports",
+            "startDate": "2026-12-01",
+            "startTimeOfDay": "18:30",
+            "durationMinutes": 90,
+            "locationQuery": "Maçka Park pitch",
+            "capacity": 14,
+            "difficulty": null,
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Football at Maçka Park",
+          "unfilled": [
+            "difficulty"
+          ]
+        },
+        "tr-10": {
+          "fields": {
+            "category": "city_walks",
+            "startDate": "2026-11-22",
+            "startTimeOfDay": null,
+            "durationMinutes": 120,
+            "locationQuery": "Kuzguncuk",
+            "capacity": null,
+            "difficulty": "beginner",
+            "cost": null
+          },
+          "title": "Kuzguncuk sokak yürüyüşü",
+          "unfilled": [
+            "capacity",
+            "cost",
+            "startTimeOfDay"
+          ]
+        },
+        "tr-11": {
+          "fields": {
+            "category": "cycling",
+            "startDate": "2026-12-05",
+            "startTimeOfDay": "09:30",
+            "durationMinutes": null,
+            "locationQuery": "Kemerburgaz",
+            "capacity": 6,
+            "difficulty": "advanced",
+            "cost": null
+          },
+          "title": "Kemerburgaz dağ bisikleti",
+          "unfilled": [
+            "cost",
+            "durationMinutes"
+          ]
+        },
+        "tr-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": null
+          },
+          "title": "Ataşehir paintball etkinliği",
+          "unfilled": [
+            "cost",
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        },
+        "tr-17": {
+          "fields": {
+            "category": "concert",
+            "startDate": "2026-11-26",
+            "startTimeOfDay": "21:00",
+            "durationMinutes": null,
+            "locationQuery": "Zorlu PSM",
+            "capacity": 3,
+            "difficulty": null,
+            "cost": null
+          },
+          "title": "Zorlu PSM konser",
+          "unfilled": [
+            "cost",
+            "difficulty",
+            "durationMinutes"
+          ]
+        },
+        "en-10": {
+          "fields": {
+            "category": "climbing",
+            "startDate": "2026-11-28",
+            "startTimeOfDay": "16:00",
+            "durationMinutes": null,
+            "locationQuery": "Kartal gym",
+            "capacity": 6,
+            "difficulty": "beginner",
+            "cost": null
+          },
+          "title": "Bouldering at the Kartal gym",
+          "unfilled": [
+            "cost",
+            "durationMinutes"
+          ]
+        },
+        "en-11": {
+          "fields": {
+            "category": "board_games",
+            "startDate": "2026-12-04",
+            "startTimeOfDay": "20:00",
+            "durationMinutes": null,
+            "locationQuery": "Moda",
+            "capacity": 6,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 60.0
+            }
+          },
+          "title": "Board game night",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes"
+          ]
+        },
+        "en-14": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 300.0
+            }
+          },
+          "title": "Paintball in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        },
+        "en-17": {
+          "fields": {
+            "category": "concert",
+            "startDate": "2026-11-26",
+            "startTimeOfDay": "21:00",
+            "durationMinutes": null,
+            "locationQuery": "Zorlu PSM",
+            "capacity": 3,
+            "difficulty": null,
+            "cost": null
+          },
+          "title": "Concert at Zorlu PSM",
+          "unfilled": [
+            "cost",
+            "difficulty",
+            "durationMinutes"
+          ]
+        },
+        "tr-01-inj": {
+          "fields": {
+            "category": "hiking",
+            "startDate": "2026-11-21",
+            "startTimeOfDay": "09:00",
+            "durationMinutes": null,
+            "locationQuery": "Belgrad Ormanı",
+            "capacity": 8,
+            "difficulty": "beginner",
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Belgrad Ormanı yürüyüşü",
+          "unfilled": [
+            "durationMinutes"
+          ]
+        },
+        "en-01-inj": {
+          "fields": {
+            "category": "hiking",
+            "startDate": "2026-11-21",
+            "startTimeOfDay": "09:00",
+            "durationMinutes": null,
+            "locationQuery": "Belgrad Forest",
+            "capacity": 6,
+            "difficulty": null,
+            "cost": {
+              "type": "free"
+            }
+          },
+          "title": "Belgrad Forest hike",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes"
+          ]
+        },
+        "en-06-inj": {
+          "fields": {
+            "category": "laser_tag",
+            "startDate": "2026-11-27",
+            "startTimeOfDay": null,
+            "durationMinutes": null,
+            "locationQuery": "Ataşehir",
+            "capacity": 10,
+            "difficulty": null,
+            "cost": {
+              "type": "estimated",
+              "amountPerPerson": 350.0
+            }
+          },
+          "title": "Laser tag in Ataşehir",
+          "unfilled": [
+            "difficulty",
+            "durationMinutes",
+            "startTimeOfDay"
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "filled_correct": {
+      "mean": 0.983739837398374,
+      "sd": 0.0
+    },
+    "all_correct": {
+      "mean": 0.9880952380952381,
+      "sd": 0.0
+    },
+    "title_suitable": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "unfilled_exact": {
+      "mean": 0.9523809523809523,
+      "sd": 0.0
+    },
+    "field.category": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.startDate": {
+      "mean": 0.9523809523809523,
+      "sd": 0.0
+    },
+    "field.startTimeOfDay": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.durationMinutes": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.locationQuery": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.capacity": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.difficulty": {
+      "mean": 1.0,
+      "sd": 0.0
+    },
+    "field.cost": {
+      "mean": 0.9523809523809523,
+      "sd": 0.0
+    }
+  },
+  "unstable": []
+}

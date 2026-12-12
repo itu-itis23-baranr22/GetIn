@@ -1,0 +1,141 @@
+# GetIn Web
+
+Vite + React + TypeScript web istemcisi. Arayüz Tailwind CSS v4 ve shadcn/ui tarzı bileşenlerle, yönlendirme React Router ile yapılır.
+
+## Gereksinimler
+
+- Node.js **22.22.2+ ya da 24.15+**. Vite 8 22.12+ ister; testlerdeki jsdom 31 ve undici daha yenisini
+  ister, eski sürümde `npm test` başlamaz.
+
+## Çalıştırma
+
+Docker ile (repo kökünden):
+
+```bash
+docker compose up web
+```
+
+Yerelde:
+
+```bash
+cd web
+npm ci
+npm run dev        # http://localhost:5173
+```
+
+API adresi `VITE_API_URL` ortam değişkeninden okunur (varsayılan `http://localhost:8000`, sonuna `/api/v1` eklenmez).
+Backend uçları `/api/v1` altındadır (`API_PREFIX`, `src/lib/env.ts`); `/health` bunun dışındadır.
+
+## Komutlar
+
+| Komut | Açıklama |
+|---|---|
+| `npm run dev` | Geliştirme sunucusu |
+| `npm run build` | Tip kontrolü (`tsc -b`) + üretim derlemesi |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest testlerini bir kez çalıştırır (CI için) |
+| `npm run test:watch` | Vitest izleme modu |
+
+## Klasör yapısı
+
+```
+src/
+  pages/        Rota başına bir sayfa bileşeni (HomePage, LoginPage, RegisterPage, ProfilePage …)
+  components/   Tekrar kullanılan UI bileşenleri (shadcn/ui bileşenleri de ui/ altına)
+  layouts/      Sayfa iskeletleri (MainLayout: navbar + içerik + footer)
+  routes/       Rota tanımları (routes.tsx), ProtectedRoute ve GuestRoute
+  auth/         Oturum durumu: AuthProvider, useAuth
+  hooks/        Özel React hook'ları (useTheme, useApiHealth …)
+  lib/          API istemcisi (api.ts), oturum saklama (auth-storage.ts), auth uçları (auth-api.ts),
+                hata ayrıştırma (problem.ts), form doğrulama (validation.ts), ortam değişkenleri (env.ts)
+  mocks/        MSW mock handler'ları — #20 (WBS-1.2)
+  assets/       Görseller, fontlar
+  test/         Vitest kurulumu (setup.ts) ve test yardımcıları (utils.tsx)
+```
+
+## Arayüz ve tema
+
+- Renkler, yuvarlaklık ve fontlar `src/index.css` başındaki **tasarım token'larında** tutulur
+  (`--primary`, `--background`, `--card` …). Bileşenlerde `bg-primary`, `text-muted-foreground`
+  gibi anlamsal Tailwind sınıfları kullanılır; renk değiştirmek için yalnızca token'ları düzenleyin.
+- **Koyu tema varsayılandır.** Açık tema `<html>` üzerindeki `light` sınıfıyla açılır; navbar'daki
+  düğme (`ThemeToggle`, `useTheme`) bunu değiştirir ve seçimi `localStorage`'da (`getin-theme`) saklar.
+  `index.html` içindeki küçük script kayıtlı temayı sayfa çizilmeden uygular (titremeyi önler).
+- Başlıklarda Fraunces (serif), gövdede Inter kullanılır (`@fontsource-variable`).
+- Yeni shadcn/ui bileşeni eklemek için `components.json` hazırdır: `npx shadcn@latest add <bileşen>`
+  (bileşenler `src/components/ui/` altına gelir).
+- Arayüz metinleri İngilizcedir.
+
+## Kimlik doğrulama
+
+- `AuthProvider` (`src/auth/`) uygulamayı sarar; `useAuth()` ile `status` (`loading` | `authenticated` |
+  `anonymous`), `user`, `signIn`, `signUp` ve `signOut` kullanılır.
+- Giriş/kayıt yanıtındaki token hem bellekte hem `localStorage`'da (`getin-auth`) saklanır; depolama
+  kapalıysa (gizli sekme vb.) oturum sayfa açık kaldığı sürece bellekte çalışır. Sayfa yenilenince
+  `GET /users/me` ile doğrulanır.
+- `apiFetch` kayıtlı token varsa isteğe `Authorization: Bearer` ekler. Backend hataları
+  (`application/problem+json`) `@/lib/problem` ile ayrıştırılır: `errorMessage`, `fieldErrorMap`.
+- Rotalar:
+  - `/login`, `/register`, `/forgot-password`: yalnızca giriş yapmamışlar için (`GuestRoute`).
+  - `/profile` (kendi profilin), `/profile/edit` (profil düzenleme) ve `/users/:userId` (başkasının
+    herkese açık profili): yalnızca girişliler için (`ProtectedRoute`; girişten sonra istenen sayfaya
+    dönülür). Kendi kimliğinle `/users/:userId` açarsan `/profile`'a yönlendirilirsin.
+  - `/reset-password?token=…`: e-postadaki şifre sıfırlama bağlantısı (backend `FRONTEND_URL` + bu yol);
+    oturum açık olsun olmasın açılır. `/privacy`: kayıt ekranından bağlanan gizlilik bildirimi (herkese açık).
+  Yeni korumalı sayfa eklemek için rotayı `routes.tsx` içinde `ProtectedRoute` altına koyun.
+- Profil düzenleme: `PATCH /users/me` ile yalnızca değişen alanlar gider; `interests` gönderilirse listenin
+  tamamı değişir. Kategoriler `GET /categories`'den gelir, aynı kategori iki kez seçilemez (en fazla 20).
+  Yanıttaki kullanıcı `useAuth().updateUser` ile oturuma yazılır. İncelemedeki bio (`bioStatus: under_review`)
+  sahibine gösterilir, başkalarına gösterilmez.
+- Şifre sıfırlama: `/forgot-password` adres kayıtlı olsun olmasın aynı onay mesajını gösterir. Başarılı
+  `POST /auth/password-reset/confirm` sonrası bu cihazdaki oturum `useAuth().discardSession` ile temizlenir
+  ve kullanıcı `/login`'e mesajla yönlendirilir; `RESET_TOKEN_INVALID` için yeni bağlantı istenir.
+- Okul e-postası doğrulama (US-07): `/profile/verify` (korumalı) adrese 24 saat geçerli link gönderir
+  (`POST /users/me/student-verification`); form, bekleyen link ve doğrulanmış durumlarını gösterir.
+  `/verify-student?token=…` e-postadaki linktir (backend `FRONTEND_URL` + bu yol), giriş yapmadan da açılır
+  ve `POST /student-verification/confirm` ile onaylar. Süresi dolmuş, kullanılmış ya da yenisi istendiği için
+  geçersiz olan link "Link invalid" gösterir. Rozet profilde ve herkese açık profilde görünür.
+- Moderatör bio'yu kaldırdıysa (`bioStatus: removed`) profilde ve düzenleme ekranında bilgi notu çıkar.
+- Hesap silme backend'de hazırdır (`DELETE /users/me`), web'de henüz yok; ayrı bir işte eklenecek.
+- Oturum, token'ın süresi dolduğu anda (istek beklemeden) kapanır. Ayrıca herhangi bir istek `401` ya da
+  `403 ACCOUNT_SUSPENDED` alırsa, istekte token olsun olmasın, kullanıcı oturum açıkken çıkış yapmış
+  sayılır ve girişe yönlendirilir; oturum yokken gelen `401` (ör. giriş formunda yanlış şifre) durumu
+  değiştirmez. Karar `AuthProvider`'da oturum durumuna göre verilir (`setUnauthorizedHandler`).
+- Testlerde `@/test/utils`: `renderApp('/yol')` uygulamayı rotalarıyla çizer, `stubApi({ 'POST /auth/login': … })`
+  sahte backend kurar, `startSignedIn()` kayıtlı oturum varmış gibi başlatır.
+
+- İçe aktarmalarda `@/` takma adı `src/`'yi gösterir: `import { apiFetch } from '@/lib/api'`.
+- Testler test ettikleri dosyanın yanında durur: `api.ts` → `api.test.ts`.
+- Backend'e istekler `@/lib/api` içindeki `apiFetch` ile atılır; 2xx dışı yanıtlarda `ApiError` (status + body) fırlatır.
+
+## İlanlar (#30)
+
+- Rotalar: `/listings/new` (oluşturma) ve `/listings/:listingId/edit` (düzenleme) yalnızca girişliler için;
+  `/listings/:listingId` (ilan detayı) herkese açık. Menüde girişliler için "Create listing" düğmesi var.
+- Form (`ListingForm`) oluşturma ve düzenlemede ortaktır; doğrulama ve dönüşümler `@/lib/listing-form`'da,
+  uçlar `@/lib/listings-api`'de. Sınırlar backend'deki `app/schemas/listing.py` ile aynıdır.
+- Zaman her zaman İstanbul saatidir (sabit UTC+3): `datetime-local` değeri `+03:00` ile gönderilir ve
+  gösterim `Europe/Istanbul` ile yapılır, tarayıcının saat dilimi önemsizdir.
+- Buluşma noktası Leaflet (react-leaflet) haritasına tıklanarak seçilir; harita OpenStreetMap
+  karolarını kullanır ve yalnızca formu açan sayfada yüklenir (`lazy`). Tam nokta API'den yalnızca
+  organizatöre ve onaylı katılımcılara döner; diğerleri ilçeyi görür (FR-13).
+- Düzenlemede `PATCH` ile yalnızca değişen alanlar gider; kitle değişirse `restrictedUniversityId` de gönderilir.
+  Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
+- Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
+  ilan örnekleri `@/test/listings`'te.
+
+## Katılım ve bildirimler (#44)
+
+- İlan detayında katılımcı tarafı `JoinPanel`, organizatör tarafı `OrganizerPanel`'dir; uçlar `@/lib/participation-api`.
+  İstek mesajı isteğe bağlıdır (en fazla 300 karakter); sonuç ilanın katılım moduna göre `pending`, `approved`
+  ya da (doluysa) `waitlisted` olur. Her işlemden sonra ilan yeniden istenir: onaylanan kullanıcı tam buluşma
+  noktasını ancak yeni yanıtla görür (FR-13). Bekleme listesi sırası ve teklif süresi ilan yanıtında olmadığı
+  için `GET /users/me/join-requests`'ten bulunur.
+- İlan detayı oturum durumu ve kullanıcıya bağlıdır: oturum kapanınca (süre dolması, askıya alma) ya da hesap
+  değişince yeniden yüklenir; işlem sürerken oturum değişirse sonucu yok sayılır.
+- `/my-requests` (isteklerim; yaklaşan / tümü, sayfalı) ve `/notifications` (bildirimler; okunmamış filtresi,
+  tekil ve toplu okundu işaretleme, 20'şer sayfa) yalnızca girişliler içindir.
+- Navbar okunmamış bildirim sayısını `useUnreadCount` ile gösterir; bir sayfa okundu işaretleyince
+  `notifyNotificationsChanged()` çağırır, sayı yenilenir.
+- Testlerde katılım örnekleri `@/test/listings`'te (`joinRequest`, `viewerWith`). `stubApi` anahtarı sorgu
+  dizgisiyle tam eşleşmezse yolun kendisine bakar (`'GET /notifications'`).
