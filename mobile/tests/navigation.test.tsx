@@ -5,7 +5,7 @@ const destinations = [
   ['Discover', '/', 'Explore nearby activities here soon.'],
   ['My Activities', '/my-activities', 'Activities you organize or join will appear here.'],
   ['Notifications', '/notifications', 'Updates about your activities will appear here.'],
-  ['Profile', '/profile', 'Your profile details will appear here.'],
+  ['Profile', '/profile', 'Email'],
 ] as const;
 
 it('opens Discover with four accessible tabs', async () => {
