@@ -3,7 +3,9 @@ import {
   EMPTY_LISTING,
   isoToIstanbul,
   istanbulToIso,
+  joinStart,
   mapServerErrors,
+  splitStart,
   toCreateInput,
   toUpdateInput,
   validateListing,
@@ -71,6 +73,25 @@ describe('validateListing', () => {
       'The start time must be in the future.',
     )
     expect(validateListing({ ...VALID, start: '2026-12-04T12:01' }, NOW).start).toBeUndefined()
+  })
+
+  it('tarih ya da saat eksikse hangisinin eksik olduğunu söyler', () => {
+    expect(validateListing({ ...VALID, start: '' }, NOW).start).toBe('Choose the date and time.')
+    expect(validateListing({ ...VALID, start: '2026-12-10T' }, NOW).start).toBe(
+      'Choose the start time.',
+    )
+    expect(validateListing({ ...VALID, start: 'T09:00' }, NOW).start).toBe('Choose the date.')
+  })
+})
+
+describe('splitStart / joinStart', () => {
+  it('başlangıcı tarih ve saat parçalarına ayırır ve geri birleştirir', () => {
+    expect(splitStart('2026-12-10T09:00')).toEqual({ date: '2026-12-10', time: '09:00' })
+    expect(splitStart('2026-12-10T')).toEqual({ date: '2026-12-10', time: '' })
+    expect(splitStart('')).toEqual({ date: '', time: '' })
+    expect(joinStart('2026-12-10', '09:00')).toBe('2026-12-10T09:00')
+    expect(joinStart('', '09:00')).toBe('T09:00')
+    expect(joinStart('', '')).toBe('')
   })
 })
 

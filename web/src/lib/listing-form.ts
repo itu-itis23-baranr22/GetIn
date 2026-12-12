@@ -41,7 +41,10 @@ export interface ListingFormValues {
   title: string
   categoryId: string
   description: string
-  /** `datetime-local` değeri, İstanbul saatiyle: `2026-12-10T09:00`. */
+  /**
+   * Başlangıç, İstanbul saatiyle: `2026-12-10T09:00`. Tarih ve saat ayrı girilir; biri henüz
+   * seçilmediyse o parça boştur (`2026-12-10T`, `T09:00`), ikisi de boşsa değer `''`.
+   */
   start: string
   durationMinutes: string
   capacity: string
@@ -79,12 +82,12 @@ export const EMPTY_LISTING: ListingFormValues = {
 // İstanbul'da yaz saati yok: sabit UTC+3 (Requirements Spec, NFR notları).
 const ISTANBUL_OFFSET_MS = 3 * 60 * 60 * 1000
 
-/** `datetime-local` değerini (İstanbul saati) ISO 8601'e çevirir: `…T09:00:00+03:00`. */
+/** Formun başlangıç değerini (İstanbul saati) ISO 8601'e çevirir: `…T09:00:00+03:00`. */
 export function istanbulToIso(local: string): string {
   return `${local.length === 16 ? `${local}:00` : local}+03:00`
 }
 
-/** API'nin zamanını `datetime-local` değerine (İstanbul saati) çevirir. */
+/** API'nin zamanını formun başlangıç değerine (İstanbul saati) çevirir. */
 export function isoToIstanbul(iso: string): string {
   return new Date(new Date(iso).getTime() + ISTANBUL_OFFSET_MS).toISOString().slice(0, 16)
 }
@@ -92,6 +95,17 @@ export function isoToIstanbul(iso: string): string {
 /** Formun en erken başlangıcı (`min`): şu an, İstanbul saatiyle. */
 export function nowInIstanbul(now: Date = new Date()): string {
   return isoToIstanbul(now.toISOString())
+}
+
+/** `start` değerini tarih (`2026-12-10`) ve saat (`09:00`) parçalarına ayırır; parça boş olabilir. */
+export function splitStart(start: string): { date: string; time: string } {
+  const [date = '', time = ''] = start.split('T')
+  return { date, time }
+}
+
+/** Tarih ve saat parçalarını `start` değerinde birleştirir; ikisi de boşsa `''`. */
+export function joinStart(date: string, time: string): string {
+  return date || time ? `${date}T${time}` : ''
 }
 
 function wholeNumber(value: string): number | null {
@@ -111,7 +125,10 @@ export function validateListing(values: ListingFormValues, now: Date = new Date(
   else if (description.length > DESCRIPTION_MAX) {
     errors.description = `Description must be at most ${DESCRIPTION_MAX} characters.`
   }
-  if (!values.start) errors.start = 'Choose the date and time.'
+  const start = splitStart(values.start)
+  if (!start.date && !start.time) errors.start = 'Choose the date and time.'
+  else if (!start.date) errors.start = 'Choose the date.'
+  else if (!start.time) errors.start = 'Choose the start time.'
   else if (new Date(istanbulToIso(values.start)).getTime() <= now.getTime()) {
     errors.start = 'The start time must be in the future.'
   }

@@ -36,9 +36,8 @@ async function fillValidForm() {
   await userEvent.type(screen.getByLabelText('Title'), 'Belgrad Forest walk')
   await userEvent.selectOptions(screen.getByLabelText('Category'), HIKING)
   await userEvent.type(screen.getByLabelText('Description'), 'An easy 8 km loop.')
-  fireEvent.change(screen.getByLabelText('Start (Istanbul time)'), {
-    target: { value: '2027-01-10T09:00' },
-  })
+  fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-10' } })
+  fireEvent.change(screen.getByLabelText('Start time (Istanbul)'), { target: { value: '09:00' } })
   await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
   await userEvent.type(screen.getByLabelText('Meeting point description'), 'Neşet Suyu entrance')
 }

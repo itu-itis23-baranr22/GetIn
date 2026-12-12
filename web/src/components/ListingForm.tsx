@@ -14,9 +14,11 @@ import {
   DURATION_MAX,
   DURATION_MIN,
   JOIN_MODE_LABEL,
+  joinStart,
   mapServerErrors,
   nowInIstanbul,
   REQUIREMENTS_MAX,
+  splitStart,
   validateListing,
   type ListingFormErrors,
   type ListingFormValues,
@@ -148,6 +150,9 @@ export default function ListingForm({
   }
 
   const fieldId = (field: keyof ListingFormValues) => `${id}-${field}`
+  const start = splitStart(values.start)
+  // Yalnızca saat eksikse hata saat alanının altında, diğer durumlarda tarih alanının altında.
+  const startErrorOnTime = Boolean(start.date) && !start.time
 
   return (
     <form onSubmit={handleSubmit} noValidate className="grid gap-5">
@@ -198,15 +203,26 @@ export default function ListingForm({
         />
       </FieldShell>
 
+      {/* Tarih ve saat ayrı: biri belli, diğeri değilken de (ör. açıklamadan gelen tarih) tutulabilsin. */}
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField
-          label="Start (Istanbul time)"
-          type="datetime-local"
-          min={nowInIstanbul()}
-          value={values.start}
-          onChange={(event) => update('start', event.target.value)}
-          error={errors.start}
+          label="Date"
+          type="date"
+          min={nowInIstanbul().slice(0, 10)}
+          value={start.date}
+          onChange={(event) => update('start', joinStart(event.target.value, start.time))}
+          error={startErrorOnTime ? undefined : errors.start}
         />
+        <TextField
+          label="Start time (Istanbul)"
+          type="time"
+          value={start.time}
+          onChange={(event) => update('start', joinStart(start.date, event.target.value))}
+          error={startErrorOnTime ? errors.start : undefined}
+        />
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
         <TextField
           label="Duration (minutes)"
           type="number"
@@ -217,9 +233,6 @@ export default function ListingForm({
           onChange={(event) => update('durationMinutes', event.target.value)}
           error={errors.durationMinutes}
         />
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
         <TextField
           label="Capacity"
           type="number"
@@ -231,23 +244,24 @@ export default function ListingForm({
           onChange={(event) => update('capacity', event.target.value)}
           error={errors.capacity}
         />
-        <FieldShell id={fieldId('difficulty')} label="Difficulty" error={errors.difficulty}>
-          <select
-            id={fieldId('difficulty')}
-            className={SELECT_CLASS}
-            value={values.difficulty}
-            onChange={(event) =>
-              update('difficulty', event.target.value as ListingFormValues['difficulty'])
-            }
-          >
-            {Object.entries(DIFFICULTY_LABEL).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </FieldShell>
       </div>
+
+      <FieldShell id={fieldId('difficulty')} label="Difficulty" error={errors.difficulty}>
+        <select
+          id={fieldId('difficulty')}
+          className={SELECT_CLASS}
+          value={values.difficulty}
+          onChange={(event) =>
+            update('difficulty', event.target.value as ListingFormValues['difficulty'])
+          }
+        >
+          {Object.entries(DIFFICULTY_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </FieldShell>
 
       <FieldShell
         id={fieldId('requirements')}
