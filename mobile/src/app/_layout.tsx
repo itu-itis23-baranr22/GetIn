@@ -2,6 +2,10 @@ import { Stack } from 'expo-router';
 import { AuthProvider } from '../auth/AuthProvider';
 import { theme } from '../theme';
 
+/**
+ * Kök yığın: alt sekmeler `(tabs)` grubunda; etkinlik ve profil ayrıntıları sekmelerin üzerine
+ * geri tuşuyla açılır.
+ */
 export default function RootLayout() {
   return (
     <AuthProvider>
@@ -13,6 +17,8 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="activity/[id]" options={{ title: 'Activity' }} />
+        <Stack.Screen name="users/[id]" options={{ title: 'Profile' }} />
         <Stack.Screen name="privacy" options={{ title: 'Privacy notice' }} />
       </Stack>
     </AuthProvider>

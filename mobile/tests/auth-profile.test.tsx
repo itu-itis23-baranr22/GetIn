@@ -14,6 +14,13 @@ jest.mock('expo-secure-store', () => ({
 const api = '/api/v1';
 const tokenKey = 'getin.accessToken';
 const session = authResponses.login.success.body;
+// Profil sekmesi girişten sonra engellediğim kullanıcıları da yükler (#47).
+const noBlocks = {
+  [`GET ${api}/users/me/blocks?page=1&pageSize=50`]: {
+    status: 200,
+    body: { items: [], totalItems: 0, page: 1, pageSize: 50 },
+  },
+};
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -21,7 +28,7 @@ beforeEach(() => {
 });
 
 it('signs in using the API and saves the returned token', async () => {
-  const backend = fakeApi({ [`POST ${api}/auth/login`]: authResponses.login.success });
+  const backend = fakeApi({ ...noBlocks, [`POST ${api}/auth/login`]: authResponses.login.success });
   await renderRouter('./src/app', { initialUrl: '/profile' });
   await fireEvent.changeText(await screen.findByLabelText('Email'), session.user.email);
   await fireEvent.changeText(screen.getByLabelText('Password'), 'fixture-only-password');
@@ -36,6 +43,7 @@ it('signs in using the API and saves the returned token', async () => {
 
 it('requires both confirmations before registering and stores only the access token', async () => {
   const backend = fakeApi({
+    ...noBlocks,
     [`POST ${api}/auth/register`]: { status: 201, body: session },
   });
   await renderRouter('./src/app', { initialUrl: '/profile' });
@@ -61,6 +69,7 @@ it('restores the session before loading the profile, updates interests and clear
   const category = { id: 'hiking', name: 'Hiking', description: '' };
   jest.mocked(getItemAsync).mockResolvedValue(session.accessToken);
   const backend = fakeApi({
+    ...noBlocks,
     [`GET ${api}/users/me`]: { status: 200, body: session.user },
     [`GET ${api}/categories`]: { status: 200, body: { items: [category] } },
     [`PATCH ${api}/users/me`]: {
