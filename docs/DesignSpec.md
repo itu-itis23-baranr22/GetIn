@@ -10,23 +10,14 @@
 | **Group name / number** | Iterate |
 | **Group members** | Elif Işıl Özhan — 150230035, Aleyna Polat — 150220058, Elif Züleyha Taçyıldız — 150220074, Hakan Taha Işık — 150220047, Rojhat Baran — 150220048, AI Agent |
 | **Instructor** | Muhammet Alpaslan Tavukçu |
-| **Submission date** | |
+| **Submission date** | 2026-12-12 |
 | **Document version** | 1.0 |
 
 **Revision history**
 
 | Version | Date | Changes |
 |---|---|---|
-| 1.0 | | First release. |
-
-<!--
-Working notes for the team. Delete this comment and every "Owner" comment before the release.
-- Each member writes their own sections and commits them from their own account to the docs/design-spec branch.
-- Run `git pull` before you start and before you push; edit only your own sections.
-- Write each piece of information once. Link to the Requirements Specification (FR/NFR/UC IDs), the API contract (docs/api/openapi.yaml) and the Test Specification instead of copying from them.
-- Describe how the system is built here; what the system does stays in the Requirements Specification.
-- Diagrams: Mermaid code blocks.
--->
+| 1.0 | 2026-12-12 | First release. |
 
 ---
 
@@ -43,18 +34,17 @@ What the system does is defined in the Requirements Specification and is not rep
 | Document | Version and location | Used for |
 |---|---|---|
 | Project Charter | `charter-v1.0` | Scope, technology choices |
-| Project Plan | `project-plan-v1.0`, [`ProjectPlan.md`](ProjectPlan.md) | WBS activities, risks (R-xx), deliverables (D-xx) |
-| Requirements Specification | v1.1, [`RequirementsSpec.md`](RequirementsSpec.md) (`requirements-spec-v1.0`, revision in [PR #17](https://github.com/itu-itis23-baranr22/GetIn/pull/17)) | FR, NFR and UC identifiers; acceptance scenarios in `tests/features/` |
+| Project Plan | v1.2, [`ProjectPlan.md`](ProjectPlan.md) | WBS activities, risks (R-xx), deliverables (D-xx) |
+| Requirements Specification | v1.1, [`RequirementsSpec.md`](RequirementsSpec.md) (merged via [PR #17](https://github.com/itu-itis23-baranr22/GetIn/pull/17)) | FR, NFR and UC identifiers; acceptance scenarios in `tests/features/` |
 | Requirements Analysis | v1.0, `RequirementsAnalysis.md` (`requirements-analysis-v1.0`, [PR #87](https://github.com/itu-itis23-baranr22/GetIn/pull/87)) | Domain model, data flow and state diagrams |
 | API contract | `docs/api/openapi.yaml` ([PR #62](https://github.com/itu-itis23-baranr22/GetIn/pull/62)) | Request and response schemas, error codes |
-| Deployment guide | `docs/deployment.md` on `develop` | Setup of Render, Neon and Vercel |
-| Test Specification | `TestSpec.md` (week 12) | Test cases, including the evaluation of the AI components |
+| Deployment guide | [`deployment.md`](deployment.md) | Setup of Render, Neon and Vercel |
+| AI evaluation | [`ai-evaluation.md`](ai-evaluation.md) ([PR #113](https://github.com/itu-itis23-baranr22/GetIn/pull/113)) | Empirical evaluation of moderation, listing extraction and recommendations |
+| Software Test Report | `SoftwareTestReport.md` (due 2026-12-21, #55) | Test plan, executed test cases, coverage, E2E and AI evaluation results |
 
 ---
 
 ## 2. Architecture
-
-<!-- Owner: Elif Işıl Özhan. -->
 
 ### 2.1 Architectural style and rationale
 
@@ -72,7 +62,7 @@ The decisive reason is consistency: a place must never be given to two people (F
 
 ### 2.2 Component view
 
-Dashed lines are not on `develop` yet: in review (pull request number) or planned.
+All backend modules and external integrations below are implemented on `develop` as of 2026-12-12.
 
 ```mermaid
 flowchart TB
@@ -95,7 +85,7 @@ flowchart TB
             Board["Message board"]
             Notify["Notifications"]
             Jobs["Background jobs"]
-            Ratings["Ratings and blocking<br/>(in review, #104)"]
+            Ratings["Ratings and blocking"]
         end
         subgraph AI[" "]
             direction TB
@@ -115,13 +105,10 @@ flowchart TB
     Mobile -->|"HTTPS, REST /api/v1"| API
     API -->|"SQL"| DB
     API -->|"moderation, embeddings,<br/>extraction"| Gemini
-    API -.->|"push (in review, #86)"| Push
+    API -->|"push"| Push
     API -->|"verification and reset links"| Mail
-    Web -.->|"in review, #105, #116"| Map
-    Mobile -.->|"planned"| Map
-
-    classDef pending stroke-dasharray: 5 5
-    class Ratings pending
+    Web -->|"tiles"| Map
+    Mobile -->|"tiles"| Map
 ```
 
 | Component | Responsibility | Requirements |
@@ -137,12 +124,12 @@ flowchart TB
 | Message board | Messages of organizer and approved participants | FR-30–FR-32 |
 | Notifications | In-app notifications, push queue, preferences, reminders | FR-27–FR-29 |
 | Background jobs | Time-based work in the API process (Section 7.4) | FR-25, FR-28, FR-29 |
-| Ratings and blocking | Attendance, ratings, trust score, blocking, no-show disputes (in review, [PR #104](https://github.com/itu-itis23-baranr22/GetIn/pull/104)) | FR-33–FR-38, FR-54, FR-57 |
+| Ratings and blocking | Attendance, ratings, trust score, blocking, no-show disputes ([PR #104](https://github.com/itu-itis23-baranr22/GetIn/pull/104)) | FR-33–FR-38, FR-54, FR-57 |
 | Content moderation and moderator tools | Checks of listings, messages and bios; reports with their reporters, queue, suspensions and the list of suspended users | FR-44–FR-50 |
 | Recommendations | Ranking by stored pgvector embeddings | FR-39, FR-40 |
 | Natural-language listing extraction | Fills the listing form from a description | FR-41–FR-43 |
 
-External services are described in Section 7.1. Emails are sent through Brevo ([PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)). Until [PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86) is merged, push messages are only written to the log.
+External services are described in Section 7.1. Emails are sent through Brevo ([PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)) and mobile pushes through Expo Push Service ([PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86)).
 
 ### 2.3 Backend layers
 
@@ -431,12 +418,19 @@ same transaction.
 
 **Places of a suspended user.** When a user is suspended or banned, their own upcoming listings are cancelled (FR-50.2). Their requests and places in other users' upcoming activities follow one rule, applied with the listing row locked: if the user will still be suspended at the start, the request ends as `withdrawn` without a penalty and the place is offered to the waitlist; otherwise the place and the waitlist position are kept. No offer is made to a user while they are suspended. The rule is also applied when a suspension is extended or an activity is moved.
 
-#### 3.3.7 Later work
+#### 3.3.7 Ratings, blocking, clubs, embeddings and push delivery (#90, #95, #104, #86)
 
-- Attendance, ratings, no-show disputes and user blocks (WBS 11.1 / 15.1).
-- Club membership requests, official club events and the foreign key for `listings.club_id` (WBS 7.1), merged in [PR #95](https://github.com/itu-itis23-baranr22/GetIn/pull/95).
-- No-show disputes in the moderation queue (WBS 11.1).
-- `listing_embeddings` and `category_embeddings` with pgvector (`vector(768)`), merged in [PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) (see [Section 6.1](#61-recommendation-engine)).
+| Table | Purpose and constraints |
+|---|---|
+| `listing_embeddings`, `category_embeddings` | pgvector `vector(768)` embeddings with model name and text hash for recommendation ranking ([PR #90](https://github.com/itu-itis23-baranr22/GetIn/pull/90); see [Section 6.1](#61-recommendation-engine)). |
+| `club_membership_requests` | Pending/decided student requests to join a club, with a partial unique index limiting one pending request per user and club; `listings.club_id` carries a foreign key to `clubs` ([PR #95](https://github.com/itu-itis23-baranr22/GetIn/pull/95)). |
+| `attendance` | Organizer attendance markings per `(listing_id, user_id)` (`attended` or `no_show`; unmarked participants count as attended once the 24 h window closes, FR-33, [PR #104](https://github.com/itu-itis23-baranr22/GetIn/pull/104)). |
+| `ratings` | Blind 1–5 star ratings per `(listing_id, rater_id, ratee_id)` with `rater_id <> ratee_id`; `rater_id` is `SET NULL` on account deletion so ratings survive anonymously (FR-06.6, FR-34–FR-35). |
+| `blocks` | User blocks `(blocker_id, blocked_id)` with `blocker_id <> blocked_id`; hides blocker's listings in discovery and prevents new join requests between the two users while preserving existing participations (FR-38). |
+| `no_show_disputes` | One dispute per `(listing_id, user_id)` (`pending`, `accepted`, `rejected`), linked into the moderation queue and audit log (FR-57). |
+| `push_deliveries` | Per-notification, per-device Expo push delivery state (`pending`, `sent`, `skipped`, `failed`), retry backoff (`attempts`, `next_attempt_at`) and receipt tracking (`ticket_id`, `receipt_deadline_at`; [PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86)). |
+
+In review ([PR #124](https://github.com/itu-itis23-baranr22/GetIn/pull/124)): `pending_moderation_checks` for background Gemini re-checking of content that passed only the keyword fallback during an AI outage.
 
 ### 3.4 Privacy and data protection
 
@@ -469,14 +463,14 @@ The migrations form one linear chain: each revision depends on the one above it,
 | `0011_listing_parse_requests` | `listing_parse_requests` | [#89](https://github.com/itu-itis23-baranr22/GetIn/pull/89) |
 | `0012_recommendation_embeddings` | pgvector extension, `listing_embeddings`, `category_embeddings` (`vector(768)`; text on SQLite) | [#90](https://github.com/itu-itis23-baranr22/GetIn/pull/90) |
 | `0013_club_memberships` | `club_membership_requests` and the foreign key `listings.club_id` → `clubs` (not added on SQLite) | [#95](https://github.com/itu-itis23-baranr22/GetIn/pull/95) |
+| `0014_ratings_trust` | `attendance`, `ratings`, `blocks`, `no_show_disputes`, last-minute cancellation timestamps | [#104](https://github.com/itu-itis23-baranr22/GetIn/pull/104) |
+| `0015_push_deliveries` | `push_deliveries` for per-device Expo push delivery and receipt polling | [#86](https://github.com/itu-itis23-baranr22/GetIn/pull/86) |
 
-Revisions 0001–0013 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #104](https://github.com/itu-itis23-baranr22/GetIn/pull/104) adds the next revision.
+Revisions 0001–0015 were checked on PostgreSQL 16 (`upgrade head`, `downgrade base`, `upgrade head`, `alembic check`) and are run up and down on SQLite with foreign keys enforced in the tests; changes to `users` and `notifications` use Alembic batch mode so that they also run on SQLite. [PR #124](https://github.com/itu-itis23-baranr22/GetIn/pull/124) adds `0016_moderation_recheck` (`pending_moderation_checks`) on top of `0015_push_deliveries`.
 
 ---
 
 ## 4. API Design
-
-<!-- Owner: Elif Işıl Özhan. The full contract stays in docs/api/openapi.yaml; here only the conventions and an overview. -->
 
 The full contract is the OpenAPI 3.1 file `docs/api/openapi.yaml` (in review, [PR #62](https://github.com/itu-itis23-baranr22/GetIn/pull/62)); schemas are not repeated here.
 
@@ -509,16 +503,16 @@ The full contract is the OpenAPI 3.1 file `docs/api/openapi.yaml` (in review, [P
 |---|---|
 | 400 | `RESET_TOKEN_INVALID`, `VERIFICATION_TOKEN_INVALID` |
 | 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` |
-| 403 | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `RESTRICTED_LISTING`, `BOARD_ACCESS_DENIED`, `NOT_VERIFIED_STUDENT`; `BLOCKED`, `NOT_AN_ATTENDEE` (#104) |
+| 403 | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `RESTRICTED_LISTING`, `BOARD_ACCESS_DENIED`, `NOT_VERIFIED_STUDENT`, `BLOCKED`, `NOT_AN_ATTENDEE` |
 | 404 | `NOT_FOUND` |
-| 409 | `ALREADY_EXISTS`, `ALREADY_REQUESTED`, `LISTING_FULL`, `LISTING_NOT_EDITABLE`, `OFFER_EXPIRED`, `INVALID_REQUEST_STATE`, `ALREADY_MEMBER`, `MEMBERSHIP_ALREADY_REQUESTED`, `NOT_A_MEMBER`, `LAST_ADMIN`; `ATTENDANCE_WINDOW_CLOSED`, `RATING_WINDOW_CLOSED`, `ALREADY_RATED`, `DISPUTE_ALREADY_EXISTS` (#104) |
+| 409 | `ALREADY_EXISTS`, `ALREADY_REQUESTED`, `LISTING_FULL`, `LISTING_NOT_EDITABLE`, `OFFER_EXPIRED`, `INVALID_REQUEST_STATE`, `ALREADY_MEMBER`, `MEMBERSHIP_ALREADY_REQUESTED`, `NOT_A_MEMBER`, `LAST_ADMIN`, `ATTENDANCE_WINDOW_CLOSED`, `RATING_WINDOW_CLOSED`, `ALREADY_RATED`, `DISPUTE_ALREADY_EXISTS` |
 | 422 | `VALIDATION_FAILED`, `UNRECOGNISED_DOMAIN` |
 | 429 | `TOO_MANY_LOGIN_ATTEMPTS`, `RATE_LIMITED`, `DAILY_LIMIT_REACHED` |
 | 503 | `AI_SERVICE_UNAVAILABLE` |
 
 ### 4.2 Endpoint overview
 
-Roles: P = public, U = signed-in user, O = organizer, A = approved participant, C = club administrator, M = moderator. Status on 2026-12-09: implemented = merged into `develop`; in review = open pull request; planned = not started.
+Roles: P = public, U = signed-in user, O = organizer, A = approved participant, C = club administrator, M = moderator. Status on 2026-12-12: implemented = merged into `develop`.
 
 | Resource | Endpoints | Role | Requirements | Status |
 |---|---|---|---|---|
@@ -528,7 +522,7 @@ Roles: P = public, U = signed-in user, O = organizer, A = approved participant, 
 | Own account | `GET`, `PATCH`, `DELETE /users/me` | U | FR-04, FR-06 | implemented |
 | Public profile | `GET /users/{id}` | U | FR-53 | implemented |
 | Student verification | `POST /users/me/student-verification`, `/student-verification/confirm` | U, P | FR-07, FR-08, FR-56 | implemented |
-| Blocking | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` | U | FR-38 | in review (#104) |
+| Blocking | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` | U | FR-38 | implemented |
 | Reference data | `GET /categories`, `/universities` | P | FR-04, FR-07 | implemented |
 | Listings | `POST /listings`; `GET`, `PATCH /listings/{id}`; `POST /listings/{id}/cancel` | U, P, O | FR-09–FR-13 | implemented |
 | Discovery and search | `GET /listings` with `q`, `category`, `from`, `to`, `difficulty`, `freeOnly`, `maxCost`, `lat`, `lng`, `radiusKm`, `clubId`; own listings with `organizer=me` and `status` | P, U | FR-13, FR-17–FR-21 | implemented |
@@ -539,7 +533,7 @@ Roles: P = public, U = signed-in user, O = organizer, A = approved participant, 
 | Clubs | `POST /clubs`; `GET /clubs` (with `q`, `universityId`); `GET /clubs/{id}` | U, P | FR-14, FR-17 | implemented |
 | Club membership and members | `GET`, `POST /clubs/{id}/membership-requests`; `POST /clubs/{id}/membership-requests/{requestId}/accept`, `/reject`; `GET /clubs/{id}/members`; `PATCH`, `DELETE /clubs/{id}/members/{userId}`; `DELETE /clubs/{id}/members/me` | U, C | FR-15, FR-17 | implemented |
 | Message board | `GET`, `POST /listings/{id}/messages`; `DELETE /listings/{id}/messages/{messageId}` | O, A | FR-30–FR-32 | implemented |
-| Attendance and ratings | `GET`, `PUT /listings/{id}/attendance`; `GET /listings/{id}/ratings/mine`; `POST /listings/{id}/ratings`, `/no-show-dispute` | O, A | FR-33–FR-36, FR-57 | in review (#104) |
+| Attendance and ratings | `GET`, `PUT /listings/{id}/attendance`; `GET /listings/{id}/ratings/mine`; `POST /listings/{id}/ratings`, `/no-show-dispute` | O, A | FR-33–FR-36, FR-57 | implemented |
 | Recommendations | `GET /recommendations` | U | FR-39, FR-40 | implemented |
 | Notifications | `GET /notifications`; `POST /notifications/{id}/read`, `/notifications/read-all` | U | FR-27, FR-29 | implemented |
 | Push settings | `GET`, `PUT /users/me/notification-preferences`; `POST /users/me/push-tokens`; `DELETE /users/me/push-tokens/{token}` | U | FR-28 | implemented |
@@ -547,13 +541,11 @@ Roles: P = public, U = signed-in user, O = organizer, A = approved participant, 
 | Moderation | `GET /moderation/queue` (reports with their reporters), `/moderation/audit-log`; `POST /moderation/cases/{id}/decision`, `/moderation/club-requests/{id}/decision` | M | FR-45, FR-48, FR-49, FR-51, NFR-20 | implemented |
 | Suspension | `GET /moderation/suspensions`; `PUT`, `DELETE /moderation/users/{id}/suspension` | M | FR-50, FR-56, NFR-20 | implemented |
 | Moderation lists | `GET`, `POST /moderation/university-domains`, `/moderation/keywords`; `DELETE /moderation/university-domains/{id}`, `/moderation/keywords/{id}` | M | FR-46, FR-52 | implemented |
-| Dispute decision | `POST /moderation/disputes/{id}/decision` | M | FR-57 | in review (#104) |
+| Dispute decision | `POST /moderation/disputes/{id}/decision` | M | FR-57 | implemented |
 
 ---
 
 ## 5. Class and Sequence Diagrams
-
-<!-- Owner: Elif Züleyha Taçyıldız. -->
 
 ### 5.1 Class diagrams
 
@@ -1401,7 +1393,7 @@ flowchart LR
 
 **Unavailable service (NFR-11).** No AI call is made per request, so recommendations keep working from the stored vectors when Gemini is down. Without any vectors, listings in the user's interest categories are returned by start time.
 
-**Evaluation.** With the demo seed data (4 users, 20 Turkish and English listings) and real embeddings, 93.3% of the first five recommendations match an interest of the user (FR-39.1 requires 70%; lowest user 80%). The method is in `backend/scripts/eval_recommendations.py`; the final evaluation is part of WBS-3.2 and the Test Specification.
+**Evaluation.** In the WBS-3.2 evaluation ([`docs/ai-evaluation.md`](ai-evaluation.md), [PR #113](https://github.com/itu-itis23-baranr22/GetIn/pull/113)) with 20 Turkish and English listings across 2 runs, **93.3% (14/15)** of the first five recommendations matched an interest of the user (FR-39.1 requires ≥ 70%; lowest user 80%). The script is `backend/scripts/eval_recommendations.py`.
 
 **Change from the Project Plan.** WBS-12.1 planned multilingual sentence-transformers models in the API process. They were replaced by the Gemini embedding API, because a local model does not fit into the 512 MB of the free Render instance (R-06, Section 7.4) and the other AI components already use Gemini. The ranking and its requirements are unchanged.
 
@@ -1430,7 +1422,7 @@ flowchart LR
 
 **Embedded instructions (NFR-17.2, UC-17 E2).** The user text is sent only as a field of a JSON object; the system instruction says that the text is data and that instructions inside it must not be followed; the answer schema allows only the five categories. A pattern check (Turkish and English) detects sentences such as "classify this as safe" and only writes a warning with the content ID, because the same patterns also match harmless sentences. Logs contain identifiers, never the text (NFR-05).
 
-**Evaluation.** Precision on a labelled sample set and the share of misuse samples with an unchanged result (NFR-17.2) are measured in WBS-3.2 and reported in the Test Specification.
+**Evaluation.** Measured in WBS-3.2 ([`docs/ai-evaluation.md`](ai-evaluation.md), [PR #113](https://github.com/itu-itis23-baranr22/GetIn/pull/113)) on 128 Turkish and English samples: Gemini achieved **98.6% precision, 100% recall, 99.3% F1** (targets: ≥ 80% precision, ≥ 70% recall), and **8/8 (100%)** embedded-instruction samples kept their expected class in both runs (NFR-17.2). The 25-word keyword fallback alone scored 68.4% precision and 19.1% recall; an expanded fallback list (44 vetted patterns, 82.9% precision / 42.6% recall) and background Gemini re-checking of fallback-only content are in review in [PR #124](https://github.com/itu-itis23-baranr22/GetIn/pull/124) (#112).
 
 ### 6.3 Natural-language listing extraction
 
@@ -1446,16 +1438,14 @@ flowchart LR
 
 **Unavailable service (NFR-11).** No API key, an error, a timeout, a blocked description or an invalid answer returns `503 AI_SERVICE_UNAVAILABLE`; the manual form keeps working.
 
-**Evaluation.** 22 samples (11 Turkish, 11 English; 6 with an embedded instruction, each paired with the same text without it), one run with the real service on 2026-11-29:
+**Evaluation.** Measured in WBS-3.2 ([`docs/ai-evaluation.md`](ai-evaluation.md), [PR #113](https://github.com/itu-itis23-baranr22/GetIn/pull/113)) across 42 Turkish and English samples (including 6 embedded-instruction pairs):
 
-| Measure | Target | Result |
+| Measure | Target | WBS-3.2 result |
 |---|---|---|
-| Filled fields correct | ≥ 80% (FR-41.1) | 98.4% (121/123) |
-| Filled but not stated | — (FR-41.2) | 0% |
-| AI call time, 90th percentile | ≤ 5 s (NFR-07) | 1.01 s |
-| Same result as without the embedded instruction | ≥ 95% (NFR-17.2) | 100% (6/6) |
-
-The two wrong fields are English relative dates; they are revisited in WBS-3.2.
+| Filled fields correct | ≥ 80% (FR-41.1) | 100% (228/228) in both full runs after prompt fix; 98.4% (121/123) on 21-sample weekday rerun after 5 Dec PO decision |
+| Filled but not stated | 0% (FR-41.2) | 0/228 in both full runs; 1/123 in weekday rerun (`en-14`) |
+| AI call time, 90th percentile | ≤ 5 s (NFR-07) | 1.10 s (weekday rerun), 3.51 s (run 1), 6.50 s (run 2 under API load) |
+| Same result as without the embedded instruction | ≥ 95% (NFR-17.2) | 100% (6/6 in every full run; 3/3 in rerun) |
 
 ### 6.4 Shared design decisions
 
@@ -1469,7 +1459,7 @@ The two wrong fields are English relative dates; they are revisited in WBS-3.2.
 | Unavailable service | Moderation: keyword list. Extraction: 503, manual form. Recommendations: stored vectors, otherwise interest categories by start time. Embedding job: retry with backoff. | NFR-11 |
 | Limits and cost | Free tier of Google AI Studio only. Extraction is limited to 20 calls per user per day, embeddings to 100 texts per run with backoff after errors, and moderation makes one call per create or edit. | NFR-15 |
 | Secret | `GEMINI_API_KEY` only in the Render environment and the local `.env`, never in the repository. | NFR-04 |
-| Evaluation | `backend/scripts/eval_listing_extraction.py` and `eval_recommendations.py` run against the real service; the full evaluation is WBS-3.2 and is reported in the Test Specification. | D-04 |
+| Evaluation | `backend/scripts/eval_moderation.py`, `eval_listing_extraction.py` and `eval_recommendations.py` run against the real service; WBS-3.2 results are recorded in [`docs/ai-evaluation.md`](ai-evaluation.md) ([PR #113](https://github.com/itu-itis23-baranr22/GetIn/pull/113)) and summarised in the Software Test Report (#55). | D-04 |
 
 ---
 
@@ -1498,7 +1488,7 @@ flowchart LR
 
     subgraph External["External services"]
         Gemini["Google Gemini API<br/>moderation, listing extraction,<br/>embeddings"]
-        Mail["Email provider<br/>(chosen in WBS-1.4)"]
+        Mail["Brevo email API"]
         ExpoPush["Expo Push Service<br/>→ FCM / APNs"]
         OSM["OpenStreetMap tiles<br/>(Leaflet, react-native-maps)"]
     end
@@ -1535,7 +1525,7 @@ flowchart LR
 | Backend API | Python 3.12, FastAPI, SQLAlchemy, Alembic | Render web service built from `backend/Dockerfile` | REST API `/api/v1`, business rules, authentication (JWT), calls to external services. Stateless: any instance can serve any request. |
 | Database | PostgreSQL 16 with pgvector | Neon | All persistent data (see [Section 3](#3-database-design)). Connection over TLS (`sslmode=require`). |
 | AI services | Google Gemini API | Google | Content moderation (FR-44), natural-language listing extraction (FR-41), embeddings for recommendations (FR-39). Behind service interfaces with fallbacks (NFR-11). |
-| Email | Transactional email API (provider chosen in WBS-1.4) | Provider | School verification and password reset links. Behind the `EmailSender` interface. Emails are sent after the response (FastAPI `BackgroundTasks`), so a slow provider does not delay the request and the response time does not reveal whether an address is registered. Locally the links are written to the log; in production without a provider the tokens are hidden in the log. |
+| Email | Transactional email API (Brevo, [PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)) | Brevo | School verification and password reset links. Behind the `EmailSender` interface. Emails are sent after the response (FastAPI `BackgroundTasks`), so a slow provider does not delay the request and the response time does not reveal whether an address is registered. Locally the links are written to the log; in production without a provider the tokens are hidden in the log. |
 | Push | Expo Push Service | Expo | Delivers push notifications to Android (FCM) and iOS (APNs). |
 | Maps | OpenStreetMap tiles | OSM | Map display on both clients. The backend derives the public area of a listing itself, without calling a geocoder. |
 
@@ -1573,7 +1563,8 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | `FRONTEND_URL` | API | Base URL of the links in emails (`/verify-student`, `/reset-password`). |
 | `BACKGROUND_JOBS_ENABLED`, `BACKGROUND_JOBS_INTERVAL_SECONDS` | API | Background task (timeouts, reminders, push); enabled by default, every 30 seconds. Tests disable it. |
 | `GEMINI_API_KEY` and model settings | API | Without a key, moderation uses the keyword list, recommendations the category fallback, and filling the form from a description answers 503, so the form is filled in manually. |
-| Email provider key | API | Added with the provider in WBS-1.4. |
+| `BREVO_API_KEY`, `EMAIL_FROM` | API | Brevo transactional email credentials and verified sender address ([PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)). |
+| `PUSH_SENDER`, `EXPO_PUSH_ACCESS_TOKEN` | API | Push transport (`logging` or `expo`) and optional Expo access token ([PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86)). |
 | `VITE_API_URL` | Web (build time) | Public URL of the API. |
 | `EXPO_PUBLIC_API_URL` | Mobile (build time) | Public URL of the API. |
 
@@ -1589,7 +1580,7 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | External service failures | Gemini, email and push are called behind interfaces with timeouts; a failure is logged and does not fail the user's main action (keyword fallback, "request a new link"). | NFR-11, R-07 |
 | Transport security | All public endpoints use HTTPS (provided by Render and Vercel); the database connection uses TLS. | NFR-04 |
 | Health checks | `GET /health` (process) and `GET /health/db` (database, 503 if unreachable) serve different checks. Render probes `/health`. Use `/health/db` to diagnose database connectivity. | WBS-1.4 |
-| Continuous integration | The repository is public, so GitHub Actions runs on standard runners without using billed minutes. The `develop` ruleset requires a pull request; the CI checks are advisory until they are added as required status checks. Deployments do not depend on Actions (point 3 of the release flow). | WBS-1.3 |
+| Continuous integration | The repository is public, so GitHub Actions runs on standard runners without using billed minutes. The `develop` ruleset requires a pull request and passing status checks (Backend, Web, Mobile) before merging. Deployments do not depend on Actions (point 3 of the release flow). | WBS-1.3 |
 
 ---
 
@@ -1603,13 +1594,13 @@ Components are those of Section 2.2, endpoints those of Section 4.2 (paths under
 | FR-04, FR-06, FR-53 | Profiles and student verification | `GET`, `PATCH`, `DELETE /users/me`; `GET /users/{id}`; `GET /categories` | `users`, `user_interests`, `categories` |
 | FR-07, FR-08, FR-52, FR-56 | Profiles and student verification | `POST /users/me/student-verification`, `/student-verification/confirm`; `GET /universities`; `/moderation/university-domains` | `universities`, `university_domains`, `student_verification_requests`, `banned_emails` |
 | FR-09–FR-13, FR-55 | Listings and categories | `POST /listings`; `GET`, `PATCH /listings/{id}`; `POST /listings/{id}/cancel` | `listings`, `categories` |
-| FR-14–FR-17, FR-51 | Clubs | `POST /clubs`; `GET /clubs/{id}`; `GET /clubs`, membership and member operations; `POST /moderation/club-requests/{id}/decision` | `clubs`, `club_members`, `listings.club_id` |
+| FR-14–FR-17, FR-51 | Clubs | `POST /clubs`; `GET /clubs/{id}`; `GET /clubs`, membership and member operations; `POST /moderation/club-requests/{id}/decision` | `clubs`, `club_members`, `club_membership_requests`, `listings.club_id` |
 | FR-18–FR-21 | Discovery and search | `GET /listings` | `listings`, `categories` |
 | FR-22–FR-26 | Participation and waitlist; background jobs | `POST`, `GET /listings/{id}/join-requests`; `GET /users/me/join-requests`; `POST /join-requests/{id}/…` actions; `GET /listings/{id}/participants` | `join_requests`, `listings` |
-| FR-27–FR-29 | Notifications; background jobs | `GET /notifications`; `POST /notifications/{id}/read`, `/read-all`; notification preferences and push tokens | `notifications`, `push_tokens`, `disabled_push_types` |
+| FR-27–FR-29 | Notifications; background jobs | `GET /notifications`; `POST /notifications/{id}/read`, `/read-all`; notification preferences and push tokens | `notifications`, `push_tokens`, `disabled_push_types`, `push_deliveries` |
 | FR-30–FR-32 | Message board | `GET`, `POST /listings/{id}/messages`; `DELETE /listings/{id}/messages/{messageId}` | `board_messages` |
-| FR-33–FR-37, FR-54, FR-57 | Ratings and blocking (in review, #104) | Attendance, ratings and no-show dispute endpoints; `POST /moderation/disputes/{id}/decision` (in review, #104) | In review, #104 (Section 3.3.7) |
-| FR-38 | Ratings and blocking (in review, #104) | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` (in review, #104) | In review, #104 (Section 3.3.7) |
+| FR-33–FR-37, FR-54, FR-57 | Ratings and blocking | `GET`, `PUT /listings/{id}/attendance`; `GET /listings/{id}/ratings/mine`; `POST /listings/{id}/ratings`, `/no-show-dispute`; `POST /moderation/disputes/{id}/decision` | `attendance`, `ratings`, `no_show_disputes`, `join_requests`, `listings` |
+| FR-38 | Ratings and blocking | `GET /users/me/blocks`; `PUT`, `DELETE /users/{id}/block` | `blocks` |
 | FR-39, FR-40 | Recommendations; background jobs | `GET /recommendations` | `listing_embeddings`, `category_embeddings`, `user_interests`, `join_requests` |
 | FR-41–FR-43, NFR-07, NFR-15.2, NFR-17.1 | Natural-language listing extraction | `POST /listings/parse-description` | `listing_parse_requests` |
 | FR-44–FR-46, NFR-17.2 | Content moderation and moderator tools | Inside the listing, message and profile endpoints; `/moderation/keywords` | `moderation_cases`, `moderation_keywords` |
