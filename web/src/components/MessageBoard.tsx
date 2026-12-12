@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import PageLoader from '@/components/PageLoader'
+import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -37,7 +38,15 @@ function Board({ listingId }: MessageBoardProps) {
   return (
     <section className="grid gap-5 rounded-card border bg-card p-6 text-card-foreground">
       <header className="grid gap-1 border-b pb-4">
-        <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
+          <Link
+            to={`/listings/${listingId}`}
+            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Back to listing
+          </Link>
+        </div>
         <p className="text-sm text-muted-foreground">
           Message board · approved participants only · Automatically refreshed
         </p>
@@ -170,16 +179,23 @@ function MessageItem({ message, own, byOrganizer, onDelete }: MessageItemProps) 
           <div className="text-xs font-semibold text-primary">Removed by a moderator</div>
         )}
       </div>
-      {onDelete && (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={deleting}
-          onClick={handleDelete}
-          aria-label={own ? 'Delete your message' : `Delete message from ${name}`}
-        >
-          Delete
-        </Button>
+      {(onDelete || (!own && message.body !== null)) && (
+        <div className="flex items-center gap-2">
+          {!own && message.body !== null && (
+            <ReportDialog targetType="message" targetId={message.id} triggerLabel="Report" />
+          )}
+          {onDelete && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={deleting}
+              onClick={handleDelete}
+              aria-label={own ? 'Delete your message' : `Delete message from ${name}`}
+            >
+              Delete
+            </Button>
+          )}
+        </div>
       )}
       {error && <Alert className="col-span-full">{error}</Alert>}
     </li>

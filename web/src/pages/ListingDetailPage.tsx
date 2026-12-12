@@ -5,6 +5,7 @@ import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
+import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -202,6 +203,11 @@ export default function ListingDetailPage() {
     setReloadToken((current) => current + 1)
   }
   const isOrganizer = listing.viewer.role === 'organizer'
+  const canSeeBoard =
+    (isOrganizer || listing.viewer.role === 'participant') &&
+    listing.status !== 'cancelled' &&
+    listing.moderationStatus !== 'removed'
+  const canReport = status === 'authenticated' && !isOrganizer
   const changeable =
     isOrganizer &&
     (listing.status === 'open' || listing.status === 'full') &&
@@ -228,19 +234,29 @@ export default function ListingDetailPage() {
         </p>
       </div>
 
-      {changeable && (
+      {(changeable || canSeeBoard || canReport) && (
         <div className="flex flex-wrap items-start gap-3">
-          <Button asChild>
-            <Link to={`/listings/${listing.id}/edit`}>Edit listing</Link>
-          </Button>
-          <CancelPanel
-            listing={listing}
-            onCancelled={(next, text) => {
-              if (latestKey.current !== key) return // İptal sürerken oturum değişti.
-              setResult({ key, kind: 'ok', listing: next })
-              setMessage(text)
-            }}
-          />
+          {changeable && (
+            <>
+              <Button asChild>
+                <Link to={`/listings/${listing.id}/edit`}>Edit listing</Link>
+              </Button>
+              <CancelPanel
+                listing={listing}
+                onCancelled={(next, text) => {
+                  if (latestKey.current !== key) return // İptal sürerken oturum değişti.
+                  setResult({ key, kind: 'ok', listing: next })
+                  setMessage(text)
+                }}
+              />
+            </>
+          )}
+          {canSeeBoard && (
+            <Button asChild variant={changeable ? 'outline' : 'default'}>
+              <Link to={`/listings/${listing.id}/board`}>Message board</Link>
+            </Button>
+          )}
+          {canReport && <ReportDialog targetType="listing" targetId={listing.id} />}
         </div>
       )}
 

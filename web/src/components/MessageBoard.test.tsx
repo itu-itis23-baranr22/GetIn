@@ -666,3 +666,42 @@ describe('hatalar', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
   })
 })
+
+describe('US-29: mesaj şikayeti ve ilana dönüş', () => {
+  it('ilana dönüş bağlantısı vardır; başkasının görünür mesajında şikayet düğmesi görünür, kendi mesajında görünmez', async () => {
+    board.add('others visible', MERT)
+    board.add('my message', ME)
+    board.add('my flagged', ME, { moderationStatus: 'under_review' })
+    await openBoard()
+
+    expect(screen.getByRole('link', { name: 'Back to listing' })).toHaveAttribute(
+      'href',
+      `/listings/${LISTING_ID}`,
+    )
+    expect(within(row('others visible')).getByRole('button', { name: 'Report' })).toBeInTheDocument()
+    expect(within(row('my message')).queryByRole('button', { name: 'Report' })).not.toBeInTheDocument()
+    expect(within(row('my flagged')).queryByRole('button', { name: 'Report' })).not.toBeInTheDocument()
+  })
+
+  it('başkasının mesajını şikayet edince POST /reports gider', async () => {
+    const sent: unknown[] = []
+    board.add('rude text', MERT)
+    await openBoard()
+    board.intercept = (method, path) => {
+      if (method === 'POST' && path === '/reports') {
+        sent.push(path)
+        return jsonResponse({ id: 'r1', status: 'open', createdAt: '2026-12-12T10:00:00+03:00' }, 201)
+      }
+      return undefined
+    }
+
+    await user.click(within(row('rude text')).getByRole('button', { name: 'Report' }))
+    await user.click(screen.getByLabelText('Harassment'))
+    await user.click(screen.getByRole('button', { name: 'Send report' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Thank you. Moderators will review your report.',
+    )
+    expect(sent).toEqual(['/reports'])
+  })
+})
