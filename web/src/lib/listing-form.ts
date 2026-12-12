@@ -1,9 +1,11 @@
 import type {
   Audience,
   Difficulty,
+  DraftField,
   JoinMode,
   ListingCreateInput,
   ListingDetail,
+  ListingDraft,
   ListingUpdateInput,
 } from '@/lib/listings-api'
 
@@ -243,6 +245,129 @@ export function toUpdateInput(
     patch.restrictedUniversityId = after.restrictedUniversityId
   }
   return patch
+}
+
+// ───────── açıklamadan doldurma (US-27, FR-41) ─────────
+
+/**
+ * Taslaktaki dolu alanları mevcut form değerlerinin üzerine yazar; null alanlara dokunmaz.
+ * Nokta (`point`) hiç değişmez: taslakta koordinat yoktur, yer adı yalnızca açıklama alanına yazılır.
+ */
+export function draftToFormValues(
+  draft: ListingDraft,
+  current: ListingFormValues,
+): ListingFormValues {
+  const next: ListingFormValues = { ...current }
+  if (draft.title !== null) next.title = draft.title
+  if (draft.categoryId !== null) next.categoryId = draft.categoryId
+  if (draft.description !== null) next.description = draft.description
+  if (draft.startTime !== null) {
+    next.start = isoToIstanbul(draft.startTime)
+  } else if (draft.startDate !== null || draft.startTimeOfDay !== null) {
+    // Yalnızca tarih (ör. "Saturday morning") ya da yalnızca saat belli: diğer parça olduğu gibi kalır.
+    const before = splitStart(current.start)
+    next.start = joinStart(draft.startDate ?? before.date, draft.startTimeOfDay ?? before.time)
+  }
+  if (draft.durationMinutes !== null) next.durationMinutes = String(draft.durationMinutes)
+  if (draft.capacity !== null) next.capacity = String(draft.capacity)
+  if (draft.difficulty !== null) next.difficulty = draft.difficulty
+  if (draft.cost !== null) {
+    next.costType = draft.cost.type
+    if (draft.cost.type === 'free') next.costAmount = ''
+    else if (draft.cost.amountPerPerson !== null) {
+      next.costAmount = String(draft.cost.amountPerPerson)
+    }
+  }
+  if (draft.locationQuery !== null) next.address = draft.locationQuery
+  return next
+}
+
+/** Taslağın doldurduğu form alanlarının sayısı (tarih ve saat tek alan sayılır). */
+export function draftFilledCount(draft: ListingDraft): number {
+  return [
+    draft.title,
+    draft.categoryId,
+    draft.description,
+    draft.startDate ?? draft.startTimeOfDay,
+    draft.durationMinutes,
+    draft.capacity,
+    draft.difficulty,
+    draft.cost,
+    draft.locationQuery,
+  ].filter((value) => value !== null).length
+}
+
+export type ListingFormNotes = Partial<Record<keyof ListingFormValues, string>>
+
+const NOT_FOUND = 'Not found in your description. Fill it in.'
+const NOT_FOUND_DEFAULT = 'Not found in your description. Check this value.'
+
+/** Doldurulamayan alan → formdaki alan ve uyarısı. Tarih ve yer aşağıda ayrıca ele alınır. */
+const UNFILLED_NOTE: Partial<Record<DraftField, [keyof ListingFormValues, string]>> = {
+  title: ['title', NOT_FOUND],
+  categoryId: ['categoryId', NOT_FOUND],
+  description: ['description', NOT_FOUND],
+  durationMinutes: ['durationMinutes', NOT_FOUND_DEFAULT],
+  capacity: ['capacity', NOT_FOUND_DEFAULT],
+  difficulty: ['difficulty', NOT_FOUND_DEFAULT],
+  cost: ['costType', NOT_FOUND_DEFAULT],
+}
+
+/**
+ * Doldurmadan sonra formda vurgulanacak alanlar ve uyarıları: doldurulamayanlar, yarım kalan
+ * başlangıç ve her zaman haritadan seçilmesi gereken nokta.
+ */
+export function draftNotes(draft: ListingDraft): ListingFormNotes {
+  const notes: ListingFormNotes = {}
+  for (const field of draft.unfilledFields) {
+    const entry = UNFILLED_NOTE[field]
+    if (entry) notes[entry[0]] = entry[1]
+  }
+  if (draft.startTime === null) {
+    if (draft.startDate !== null && draft.startTimeOfDay === null) {
+      notes.start = 'Your description gives the date but not the time. Choose the start time.'
+    } else if (draft.startDate === null && draft.startTimeOfDay !== null) {
+      notes.start = 'Your description gives the time but not the date. Choose the date.'
+    } else if (draft.startDate !== null && draft.startTimeOfDay !== null) {
+      notes.start = 'This date and time has already passed. Choose a new one.'
+    } else {
+      notes.start = 'Not found in your description. Choose the date and time.'
+    }
+  }
+  if (draft.locationQuery === null) notes.address = NOT_FOUND
+  notes.point = 'Pick the exact point on the map.'
+  return notes
+}
+
+/** Kullanıcının elle değiştirdiği ve doldurmanın başka bir değerle değiştireceği alanlar. */
+export function overwrittenFields(
+  current: ListingFormValues,
+  next: ListingFormValues,
+): (keyof ListingFormValues)[] {
+  return (Object.keys(current) as (keyof ListingFormValues)[]).filter(
+    (key) =>
+      JSON.stringify(current[key]) !== JSON.stringify(EMPTY_LISTING[key]) &&
+      JSON.stringify(current[key]) !== JSON.stringify(next[key]),
+  )
+}
+
+/** Onay mesajlarında kullanılan alan adları (formdaki etiketlerle aynı). */
+export const FIELD_LABEL: Record<keyof ListingFormValues, string> = {
+  title: 'Title',
+  categoryId: 'Category',
+  description: 'Description',
+  start: 'Date and time',
+  durationMinutes: 'Duration',
+  capacity: 'Capacity',
+  difficulty: 'Difficulty',
+  requirements: 'Requirements',
+  costType: 'Cost',
+  costAmount: 'Cost',
+  joinMode: 'Joining',
+  audience: 'Who can join',
+  universityId: 'University',
+  point: 'Meeting point',
+  address: 'Meeting point description',
 }
 
 /** Alan hatalarını sunucunun alan adlarından (`location.address`) form alanlarına eşler. */
