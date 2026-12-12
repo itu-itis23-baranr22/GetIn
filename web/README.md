@@ -123,3 +123,19 @@ src/
   Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
 - Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
   ilan örnekleri `@/test/listings`'te.
+
+## Katılım ve bildirimler (#44)
+
+- İlan detayında katılımcı tarafı `JoinPanel`, organizatör tarafı `OrganizerPanel`'dir; uçlar `@/lib/participation-api`.
+  İstek mesajı isteğe bağlıdır (en fazla 300 karakter); sonuç ilanın katılım moduna göre `pending`, `approved`
+  ya da (doluysa) `waitlisted` olur. Her işlemden sonra ilan yeniden istenir: onaylanan kullanıcı tam buluşma
+  noktasını ancak yeni yanıtla görür (FR-13). Bekleme listesi sırası ve teklif süresi ilan yanıtında olmadığı
+  için `GET /users/me/join-requests`'ten bulunur.
+- İlan detayı oturum durumu ve kullanıcıya bağlıdır: oturum kapanınca (süre dolması, askıya alma) ya da hesap
+  değişince yeniden yüklenir; işlem sürerken oturum değişirse sonucu yok sayılır.
+- `/my-requests` (isteklerim; yaklaşan / tümü, sayfalı) ve `/notifications` (bildirimler; okunmamış filtresi,
+  tekil ve toplu okundu işaretleme, 20'şer sayfa) yalnızca girişliler içindir.
+- Navbar okunmamış bildirim sayısını `useUnreadCount` ile gösterir; bir sayfa okundu işaretleyince
+  `notifyNotificationsChanged()` çağırır, sayı yenilenir.
+- Testlerde katılım örnekleri `@/test/listings`'te (`joinRequest`, `viewerWith`). `stubApi` anahtarı sorgu
+  dizgisiyle tam eşleşmezse yolun kendisine bakar (`'GET /notifications'`).
