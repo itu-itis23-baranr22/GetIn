@@ -261,7 +261,7 @@ Mobile screens were implemented across PRs `#125`–`#133` (merged to `develop` 
 | `NFR-15.1`, `NFR-15.2` | Zero budget (free tiers); 20 NL extraction calls/user/day limit | Service dashboard review + `tests/backend/listing_ai` 21st-call test | $0 spent (Render/Neon/Vercel/Brevo/Gemini free tiers); 20/day limit verified in unit tests | Pass |
 | `NFR-16` | Deployed system reachable during integration week & demo | Health checks (`/health`, `/health/db`) during test week | `[TBD — Hakan/Aleyna: log uptime checks during 14–21 Dec]` | In Progress |
 | `NFR-17.1`, `NFR-17.2` | Extracted fields pass manual validation; ≥ 95% prompt-injection invariance | `tests/backend/listing_ai` + `WBS-3.2` AI evaluation | `build_draft` validation passes; **100%** invariance (8/8 moderation, 6/6 & 3/3 extraction) | Pass |
-| `NFR-20` | Moderator decisions logged with moderator, timestamp, and reason | `tests/backend/moderation_panel` | All decisions logged except reinstate reason (`#118`, open) | Partial (`#118`) |
+| `NFR-20` | Moderator decisions logged with moderator, timestamp, and reason | `tests/backend/moderation_panel` | All decisions logged; reinstatement reason implemented in PR `#142` (`#118`, in review) | In Review (`#142`) |
 | `NFR-21` | Main web flows meet WCAG 2.1 AA (contrast, alt text, keyboard) | Automated accessibility audit (Lighthouse / axe) + keyboard-only walkthrough | `[TBD — Züleyha: record Lighthouse/axe scores & keyboard walkthrough results]` | `[TBD]` |
 
 ¹ `NFR-07` holds under normal Gemini API responsiveness (3.51 s and 1.10 s p90) but exceeded 5 s (6.50 s p90) during a provider load spike when 8/42 requests returned HTTP 503.
@@ -339,8 +339,8 @@ All three AI components (`D-04`) were evaluated in `WBS-3.2` (`#53`, PR `#113`, 
 |---|---|---|---|---|
 | `#112` / PR `#124` | Backend AI moderation | Medium | Content approved only via keyword fallback during Gemini outages was never re-checked by AI; baseline keyword recall was 19.1%. Fix implemented in PR `#124`, awaiting final review. | Rojhat / Aleyna (PR `#124`) |
 | PR `#137` (`#50`) | Web NL listing input | Medium (P2) | Review requested changes on two P2 issues: (1) incrementing `form.key` remounts `ListingForm` on every autofill (refetching categories/universities and resetting Leaflet map); (2) `overwrittenFields` compares combined `start` string instead of date/time independently. | Züleyha (PR `#137`) |
-| `US-26` (`FR-39`) | Web & Mobile UI | Medium | Recommendations API (`GET /api/v1/recommendations`) is implemented, evaluated (93.3% precision@5), and passes E2E (`A-41`), but a dedicated recommendations section is not yet rendered in the web or mobile discovery screens. | Züleyha / Hakan |
-| `#118` | Backend & Web admin | Low (`Should`) | Reinstating a suspended user does not yet require/record a reason (`NFR-20` accountability). | Aleyna / Züleyha (`#118`) |
+| `US-26` (`FR-39`) | Web & Mobile UI | Medium | Recommendations API (`GET /api/v1/recommendations`) passed evaluation (93.3% precision@5) and E2E (`A-41`). Web & Mobile Discover `"Recommended for you"` UI implemented with 13 unit tests in PR `#141` (`feature/us26-recommendations-ui`), all CI green, awaiting review. | Rojhat (PR `#141`) |
+| `#118` | Backend & Web admin | Low (`Should`) | Reinstating a suspended user did not require/record a reason (`NFR-20`). Implemented `POST /moderation/users/{id}/reinstatement` with required reason, `.nulls_last()` ordering, and web form in PR `#142` (`fix/118-reinstate-reason`), awaiting review. | Rojhat / Elif Işıl (PR `#142`) |
 | `#37` / `#42` | Mobile / Push | High (Demo) | Android EAS development build (`eas build -p android`) and physical-device verification of `M-01`–`M-08` and Expo push delivery are not yet recorded. | Hakan (`#37`, `#42`, `#54`) |
 | `#54` Live E2E | DevOps / QA | Medium | `SMOKE_EMAIL*` secrets are not yet configured on GitHub Actions to run full authenticated `E2E (canlı)` against Render/Vercel. | Aleyna / Hakan (`#54`) |
 | `#20` / PR `#62` | API contract | Low | OpenAPI specification PR `#62` has requested changes and needs final alignment with Sprint 4 endpoints. | Elif Işıl (PR `#62`) |
@@ -365,14 +365,14 @@ All three AI components (`D-04`) were evaluated in `WBS-3.2` (`#53`, PR `#113`, 
 | T-09 Participation, Waitlist & Notifications | `FR-22`–`FR-29` | `US-18`–`US-22`, `US-36`, `US-38` | `participation` (67), `notifications` (66) | Web participation/notifications, Mobile `participation` & `push` | `A-20`–`A-39`, `W-19` | Verified (Web & API); Android push `[TBD]` |
 | T-10 Message Board | `FR-30`–`FR-32` | `US-23`, `US-37` | `board` (17) | Web `MessageBoard`, Mobile `message-board` | `A-26`, `A-27`, `A-34`, `W-19` | Verified (Web & API); Mobile device `[TBD]` |
 | T-11 Ratings, Trust Score, Blocking & Disputes | `FR-33`–`FR-38`, `FR-54`, `FR-57` | `US-24`, `US-25`, `US-39`, `US-40`, `US-42`, `US-45` | `ratings` (56) | Web rating/attendance/block, Mobile `ratings` | `A-43`, `W-18` | Verified (Unit, API & Block UI); Mobile device `[TBD]` |
-| T-12 Personalized Recommendations (AI) | `FR-39`, `FR-40` | `US-26` | `recommendations` (71), `recommendations_api` (76) | Not yet in client UI (see §6.2) | `A-41`, `WBS-3.2` (93.3% P@5) | Backend & AI Pass; Client UI Open |
+| T-12 Personalized Recommendations (AI) | `FR-39`, `FR-40` | `US-26` | `recommendations` (71), `recommendations_api` (76) | Web & Mobile `RecommendationsSection` (PR `#141`, +13 tests) | `A-41`, `WBS-3.2` (93.3% P@5) | Backend & AI Pass; Client UI in PR `#141` |
 | T-13 NL Listing Creation (AI) | `FR-41`–`FR-43` | `US-27` | `listing_ai` (141) | Mobile `describe-listing` (merged); Web in PR `#137` | `A-42`, `WBS-3.2` (100% / 98.4%) | Backend, AI & Mobile Pass; Web in PR `#137` |
 | T-14 Content Moderation (AI) | `FR-44`–`FR-46` | `US-28` | `moderation` (162) | Author notice / hidden state in Web & Mobile | `A-15`, `WBS-3.2` (98.6% P / 100% R) | Pass (follow-up PR `#124` in review) |
-| T-15 Admin & Moderation Panel | `FR-47`–`FR-52`, `FR-56`, `NFR-20` | `US-29`–`US-31`, `US-33`, `US-41`, `US-44` | `moderation_panel` (65) | Web moderation panel & `ReportDialog` | `A-08`, `W-17`, `W-19` (report trigger) | Verified (except `#118` reinstate reason) |
+| T-15 Admin & Moderation Panel | `FR-47`–`FR-52`, `FR-56`, `NFR-20` | `US-29`–`US-31`, `US-33`, `US-41`, `US-44` | `moderation_panel` (65) | Web moderation panel & `ReportDialog` | `A-08`, `W-17`, `W-19` (report trigger) | Verified (reinstate reason in PR `#142`) |
 
 ### 7.2 Pre-Submission Checklist (Target: 2026-12-21)
 
-- [ ] Merge pending Sprint 4 PRs (`#124`, `#137`, `#138`, `#139`) to `develop` and release `develop` → `main` (`#37`).
+- [ ] Merge pending Sprint 4 PRs (`#124`, `#137`, `#138`, `#139`, `#141`, `#142`) to `develop` and release `develop` → `main` (`#37`).
 - [ ] Run backend PostgreSQL 16 test suite (125 skipped CI tests) and record exact coverage metrics (`pytest-cov`, Vitest, Jest) in Section 3 (`@itu-itis23-isikha22`).
 - [ ] Execute live `E2E (canlı)` workflow with configured `SMOKE_EMAIL*` secrets and record results in Section 4.3 (`@itu-itis23-isikha22`, `@aleyna-polat`).
 - [ ] Build Android EAS APK and complete physical-device checklist `M-01`–`M-08` plus iOS Expo Go check (`NFR-14.2`) in Section 4.4 (`@itu-itis23-isikha22`).
