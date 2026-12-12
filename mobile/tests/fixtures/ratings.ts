@@ -1,5 +1,6 @@
 import type {
   Attendance,
+  JoinRequest,
   JoinRequestPage,
   ListingDetail,
   ListingPage,
@@ -48,18 +49,57 @@ export const session: TokenResponse = {
 
 export const listingId = '30000000-0000-4000-8000-000000000001';
 
-export function listing(role: ListingDetail['viewer']['role'], organizer: UserSummary = ece): ListingDetail {
+export function listing(
+  role: ListingDetail['viewer']['role'],
+  organizer: UserSummary = ece,
+  overrides: Partial<ListingDetail> = {},
+): ListingDetail {
   return {
     id: listingId,
     title: 'Belgrad Ormanı sabah yürüyüşü',
     category: { id: '40000000-0000-4000-8000-000000000001', name: 'Hiking' },
     startTime: '2030-01-04T09:00:00+03:00',
     durationMinutes: 120,
-    publicArea: { district: 'Sarıyer', city: 'İstanbul' },
+    publicArea: { district: 'Sarıyer', city: 'İstanbul', center: { lat: 41.17, lng: 29.05 } },
+    distanceKm: null,
+    capacity: 8,
+    placesLeft: 3,
+    waitlistOnly: false,
+    difficulty: 'beginner',
+    cost: { type: 'free', amountPerPerson: null, currency: null },
+    joinMode: 'approval_required',
+    audience: 'everyone',
     status: 'completed',
     organizer,
+    club: null,
     description: 'Synthetic description.',
-    viewer: { role },
+    exactLocation: null,
+    requirements: null,
+    restrictedUniversity: null,
+    viewer: { role, joinRequestId: null, joinRequestStatus: null },
+    createdAt: '2030-01-01T12:00:00+03:00',
+    updatedAt: '2030-01-01T12:00:00+03:00',
+    cancelledAt: null,
+    ...overrides,
+  };
+}
+
+export function joinRequest(
+  status: JoinRequest['status'],
+  overrides: Partial<JoinRequest> = {},
+): JoinRequest {
+  return {
+    id: '50000000-0000-4000-8000-000000000001',
+    listing: { id: listingId, title: 'Belgrad Ormanı sabah yürüyüşü', startTime: '2030-01-04T09:00:00+03:00', status: 'open' },
+    applicant: me,
+    message: null,
+    status,
+    waitlistPosition: null,
+    offer: null,
+    promotedFromWaitlist: false,
+    createdAt: '2030-01-02T10:00:00+03:00',
+    updatedAt: '2030-01-02T10:00:00+03:00',
+    ...overrides,
   };
 }
 
@@ -93,8 +133,8 @@ export const joinedPage: JoinRequestPage = {
   pageSize: 100,
   totalItems: 2,
   items: [
-    { id: 'j1', status: 'approved', listing: { id: listingId, title: 'Belgrad Ormanı sabah yürüyüşü', startTime: '2030-01-04T09:00:00+03:00', status: 'completed' } },
-    { id: 'j2', status: 'approved', listing: { id: '30000000-0000-4000-8000-000000000010', title: 'Upcoming climbing', startTime: '2030-02-01T09:00:00+03:00', status: 'open' } },
+    joinRequest('approved', { id: 'j1', listing: { id: listingId, title: 'Belgrad Ormanı sabah yürüyüşü', startTime: '2030-01-04T09:00:00+03:00', status: 'completed' } }),
+    joinRequest('approved', { id: 'j2', listing: { id: '30000000-0000-4000-8000-000000000010', title: 'Upcoming climbing', startTime: '2030-02-01T09:00:00+03:00', status: 'open' } }),
   ],
 };
 

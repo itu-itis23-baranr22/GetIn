@@ -96,6 +96,7 @@ export const styles = StyleSheet.create({
   sectionTitle: { color: colors.muted, fontSize: typography.label, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase' },
   alert: { padding: spacing.small + 4, borderRadius: 12, borderWidth: 1, borderColor: colors.accent, backgroundColor: '#3a1f19' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.small },
+  listItem: { gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border },
   button: {
     minHeight: 44, paddingHorizontal: spacing.medium, borderRadius: 999,
     alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start',

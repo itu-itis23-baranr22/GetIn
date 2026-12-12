@@ -4,7 +4,7 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 const destinations = [
   ['Discover', '/', 'Explore nearby activities here soon.'],
   ['My Activities', '/my-activities', 'Sign in on the Profile tab to see the activities you organize or join.'],
-  ['Notifications', '/notifications', 'Updates about your activities will appear here.'],
+  ['Notifications', '/notifications', 'Sign in on the Profile tab to see updates about your activities.'],
   ['Profile', '/profile', 'Email'],
 ] as const;
 
