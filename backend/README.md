@@ -89,7 +89,8 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0012_recommendation_embeddings` | pgvector eklentisi; `listing_embeddings`, `category_embeddings` (#35) |
 | `0013_club_memberships` | Kulüp üyelik istekleri ve `listings.club_id` yabancı anahtarı (#40) |
 | `0014_ratings_trust` | Yoklama, puanlar, engelleme ve no-show itirazları (#49) |
-| `0015_moderation_recheck` | `pending_moderation_checks`, `moderation_cases.source` güncellemesi ve genişletilen varsayılan anahtar kelimeler (#112) |
+| `0015_push_deliveries` | Cihaz bazında Expo gönderimleri ve receipt takibi (#42) |
+| `0016_moderation_recheck` | `pending_moderation_checks` (atomik ayırma kirası dahil), `moderation_cases.source` güncellemesi ve genişletilen varsayılan anahtar kelimeler (#112) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
@@ -114,8 +115,9 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   `raise validation_failed("interests.1.categoryId", "…")` da aynı 422 gövdesini döner.
 - İstek gövdeleri `CamelModel`'den (`app/schemas/common.py`) türeyen şemalardır: alan adları
   camelCase'dir ve NUL karakteri (U+0000) içeren her metin 422 ile reddedilir, çünkü PostgreSQL
-  bu karakteri saklayamaz (#88). Yol ve sorgu parametreleri bu denetimden geçmez; metin
-  alıyorlarsa NUL'u kendileri ele almalıdır (ör. `listing_search`'teki `q`).
+  bu karakteri saklayamaz (#88). Yol ve sorgu parametrelerindeki NUL (çözülmüş değerde) de
+  `create_app`'te tüm rotalara eklenen `reject_nul_in_parameters` (`app/api/deps.py`) bağımlılığı
+  ile aynı 422 yanıtıyla reddedilir (#109); yeni uç noktalar kendiliğinden kapsanır.
 - Girişin isteğe bağlı olduğu uç noktalarda `Depends(get_optional_user)` (token yoksa `None`).
 
 ## İlanlar (#28)
@@ -263,13 +265,19 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 
 - Her olay (istek, onay, ret, bekleme listesi, teklif, ilan değişikliği/iptali, hatırlatma, …)
   `notifications` tablosuna Türkçe bir bildirim yazar; değişiklikle aynı işlemde kaydedilir.
-  Başka kullanıcının adı metinde saklanmaz (`actor_id`); okunurken ve push gönderilirken eklenir.
+  Başka kullanıcının adı metinde saklanmaz (`actor_id`); uygulama içi bildirim okunurken eklenir.
   Uç noktalar: `GET /api/v1/notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`, `GET|PUT /users/me/notification-preferences`,
   `POST|DELETE /users/me/push-tokens`.
-- Push "outbox" düzeniyle gider: arka plan görevi bekleyen bildirimleri kayıtlı cihazlara
-  gönderir, hata olursa 1-2-4-8-16 dakika arayla 5 kez dener. Kapatılan türde push gitmez.
-  Gerçek Expo gönderimi `app/services/push.py`'deki `PushSender` arayüzüne eklenecek (Hakan).
+- Expo gönderimini `PUSH_SENDER=expo` ile açın. Varsayılan `logging` modu yerel geliştirme
+  içindir. Ek Expo push güvenliği açıksa `EXPO_PUSH_ACCESS_TOKEN` gerekir.
+  Expo gönderimi başlatılmış bildirimler, `logging` moduna geçilirse bekler. İşleme
+  `expo` modu açıldığında devam edilir.
+- Arka plan görevi cihaz başına gönderim durumunu saklar ve geçici hataları yeniden dener.
+  Expo ticket'ları 15 dakika sonra receipt ile kontrol edilir. Geçersiz token yalnızca kayıt
+  sahibi ve gönderim sırasında okunan kayıt zamanı hâlâ eşleşiyorsa kaldırılır.
+- Expo'ya genel bir bildirim gönderilir. Etkinlik ayrıntıları, kullanıcı giriş yaptıktan sonra
+  uygulama içi bildirimlerden okunur.
 - Arka plan görevi (`app/services/jobs.py`) uygulama çalışırken 30 saniyede bir zaman aşımlarını,
   hatırlatmaları (24 ve 2 saat kala), puanlama pencerelerini, push'ları, öneri embedding'lerini
   ve anahtar kelime yedeğiyle yayınlanan içeriklerin AI yeniden kontrollerini (#112) işler.
@@ -307,8 +315,11 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Resmi etkinlik: `POST /listings` gövdesinde `clubId`; yalnızca kulübün yöneticisi yayımlar (FR-16.1,
   diğerleri 403). `audience: club_members` yalnızca `clubId` ile olur ve üye olmayanın isteği `403
   RESTRICTED_LISTING` alır (FR-16.2). `clubId` ve üyelere açık olma düzenlemeyle değişmez.
+- Yalnızca kulübün üniversitesinde doğrulanmış öğrenci yönetici yapılabilir (`409
+  NOT_VERIFIED_STUDENT`; UT-05, FR-14.1, #110).
 - Son yönetici ayrılamaz, çıkarılamaz, rolü düşürülemez (`409 LAST_ADMIN`, FR-15.5). Hesabını silerse
-  en eski üye yönetici olur; başka üye yoksa kulüp kapanır (`rejected`, görünmez).
+  kulübün üniversitesinde doğrulanmış en eski üye yönetici olur; böyle bir üye yoksa kulüp kapanır
+  (`rejected`, görünmez).
 - Ayrılan veya çıkarılan üyenin üyelere açık yaklaşan etkinliklerdeki cevaplanmamış istekleri ve
   teklifleri cezasız düşer; onaylı katılımı kalır.
 - Kilit sırası kullanıcı → kulüp → ilan → üye satırı / mesaj / bekleyen moderasyon kontrolüdür
@@ -342,11 +353,16 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   tablosuna (içerik başına tek kayıt) eklenir. `GEMINI_API_KEY` boşken (yalnız anahtar kelime
   modu) bekleme kaydı eklenmez. `jobs.run_once` içindeki yeniden kontrol adımı
   (`app/services/moderation_recheck.py`, aynı `listing_embeddings.Backoff` ile) tur başına en
-  fazla 50 bekleyen kaydı ve toplam 60 sn süre sınırında Gemini'ye gönderir, silinmiş/kaldırılmış
+  fazla 50 bekleyen kaydı ve toplam 60 sn süre sınırında işler; her öğeyi Gemini çağrısından önce
+  `FOR UPDATE SKIP LOCKED` ve 120 sn kiralama süresiyle (`claimed_until`) atomik olarak ayırarak
+  eşzamanlı worker'ların aynı öğe için fazladan kota tüketmesini önler (servis hatasında kira
+  hemen serbest bırakılır, beklenmedik kesintide süre sonunda devralınır), silinmiş/kaldırılmış
   içeriği atlar; karar yazarken önce hedef satırı (`FOR NO KEY UPDATE`), sonra bekleyen satırı
   (`FOR UPDATE SKIP LOCKED`) kilitleyerek metni yeniden doğrular; işaretlenen içerik taze
   `clock.now()` ile doğrudan işaretlemeyle aynı yoldan geçer (FR-45 görünürlüğü, `gemini_recheck`
-  kaynaklı kuyruk kaydı ve yazara bildirim).
+  kaynaklı kuyruk kaydı ve yazara bildirim). İlan düzenlemesinde (`update_listing`) satır kilidi
+  sonrası birleşik metin sınıflandırılan metinle uyuşmuyorsa (eşzamanlı başka bir PATCH metin
+  alanı değiştirdiyse) eski karar yazılmaz, güncel metin yeniden sınıflandırılır.
 - Moderasyon kaynağı (#112): her otomatik işaretleme kararı kaynağını saklar (`gemini`,
   `keyword_fallback`, `gemini_recheck`) ve `GET /moderation/queue` yanıtındaki `QueueItem.source`
   alanında döndürür (şikayet, kulüp başvurusu ve itirazlarda `null`). Yedek kullanım sayısı istek
