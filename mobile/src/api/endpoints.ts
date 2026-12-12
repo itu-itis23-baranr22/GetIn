@@ -86,6 +86,11 @@ export function getListing(listingId: string): Promise<ListingDetail> {
   return apiFetch<ListingDetail>(`/listings/${id(listingId)}`);
 }
 
+/** Keşif ve arama (US-16, US-17, US-35); sorgu `discover.ts` içindeki `searchQuery` ile kurulur. */
+export function searchListings(query: string): Promise<ListingPage> {
+  return apiFetch<ListingPage>(`/listings?${query}`);
+}
+
 /** Düzenlediğim tüm ilanlar (her durumda), en yenisi önce. */
 export function getMyListings(): Promise<ListingPage> {
   return apiFetch<ListingPage>('/listings?organizer=me&pageSize=50');
