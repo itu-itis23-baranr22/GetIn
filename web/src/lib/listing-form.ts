@@ -344,11 +344,21 @@ export function overwrittenFields(
   current: ListingFormValues,
   next: ListingFormValues,
 ): (keyof ListingFormValues)[] {
-  return (Object.keys(current) as (keyof ListingFormValues)[]).filter(
-    (key) =>
+  return (Object.keys(current) as (keyof ListingFormValues)[]).filter((key) => {
+    if (key === 'start') {
+      // Tarih ve saat ayrı bakılır: yalnızca boş parçayı dolduran taslak üzerine yazmaz.
+      const before = splitStart(current.start)
+      const after = splitStart(next.start)
+      return (
+        (before.date !== '' && before.date !== after.date) ||
+        (before.time !== '' && before.time !== after.time)
+      )
+    }
+    return (
       JSON.stringify(current[key]) !== JSON.stringify(EMPTY_LISTING[key]) &&
-      JSON.stringify(current[key]) !== JSON.stringify(next[key]),
-  )
+      JSON.stringify(current[key]) !== JSON.stringify(next[key])
+    )
+  })
 }
 
 /** Onay mesajlarında kullanılan alan adları (formdaki etiketlerle aynı). */

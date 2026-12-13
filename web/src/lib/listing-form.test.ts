@@ -331,4 +331,37 @@ describe('overwrittenFields', () => {
       overwrittenFields(EMPTY_LISTING, draftToFormValues(FULL_DRAFT, EMPTY_LISTING)),
     ).toEqual([])
   })
+
+  it('yalnızca tarih girilmişken taslak yalnızca saati verirse üzerine yazma sayılmaz', () => {
+    const current = { ...EMPTY_LISTING, start: '2027-01-10T' }
+    const timeOnly = { ...EMPTY_DRAFT, startTimeOfDay: '09:00' }
+    const next = draftToFormValues(timeOnly, current)
+
+    expect(next.start).toBe('2027-01-10T09:00')
+    expect(overwrittenFields(current, next)).toEqual([])
+  })
+
+  it('yalnızca saat girilmişken taslak aynı saatle tarihi verirse üzerine yazma sayılmaz', () => {
+    const current = { ...EMPTY_LISTING, start: 'T09:00' }
+    const draft = {
+      ...EMPTY_DRAFT,
+      startDate: '2027-01-09',
+      startTimeOfDay: '09:00',
+      startTime: '2027-01-09T09:00:00+03:00',
+    }
+    const next = draftToFormValues(draft, current)
+
+    expect(next.start).toBe('2027-01-09T09:00')
+    expect(overwrittenFields(current, next)).toEqual([])
+  })
+
+  it('kullanıcının girdiği tarih ya da saat başka bir değerle değişirse üzerine yazma sayılır', () => {
+    const dateOnly = { ...EMPTY_LISTING, start: '2027-01-10T' }
+    const otherDate = draftToFormValues({ ...EMPTY_DRAFT, startDate: '2027-01-09' }, dateOnly)
+    expect(overwrittenFields(dateOnly, otherDate)).toEqual(['start'])
+
+    const full = { ...EMPTY_LISTING, start: '2027-01-10T18:00' }
+    const otherTime = draftToFormValues({ ...EMPTY_DRAFT, startTimeOfDay: '09:00' }, full)
+    expect(overwrittenFields(full, otherTime)).toEqual(['start'])
+  })
 })
