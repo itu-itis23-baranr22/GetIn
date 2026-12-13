@@ -327,6 +327,25 @@ def list_active(
     return list(clubs), total
 
 
+def clubs_of(
+    db: Session, user: User, role: ClubRole | None, page: int, page_size: int
+) -> tuple[list[Club], int]:
+    """Kullanıcının üyesi ya da yöneticisi olduğu aktif kulüpler, ada göre (#32: resmi etkinlik
+    formunda yöneticisi olunan kulüpler). `role` verilirse yalnızca o roldekiler."""
+    conditions = [
+        Club.status == ClubStatus.ACTIVE.value,
+        ClubMember.user_id == user.id,
+    ]
+    if role is not None:
+        conditions.append(ClubMember.role == role.value)
+    joined = select(Club).join(ClubMember, ClubMember.club_id == Club.id).where(*conditions)
+    total = db.scalar(select(func.count()).select_from(joined.subquery()))
+    clubs = db.scalars(
+        joined.order_by(Club.name_key, Club.id).offset((page - 1) * page_size).limit(page_size)
+    )
+    return list(clubs), total
+
+
 # ───────── üyelik istekleri (FR-17.2, FR-15.1, US-34-S2, US-14-S1) ─────────
 
 
