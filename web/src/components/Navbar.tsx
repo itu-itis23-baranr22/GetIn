@@ -54,6 +54,9 @@ export default function Navbar() {
               <Link to="/listings/new">Create listing</Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
+              <Link to="/my-listings">My listings</Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
               <Link to="/my-requests">My requests</Link>
             </Button>
             <Button asChild variant="ghost" size="sm">

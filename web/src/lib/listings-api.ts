@@ -11,6 +11,17 @@ export type CostType = 'free' | 'estimated'
 export type ListingStatus =
   'draft' | 'under_review' | 'open' | 'full' | 'started' | 'completed' | 'cancelled'
 
+/** Kullanıcıya gösterilen ilan durumu adları (ilan detayı, "My listings"). */
+export const LISTING_STATUS_LABEL: Record<ListingStatus, string> = {
+  draft: 'Draft',
+  under_review: 'Under review',
+  open: 'Open',
+  full: 'Full · waitlist',
+  started: 'Started',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+}
+
 export interface Trust {
   score: number | null
   ratingCount: number
