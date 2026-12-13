@@ -100,12 +100,19 @@ interface ListingFormProps {
   /** Düzenlemede yalnızca organizatörün değiştirebileceği bir not (ör. katılımcılara bildirim). */
   notice?: ReactNode
   /**
-   * Alanların altında gösterilecek uyarılar (ör. açıklamadan doldurmada eksik kalanlar). `initial`
-   * gibi bir kez okunur; kullanıcı alanı değiştirince o alanın uyarısı kalkar.
+   * Dışarıdan doldurma (ör. açıklamadan, US-27). `revision` her değiştiğinde değerler ve uyarılar
+   * forma yazılır, eski hatalar temizlenir. Form yeniden kurulmaz: yüklü kategoriler ve harita kalır.
    */
-  notes?: ListingFormNotes
+  fill?: ListingFormFill
   /** Form değerleri her değiştiğinde çağrılır (ör. doldurmadan önce mevcut değerleri bilmek için). */
   onValuesChange?: (values: ListingFormValues) => void
+}
+
+export interface ListingFormFill {
+  revision: number
+  values: ListingFormValues
+  /** Alanların altında gösterilecek uyarılar; kullanıcı alanı değiştirince o alanın uyarısı kalkar. */
+  notes: ListingFormNotes
 }
 
 /** İlan oluşturma ve düzenleme formu (US-09, US-10; FR-10, FR-11, FR-09). */
@@ -116,14 +123,23 @@ export default function ListingForm({
   onSubmit,
   cancelTo,
   notice,
-  notes: initialNotes,
+  fill,
   onValuesChange,
 }: ListingFormProps) {
   const id = useId()
-  const [values, setValues] = useState<ListingFormValues>(initial)
-  const [notes, setNotes] = useState<ListingFormNotes>(initialNotes ?? {})
+  const [values, setValues] = useState<ListingFormValues>(fill?.values ?? initial)
+  const [notes, setNotes] = useState<ListingFormNotes>(fill?.notes ?? {})
   const [errors, setErrors] = useState<ListingFormErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+  // Yeni doldurma render sırasında uygulanır: eski değerlerle bir kare bile çizilmez.
+  const [filledRevision, setFilledRevision] = useState(fill?.revision)
+  if (fill && fill.revision !== filledRevision) {
+    setFilledRevision(fill.revision)
+    setValues(fill.values)
+    setNotes(fill.notes)
+    setErrors({})
+    setFormError(null)
+  }
   const [submitting, setSubmitting] = useState(false)
   const [categories, setCategories] = useState<Category[] | null>(null)
   const [universities, setUniversities] = useState<University[] | null>(null)

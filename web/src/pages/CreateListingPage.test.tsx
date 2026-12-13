@@ -247,6 +247,34 @@ describe('CreateListingPage: açıklamadan doldurma (US-27)', () => {
     expect(duration).not.toHaveAccessibleDescription(/Not found/)
   })
 
+  it('doldurmada form yeniden kurulmaz: kategoriler yeniden istenmez, harita yerinde kalır', async () => {
+    const drafts = [draft(), draft({ title: null, unfilledFields: ['title'] })]
+    const fetchMock = await openForm({
+      [PARSE]: async () => jsonResponse(drafts.shift()!),
+    })
+    const categoryCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/categories')).length
+    const map = await screen.findByRole('button', { name: 'Pick test point' })
+    // Önceki hatalar doldurmayla temizlenir.
+    await publish()
+    expect(screen.getByText('Check the highlighted fields.')).toBeInTheDocument()
+
+    await describeActivity()
+    await screen.findByText(/We filled 7 fields/)
+    expect(screen.queryByText('Check the highlighted fields.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fill the form' }))
+    await screen.findByText(/We filled 6 fields/)
+
+    expect(categoryCalls()).toBe(1)
+    expect(map).toBeInTheDocument()
+    expect(screen.getByLabelText('Category')).toHaveValue(HIKING)
+    // İkinci taslakta başlık yok: ilk doldurmanın değeri kalır, uyarısı gösterilir.
+    expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest hike')
+    expect(screen.getByLabelText('Title')).toHaveAccessibleDescription(
+      'Not found in your description. Fill it in.',
+    )
+  })
+
   it('US-27-S6: yalnızca tarih belliyse tarih yazılır, saat boş kalır ve saat istenir', async () => {
     await openForm({
       [PARSE]: jsonResponse(

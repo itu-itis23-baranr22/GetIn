@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import ListingAutofill from '@/components/ListingAutofill'
-import ListingForm from '@/components/ListingForm'
+import ListingForm, { type ListingFormFill } from '@/components/ListingForm'
 import { Button } from '@/components/ui/button'
 import {
   draftFilledCount,
@@ -11,17 +11,9 @@ import {
   FIELD_LABEL,
   overwrittenFields,
   toCreateInput,
-  type ListingFormNotes,
   type ListingFormValues,
 } from '@/lib/listing-form'
 import { createListing, type ListingDraft } from '@/lib/listings-api'
-
-interface FormState {
-  /** Form `initial`'ı bir kez okur: taslak gelince yeni değerlerle yeniden kurulur. */
-  key: number
-  initial: ListingFormValues
-  notes: ListingFormNotes
-}
 
 /** Taslak, kullanıcının yazdığı değerlerin üzerine yazacaksa önce onay istenir. */
 interface PendingDraft {
@@ -40,7 +32,8 @@ function summaryOf(draft: ListingDraft): string {
 /** Yeni ilan (US-09; FR-10). Açıklamadan doldurulabilir (US-27). Yayımlanınca ilan sayfasına gidilir. */
 export default function CreateListingPage() {
   const navigate = useNavigate()
-  const [form, setForm] = useState<FormState>({ key: 0, initial: EMPTY_LISTING, notes: {} })
+  // Taslak forma prop ile verilir; form yeniden kurulmaz (kategoriler ve harita yeniden yüklenmez).
+  const [fill, setFill] = useState<ListingFormFill | undefined>(undefined)
   const [pending, setPending] = useState<PendingDraft | null>(null)
   const [summary, setSummary] = useState<string | null>(null)
   // Formun güncel değerleri: taslak bunların üzerine yazılır.
@@ -53,7 +46,11 @@ export default function CreateListingPage() {
     // Onay beklerken kullanıcı formu değiştirmiş olabilir: güncel değerlerden hesaplanır.
     const next = draftToFormValues(draft, current.current)
     current.current = next
-    setForm((before) => ({ key: before.key + 1, initial: next, notes: draftNotes(draft) }))
+    setFill((before) => ({
+      revision: (before?.revision ?? 0) + 1,
+      values: next,
+      notes: draftNotes(draft),
+    }))
     setPending(null)
     setSummary(summaryOf(draft))
   }
@@ -106,9 +103,8 @@ export default function CreateListingPage() {
       )}
 
       <ListingForm
-        key={form.key}
-        initial={form.initial}
-        notes={form.notes}
+        initial={EMPTY_LISTING}
+        fill={fill}
         onValuesChange={handleValuesChange}
         submitLabel="Publish listing"
         submittingLabel="Publishing…"
