@@ -530,6 +530,40 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /users/me/clubs:
+    get:
+      tags: [users, clubs]
+      operationId: listMyClubs
+      summary: List my clubs
+      description: |
+        **FR:** FR-16, FR-17.
+
+        Active clubs the caller belongs to, sorted by name. Without `role` both clubs the caller
+        administers and clubs they are a member of are returned; `role=admin` gives the clubs the
+        caller can publish official events for (`POST /listings` with `clubId`). Pending and rejected
+        clubs are never listed. Each item is a `Club` with the caller's `viewer.role`.
+      x-requirements: [FR-16, FR-17]
+      parameters:
+        - name: role
+          in: query
+          description: Only clubs where the caller has this role.
+          schema:
+            $ref: '#/components/schemas/ClubRole'
+          example: admin
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: My active clubs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClubPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
   /users/{userId}/block:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -869,11 +903,25 @@ paths:
         **FR:** FR-10, FR-09, FR-16, FR-55, FR-44, FR-45, FR-42.
 
         The caller becomes the organizer. Refused if a required field is missing, the start time is
-        in the past or the capacity is below 2. With `clubId` the listing is an official club event
-        and the caller must be an administrator of that club; `audience: club_members` is allowed only
-        then. `audience: one_university` requires `restrictedUniversityId`. At most 5 new listings per
-        day (`DAILY_LIMIT_REACHED`). If the text is flagged by moderation the listing is created with
+        in the past or the capacity is below 2. At most 5 new listings per day
+        (`DAILY_LIMIT_REACHED`). If the text is flagged by moderation the listing is created with
         `status: under_review` and is not shown in discovery.
+
+        **Official club events (FR-16).** With `clubId` the listing is published for that club and
+        carries its `club` badge. The clubs the caller may choose are listed by
+        `GET /users/me/clubs?role=admin`.
+        * Unknown or not active club: 422, field `clubId`, code `unknown_club`.
+        * The caller is not an administrator of the club: 403 `FORBIDDEN`.
+        * `clubId` cannot be changed later (`PATCH /listings/{listingId}` has no `clubId`).
+
+        **Audience.**
+        * `club_members` needs `clubId`; without it: 422, field `audience`, code
+          `club_event_required`. On a club event, whether the audience is `club_members` cannot be
+          changed after publishing (`club_members_fixed`, see `PATCH /listings/{listingId}`).
+        * `one_university` requires `restrictedUniversityId` (422, field `restrictedUniversityId`,
+          code `university_required`; unknown university: `unknown_university`).
+        * With any other audience `restrictedUniversityId` must be null or left out (422, code
+          `university_not_allowed`).
 
         A form filled by `parse-description` is published only through this endpoint, after the
         organizer has confirmed it (FR-42).
