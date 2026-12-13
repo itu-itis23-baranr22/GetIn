@@ -275,6 +275,24 @@ describe('CreateListingPage: açıklamadan doldurma (US-27)', () => {
     )
   })
 
+  it('US-27-S1: açıklama bulunamazsa Description alanı da uyarıyla vurgulanır', async () => {
+    await openForm({
+      [PARSE]: jsonResponse(draft({ description: null, unfilledFields: ['description'] })),
+    })
+    await describeActivity()
+    await screen.findByText(/We filled/)
+
+    const description = screen.getByLabelText('Description')
+    expect(description).toHaveAccessibleDescription('Not found in your description. Fill it in.')
+    expect(description.closest('[data-note]')).not.toBeNull()
+
+    await userEvent.type(description, 'An easy loop.')
+    // Uyarı kalkınca vurgu da kalkar; alan yeniden kurulmaz, odak yerinde kalır.
+    expect(description).toHaveFocus()
+    expect(description.closest('[data-note]')).toBeNull()
+    expect(description).toHaveAccessibleDescription('13 / 2000 characters.')
+  })
+
   it('US-27-S6: yalnızca tarih belliyse tarih yazılır, saat boş kalır ve saat istenir', async () => {
     await openForm({
       [PARSE]: jsonResponse(

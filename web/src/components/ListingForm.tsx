@@ -261,25 +261,27 @@ export default function ListingForm({
         </FieldShell>
       </Noted>
 
-      <FieldShell
-        id={fieldId('description')}
-        label="Description"
-        error={errors.description}
-        hint={
-          notes.description ??
-          `${values.description.trim().length} / ${DESCRIPTION_MAX} characters.`
-        }
-      >
-        <textarea
+      <Noted note={notes.description}>
+        <FieldShell
           id={fieldId('description')}
-          rows={5}
-          className={TEXTAREA_CLASS}
-          value={values.description}
-          aria-invalid={errors.description ? true : undefined}
-          aria-describedby={describedBy('description', true)}
-          onChange={(event) => update('description', event.target.value)}
-        />
-      </FieldShell>
+          label="Description"
+          error={errors.description}
+          hint={
+            notes.description ??
+            `${values.description.trim().length} / ${DESCRIPTION_MAX} characters.`
+          }
+        >
+          <textarea
+            id={fieldId('description')}
+            rows={5}
+            className={TEXTAREA_CLASS}
+            value={values.description}
+            aria-invalid={errors.description ? true : undefined}
+            aria-describedby={describedBy('description', true)}
+            onChange={(event) => update('description', event.target.value)}
+          />
+        </FieldShell>
+      </Noted>
 
       {/* Tarih ve saat ayrı: biri belli, diğeri değilken de (ör. açıklamadan gelen tarih) tutulabilsin. */}
       <Noted note={notes.start}>
