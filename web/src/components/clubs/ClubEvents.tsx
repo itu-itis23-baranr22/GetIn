@@ -46,7 +46,7 @@ export default function ClubEvents({ clubId }: { clubId: string }) {
                 <span>· {event.publicArea.district}</span>
                 <span>· {event.waitlistOnly ? 'Waitlist only' : `${event.placesLeft} places left`}</span>
                 {event.audience === 'club_members' && (
-                  <span className="font-semibold text-primary">· Members only</span>
+                  <span className="font-semibold text-primary">· Club members only</span>
                 )}
               </span>
             </li>

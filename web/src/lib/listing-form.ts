@@ -30,10 +30,12 @@ export const JOIN_MODE_LABEL: Record<JoinMode, string> = {
   open: 'Anyone can join right away',
 }
 
-export const AUDIENCE_LABEL: Record<Exclude<Audience, 'club_members'>, string> = {
+export const AUDIENCE_LABEL: Record<Audience, string> = {
   everyone: 'Everyone',
   verified_students: 'Verified students only',
   one_university: 'Students of one university',
+  // Backend kuralı (listing_service._resolve_audience): yalnızca resmi kulüp etkinliğinde (clubId).
+  club_members: 'Members of this club',
 }
 
 /** Form alanlarının metin hâlleri: tarayıcı girdileri her zaman metindir. */
@@ -50,7 +52,8 @@ export interface ListingFormValues {
   costType: 'free' | 'estimated'
   costAmount: string
   joinMode: JoinMode
-  audience: Exclude<Audience, 'club_members'>
+  /** `club_members` yalnızca `clubId` doluyken geçerlidir (FR-16). */
+  audience: Audience
   universityId: string
   point: { lat: number; lng: number } | null
   address: string
@@ -185,7 +188,8 @@ export function toFormValues(listing: ListingDetail): ListingFormValues {
     costType: listing.cost.type,
     costAmount: listing.cost.amountPerPerson === null ? '' : String(listing.cost.amountPerPerson),
     joinMode: listing.joinMode,
-    audience: listing.audience === 'club_members' ? 'everyone' : listing.audience,
+    // club_members korunur: eskiden 'everyone'a çevrilip formda yanlış gösteriliyordu.
+    audience: listing.audience,
     universityId: listing.restrictedUniversity?.id ?? '',
     point: listing.exactLocation
       ? { lat: listing.exactLocation.lat, lng: listing.exactLocation.lng }

@@ -232,6 +232,11 @@ export default function ListingDetailPage() {
             >
               {listing.club.name}
             </Link>
+            {listing.audience === 'club_members' && (
+              <span className="ml-2 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                Club members only
+              </span>
+            )}
           </p>
         )}
         <p className="text-muted-foreground">

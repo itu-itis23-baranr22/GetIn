@@ -170,6 +170,53 @@ describe('İlan formu: "Post as official club event"', () => {
     expect(screen.getByLabelText('Post as official club event')).toHaveAttribute('aria-invalid', 'true')
   })
 
+  it('"Members of this club" yalnızca kulüp seçiliyken sunulur ve istekte gider', async () => {
+    const fetchMock = await openCreate('/listings/new', {
+      [MY_ADMIN_CLUBS]: ADMIN_OF_TWO,
+      'POST /listings': jsonResponse(listing({ club: BADGE, audience: 'club_members' }), 201),
+    })
+    const clubSelect = await screen.findByLabelText('Post as official club event')
+    const audience = screen.getByLabelText('Who can join')
+    expect(within(audience).queryByRole('option', { name: 'Members of this club' })).not.toBeInTheDocument()
+
+    await fillValidForm()
+    await userEvent.selectOptions(clubSelect, OUTDOOR_ID)
+    await userEvent.selectOptions(audience, 'club_members')
+    await publish()
+
+    await screen.findByText('Your listing is published.')
+    expect(postBodies(fetchMock)[0]).toMatchObject({
+      clubId: OUTDOOR_ID,
+      audience: 'club_members',
+      restrictedUniversityId: null,
+    })
+  })
+
+  it('kulüp seçimi kalkınca kitle "Everyone"a döner ve bu söylenir', async () => {
+    await openCreate(`/listings/new?clubId=${OUTDOOR_ID}`, { [MY_ADMIN_CLUBS]: ADMIN_OF_TWO })
+    const clubSelect = await screen.findByLabelText('Post as official club event')
+    const audience = screen.getByLabelText('Who can join')
+    await userEvent.selectOptions(audience, 'club_members')
+
+    await userEvent.selectOptions(clubSelect, '')
+
+    expect(audience).toHaveValue('everyone')
+    expect(within(audience).queryByRole('option', { name: 'Members of this club' })).not.toBeInTheDocument()
+    expect(screen.getByText(/set back to Everyone/)).toBeInTheDocument()
+  })
+
+  it('başka kulübe geçince "Members of this club" seçili kalır', async () => {
+    await openCreate(`/listings/new?clubId=${OUTDOOR_ID}`, { [MY_ADMIN_CLUBS]: ADMIN_OF_TWO })
+    const clubSelect = await screen.findByLabelText('Post as official club event')
+    const audience = screen.getByLabelText('Who can join')
+    await userEvent.selectOptions(audience, 'club_members')
+
+    await userEvent.selectOptions(clubSelect, CHESS_ID)
+
+    expect(audience).toHaveValue('club_members')
+    expect(screen.queryByText(/set back to Everyone/)).not.toBeInTheDocument()
+  })
+
   it('düzenlemede kulüp değiştirilemez: yalnızca rozet görünür, PATCH clubId içermez', async () => {
     startSignedIn()
     const fetchMock = stubApi({
@@ -255,6 +302,18 @@ describe('Kulüp rozeti', () => {
     expect(screen.queryByText(/Official event of/)).not.toBeInTheDocument()
   })
 
+  it('yalnızca üyelere açık ilanda detayda "Club members only" etiketi görünür', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      [`GET /listings/${LISTING_ID}`]: jsonResponse(othersListing({ club: BADGE, audience: 'club_members' })),
+    })
+    renderApp(`/listings/${LISTING_ID}`)
+
+    await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+    expect(screen.getByText('Club members only')).toBeInTheDocument()
+  })
+
   it('keşif kartında kulüp adı kulüp sayfasına bağlanır', () => {
     const { exactLocation: _exact, viewer: _viewer, description: _description, ...rest } = othersListing({ club: BADGE })
     void _exact
@@ -266,5 +325,20 @@ describe('Kulüp rozeti', () => {
 
     const card = screen.getByRole('article', { name: 'Belgrad Forest walk' })
     expect(within(card).getByRole('link', { name: 'ITU Outdoor Club' })).toHaveAttribute('href', `/clubs/${OUTDOOR_ID}`)
+    expect(within(card).queryByText('Club members only')).not.toBeInTheDocument()
+  })
+
+  it('keşif kartında yalnızca üyelere açık ilan "Club members only" etiketini taşır', () => {
+    const { exactLocation: _exact, viewer: _viewer, description: _description, ...rest } = othersListing({
+      club: BADGE,
+      audience: 'club_members',
+    })
+    void _exact
+    void _viewer
+    void _description
+    const router = createMemoryRouter([{ path: '/', element: <ListingCard listing={rest as ListingSummary} /> }])
+    render(<RouterProvider router={router} />)
+
+    expect(screen.getByText('Club members only')).toBeInTheDocument()
   })
 })

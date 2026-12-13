@@ -61,7 +61,7 @@ export default function ListingCard({ listing, compact = false }: { listing: Lis
               <Pill tone="ok">{listing.club.name}</Pill>
             </Link>
           )}
-          {listing.audience === 'club_members' && <Pill>Members only</Pill>}
+          {listing.audience === 'club_members' && <Pill>Club members only</Pill>}
         </div>
       )}
     </article>

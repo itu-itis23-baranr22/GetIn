@@ -164,7 +164,7 @@ describe('US-16: keşif listesi', () => {
     expect(item).toHaveTextContent('Mon 11 Jan, 19:00 · Kadıköy · 3 km away')
     expect(item).toHaveTextContent('Chess · Advanced · ₺150 est.')
     expect(item).toHaveTextContent('by Grace Hopper · 4.6 / 5')
-    for (const badge of ['Verified student', 'Often cancels', 'ITU Outdoor Club', 'Members only']) {
+    for (const badge of ['Verified student', 'Often cancels', 'ITU Outdoor Club', 'Club members only']) {
       expect(within(item).getByText(badge)).toBeInTheDocument()
     }
   })

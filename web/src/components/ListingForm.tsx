@@ -159,6 +159,22 @@ export default function ListingForm({
     setValues((current) => ({ ...current, [key]: value }))
   }
 
+  // Kulüp seçimi kalkınca "yalnızca üyeler" geçersizleşir (backend: club_event_required).
+  const [audienceReset, setAudienceReset] = useState(false)
+  function changeClub(clubId: string) {
+    const reset = !clubId && values.audience === 'club_members'
+    setValues((current) => ({ ...current, clubId, ...(reset && { audience: 'everyone' }) }))
+    setAudienceReset(reset)
+  }
+
+  // Oluştururken "Members of this club" yalnızca bir kulüp seçiliyken sunulur. Düzenlemede
+  // kulüp ilanının üyelere kısıtlı olup olmadığı değiştirilemez (backend: club_members_fixed).
+  const audienceLocked = mode === 'edit' && initial.audience === 'club_members'
+  const audienceOptions = (Object.keys(AUDIENCE_LABEL) as ListingFormValues['audience'][]).filter(
+    (value) =>
+      value !== 'club_members' || audienceLocked || (mode === 'create' && Boolean(values.clubId)),
+  )
+
   function describedBy(field: keyof ListingFormValues, hint = false): string | undefined {
     const ids = [hint ? `${id}-${field}-hint` : null, errors[field] ? `${id}-${field}-error` : null]
     return ids.filter(Boolean).join(' ') || undefined
@@ -216,7 +232,7 @@ export default function ListingForm({
             value={values.clubId}
             aria-invalid={errors.clubId ? true : undefined}
             aria-describedby={describedBy('clubId', true)}
-            onChange={(event) => update('clubId', event.target.value)}
+            onChange={(event) => changeClub(event.target.value)}
           >
             <option value="">No, a personal listing</option>
             {adminClubs.map((item) => (
@@ -387,18 +403,33 @@ export default function ListingForm({
         ))}
       </fieldset>
 
-      <FieldShell id={fieldId('audience')} label="Who can join" error={errors.audience}>
+      <FieldShell
+        id={fieldId('audience')}
+        label="Who can join"
+        error={errors.audience}
+        hint={
+          audienceLocked
+            ? 'Whether an event is limited to club members cannot be changed after publishing.'
+            : audienceReset
+              ? 'Only official club events can be limited to club members, so this was set back to Everyone.'
+              : undefined
+        }
+      >
         <select
           id={fieldId('audience')}
           className={SELECT_CLASS}
           value={values.audience}
-          onChange={(event) =>
+          disabled={audienceLocked}
+          aria-invalid={errors.audience ? true : undefined}
+          aria-describedby={describedBy('audience', audienceLocked || audienceReset)}
+          onChange={(event) => {
+            setAudienceReset(false)
             update('audience', event.target.value as ListingFormValues['audience'])
-          }
+          }}
         >
-          {Object.entries(AUDIENCE_LABEL).map(([value, label]) => (
+          {audienceOptions.map((value) => (
             <option key={value} value={value}>
-              {label}
+              {AUDIENCE_LABEL[value]}
             </option>
           ))}
         </select>

@@ -5,10 +5,12 @@ import {
   istanbulToIso,
   mapServerErrors,
   toCreateInput,
+  toFormValues,
   toUpdateInput,
   validateListing,
   type ListingFormValues,
 } from '@/lib/listing-form'
+import { listing } from '@/test/listings'
 
 const NOW = new Date('2026-12-04T09:00:00Z') // İstanbul 12:00
 
@@ -104,6 +106,16 @@ describe('toCreateInput', () => {
 
   it('üniversite yalnızca tek üniversite kitlesinde gönderilir', () => {
     expect(toCreateInput({ ...VALID, universityId: 'itu' }).restrictedUniversityId).toBeNull()
+  })
+})
+
+describe('toFormValues', () => {
+  it('regresyon: club_members kitlesini korur (herkese açmaz)', () => {
+    const club = { id: 'club-1', name: 'ITU Outdoor Club', logoUrl: null }
+    expect(toFormValues(listing({ club, audience: 'club_members' }))).toMatchObject({
+      audience: 'club_members',
+      clubId: 'club-1',
+    })
   })
 })
 
