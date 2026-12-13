@@ -56,7 +56,11 @@ export default function ListingCard({ listing, compact = false }: { listing: Lis
           </span>
           {organizer.verifiedStudent && <Pill>Verified student</Pill>}
           {organizer.trust.oftenCancels && <Pill tone="warn">Often cancels</Pill>}
-          {listing.club && <Pill tone="ok">{listing.club.name}</Pill>}
+          {listing.club && (
+            <Link to={`/clubs/${listing.club.id}`} className="hover:underline">
+              <Pill tone="ok">{listing.club.name}</Pill>
+            </Link>
+          )}
           {listing.audience === 'club_members' && <Pill>Members only</Pill>}
         </div>
       )}

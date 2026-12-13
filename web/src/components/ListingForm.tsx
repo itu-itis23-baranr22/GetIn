@@ -4,6 +4,7 @@ import TextField from '@/components/TextField'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { getCategories, type Category } from '@/lib/auth-api'
+import { getMyClubs, type Club } from '@/lib/club-api'
 import {
   ADDRESS_MAX,
   AUDIENCE_LABEL,
@@ -21,7 +22,7 @@ import {
   type ListingFormErrors,
   type ListingFormValues,
 } from '@/lib/listing-form'
-import { getUniversities, type University } from '@/lib/listings-api'
+import { getUniversities, type ListingDetail, type University } from '@/lib/listings-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
 
 // Leaflet yalnızca formu açan sayfada yüklenir.
@@ -74,6 +75,13 @@ interface ListingFormProps {
   cancelTo: string
   /** Düzenlemede yalnızca organizatörün değiştirebileceği bir not (ör. katılımcılara bildirim). */
   notice?: ReactNode
+  /**
+   * `create`: yöneticisi olunan aktif kulüpler varsa "Post as official club event" seçimi çıkar.
+   * `edit`: kulüp değiştirilemez (backend PATCH'te `clubId` yok); varsa yalnızca rozeti görünür.
+   */
+  mode?: 'create' | 'edit'
+  /** Düzenlenen ilanın kulüp rozeti (yalnızca `edit`). */
+  club?: ListingDetail['club']
 }
 
 /** İlan oluşturma ve düzenleme formu (US-09, US-10; FR-10, FR-11, FR-09). */
@@ -84,6 +92,8 @@ export default function ListingForm({
   onSubmit,
   cancelTo,
   notice,
+  mode = 'create',
+  club = null,
 }: ListingFormProps) {
   const id = useId()
   const [values, setValues] = useState<ListingFormValues>(initial)
@@ -103,6 +113,35 @@ export default function ListingForm({
       active = false
     }
   }, [])
+
+  // Yöneticisi olunan kulüpler (FR-16). Yüklenemezse kişisel ilan açmak engellenmez: alan
+  // gizlenir; yalnızca kulüp sayfasından (?clubId=) gelinmişse kullanıcıya söylenir.
+  const [adminClubs, setAdminClubs] = useState<Club[]>([])
+  const preselectedClub = initial.clubId
+  useEffect(() => {
+    if (mode !== 'create') return
+    let active = true
+    getMyClubs('admin')
+      .then((page) => {
+        if (!active) return
+        setAdminClubs(page.items)
+        // Bağlantıdaki kulübün yöneticisi değilse (ya da kulüp aktif değilse) seçim kaldırılır.
+        if (preselectedClub && !page.items.some((item) => item.id === preselectedClub)) {
+          setValues((current) => ({ ...current, clubId: '' }))
+          setLoadError('You can post official events only for active clubs you manage.')
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (preselectedClub) {
+          setValues((current) => ({ ...current, clubId: '' }))
+          setLoadError(errorMessage(error))
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [mode, preselectedClub])
 
   const needsUniversities = values.audience === 'one_university'
   useEffect(() => {
@@ -154,6 +193,40 @@ export default function ListingForm({
       {formError && <Alert>{formError}</Alert>}
       {loadError && <Alert>{loadError}</Alert>}
       {notice}
+
+      {mode === 'edit' && club && (
+        <p role="note" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+          Official event of{' '}
+          <Link to={`/clubs/${club.id}`} className="font-semibold underline underline-offset-4">
+            {club.name}
+          </Link>
+          . The club cannot be changed.
+        </p>
+      )}
+      {mode === 'create' && adminClubs.length > 0 && (
+        <FieldShell
+          id={fieldId('clubId')}
+          label="Post as official club event"
+          error={errors.clubId}
+          hint="Optional. The listing gets the club's badge and appears on the club page."
+        >
+          <select
+            id={fieldId('clubId')}
+            className={SELECT_CLASS}
+            value={values.clubId}
+            aria-invalid={errors.clubId ? true : undefined}
+            aria-describedby={describedBy('clubId', true)}
+            onChange={(event) => update('clubId', event.target.value)}
+          >
+            <option value="">No, a personal listing</option>
+            {adminClubs.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </FieldShell>
+      )}
 
       <TextField
         label="Title"

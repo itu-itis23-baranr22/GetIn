@@ -54,6 +54,8 @@ export interface ListingFormValues {
   universityId: string
   point: { lat: number; lng: number } | null
   address: string
+  /** Resmi etkinlik için kulüp; `''` = kişisel ilan. Yalnızca oluştururken seçilir (FR-16). */
+  clubId: string
 }
 
 export type ListingFormErrors = Partial<Record<keyof ListingFormValues, string>>
@@ -74,6 +76,7 @@ export const EMPTY_LISTING: ListingFormValues = {
   universityId: '',
   point: null,
   address: '',
+  clubId: '',
 }
 
 // İstanbul'da yaz saati yok: sabit UTC+3 (Requirements Spec, NFR notları).
@@ -163,6 +166,8 @@ export function toCreateInput(values: ListingFormValues): ListingCreateInput {
     joinMode: values.joinMode,
     audience: values.audience,
     restrictedUniversityId: values.audience === 'one_university' ? values.universityId : null,
+    // Kişisel ilanda alan hiç gönderilmez.
+    ...(values.clubId && { clubId: values.clubId }),
   }
 }
 
@@ -186,6 +191,7 @@ export function toFormValues(listing: ListingDetail): ListingFormValues {
       ? { lat: listing.exactLocation.lat, lng: listing.exactLocation.lng }
       : null,
     address: listing.exactLocation?.address ?? '',
+    clubId: listing.club?.id ?? '',
   }
 }
 
@@ -248,6 +254,7 @@ export function mapServerErrors(fields: Record<string, string>): ListingFormErro
     'location.lat': 'point',
     'location.lng': 'point',
     'location.address': 'address',
+    clubId: 'clubId',
   }
   const errors: ListingFormErrors = {}
   for (const [field, message] of Object.entries(fields)) {
