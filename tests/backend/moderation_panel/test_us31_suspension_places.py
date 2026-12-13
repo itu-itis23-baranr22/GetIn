@@ -128,8 +128,10 @@ def test_no_last_minute_cancellation_and_can_join_again(scene, client, people):
     assert scene.status("Kaan") == "withdrawn"
     with scene.session_factory() as db:
         assert not db.get(JoinRequest, uuid.UUID(scene.requests["Kaan"])).last_minute_cancellation
-    lifted = client.delete(
-        f"{API}/moderation/users/{scene.ids['Kaan']}/suspension", headers=people.h("Moderatör")
+    lifted = client.post(
+        f"{API}/moderation/users/{scene.ids['Kaan']}/reinstatement",
+        json={"reason": "İtiraz kabul edildi."},
+        headers=people.h("Moderatör"),
     )
     assert lifted.status_code == 204, lifted.text
 
@@ -167,8 +169,10 @@ def test_offer_comes_when_the_suspension_ends(scene, client, people, reinstate):
     assert scene.status("Kaan") == "waitlisted"
 
     if reinstate:
-        client.delete(
-            f"{API}/moderation/users/{scene.ids['Kaan']}/suspension", headers=people.h("Moderatör")
+        client.post(
+            f"{API}/moderation/users/{scene.ids['Kaan']}/reinstatement",
+            json={"reason": "İtiraz kabul edildi."},
+            headers=people.h("Moderatör"),
         )
     else:
         scene.clock.advance(days=2)

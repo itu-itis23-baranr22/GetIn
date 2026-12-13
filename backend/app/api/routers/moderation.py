@@ -29,6 +29,7 @@ from app.schemas.moderation import (
     QueuePage,
     QueueReport,
     QueueSubject,
+    ReinstateRequest,
     ReportCreate,
     ReportOut,
     SuspendedUser,
@@ -167,7 +168,7 @@ def list_suspensions(
     db: Session = Depends(get_db),
 ) -> SuspendedUserPage:
     """FR-50.3: askıdaki ve yasaklı kullanıcılar, en yeni karar önce; süresi dolan askı ve
-    silinmiş hesaplar listelenmez. Geri açma: DELETE /moderation/users/{userId}/suspension."""
+    silinmiş hesaplar listelenmez. Geri açma: POST /moderation/users/{userId}/reinstatement."""
     rows, total = service.suspensions(db, page, page_size)
     return SuspendedUserPage(
         page=page,
@@ -187,11 +188,15 @@ def list_suspensions(
     )
 
 
-@router.delete("/users/{user_id}/suspension", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/users/{user_id}/reinstatement", status_code=status.HTTP_204_NO_CONTENT)
 def reinstate(
-    user_id: uuid.UUID, moderator: User = Depends(moderator_only), db: Session = Depends(get_db)
+    user_id: uuid.UUID,
+    data: ReinstateRequest,
+    moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
 ) -> Response:
-    service.reinstate(db, moderator, user_id)
+    """FR-50.3, NFR-20: askıyı veya yasağı gerekçeyle kaldırır ve işlem kaydına yazar."""
+    service.reinstate(db, moderator, user_id, data.reason)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
