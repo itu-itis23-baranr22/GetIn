@@ -85,8 +85,12 @@ Sprint 3 milestone, in progress.
 | 2026-11-28 | Elif Züleyha Taçyıldız | WBS-4.3 / #3 Tailwind, shadcn/ui, React Router and base layout (PR #77, merged) | 2.0 | Claude Code | 16,967,479 | 4.66 | Day total for all rows of this date (ccusage reports per day, not per task). Commits 80c6729, 14c7d21, 1c2d3d0. Token detail: input 320 / output 146,293 / cache write 387,126 / cache read 16,433,740. Hours are the member's own estimate (about 2 h per item). |
 | 2026-11-28 | Elif Züleyha Taçyıldız | WBS-2.3 / #38 Design Specification, Section 5 (class and sequence diagrams) | 2.0 | Claude Code | (in day total above) |  | Commit b6a567f on docs/design-spec (PR #75). Hours are the member's own estimate (about 2 h per item). |
 | 2026-11-28 | Elif Züleyha Taçyıldız | WBS-4.3 / #26 Web auth and profile screens (PR #91, open) | 2.0 | Claude Code | (in day total above) |  | Commits 5b966b8, f7325c9. Hours are the member's own estimate (about 2 h per item). |
-| 2026-11-30 | Elif Züleyha Taçyıldız | WBS-4.3 / #26 Web auth and profile screens (PR #91, open) | 2.0 | Claude Code | 10,257,573 | 2.56 | Day total for all rows of this date (ccusage reports per day, not per task). Collected on 2026-11-30, so the day is not complete. Commits ab6cb6f, ee22e08, 87cd7c0 (01:09–01:29). Token detail: input 82 / output 37,623 / cache write 297,582 / cache read 9,922,286. Hours are the member's own estimate (about 2 h per item). |
+| 2026-11-30 | Elif Züleyha Taçyıldız | WBS-4.3 / #26 Web auth and profile screens (PR #91, open) | 2.0 | Claude Code | 21,036,373 | 4.32 | Day total for all rows of this date (ccusage reports per day, not per task). Updated on 2026-12-13 with the complete day (first collected on 2026-11-30, when the day was not complete). Commits ab6cb6f, ee22e08, 87cd7c0 (01:09–01:29). Token detail: input 162 / output 86,530 / cache write 347,647 / cache read 20,602,034. Hours are the member's own estimate (about 2 h per item). |
 | 2026-11-30 | Elif Züleyha Taçyıldız | WBS-2.5 / #19 Effort and AI-usage log | 2.0 | Claude Code | (in day total above) |  | This file. Hours are the member's own estimate (about 2 h per item). |
+| 2026-12-01 | Elif Züleyha Taçyıldız | WBS-4.3 / #26 Review fixes of PR #91 (web auth and profile screens), merged | 1.0 | Claude Code | 6,246,881 | 3.00 | Day total for all rows of this date (ccusage reports per day, not per task). Commit 30471f6 (session expiry, in-memory token, trust score), PR comment for the reviewer, merged 2e30242 (23:55). Token detail: input 54 / output 49,471 / cache write 482,699 / cache read 5,714,657. Hours estimated from session and commit times. |
+| 2026-12-02 | Elif Züleyha Taçyıldız | WBS-4.3 / #26 Profile editing, public profile and password reset (PR #100, merged 2026-12-03) | 1.0 | Claude Code | 5,221,886 | 1.14 | Day total for all rows of this date (ccusage reports per day, not per task). Commits 133f8d2, a4a02fd, c1efb8d (00:00–00:04). Includes trying the password reset locally with the backend logs and the PR description. Token detail: input 100 / output 42,448 / cache write 49,670 / cache read 5,129,668. Hours estimated from session and commit times. |
+| 2026-12-02 | Elif Züleyha Taçyıldız | WBS-2.5 / #19 Review and merge of the effort-log PRs #93 and #98 | 0.5 | – | – | – | Merge commits e98e0ea, 0a58341, 1038856 (14:44–14:50), done on GitHub without AI. Hours estimated from session and commit times. |
+| 2026-12-04 | Elif Züleyha Taçyıldız | WBS-5.2 / #39 Web student verification screens and review fixes (PR #107, merged) | 3.0 | Claude Code | 9,913,906 | 2.77 | Day total for all rows of this date (ccusage reports per day, not per task). Commit 7eff2b5 (14:14), with the note on the profile when a moderator removes the bio. Review fixes b7646c2, 19e9bcb, 75a195e (15:28–16:39) for late responses and dead ends in the verification flow. Token detail: input 118 / output 77,460 / cache write 280,166 / cache read 9,556,162. Hours estimated from session and commit times. |
 
 | Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
 |---|---|---|---|---|---|---|---|
@@ -211,6 +215,15 @@ Sprint 4 milestone.
 | 2026-12-10 | Aleyna Polat | WBS-8.2 / #41 Web discovery integration and location privacy fix (PR #116) | 0.0 | Codex | 29,003,650 | – | Resolved the navigation conflict and kept device coordinates in temporary page state (e55904f). Approved and merged at 13:45 UTC (ffcde30). Day total of the Codex rows of this date, from the local Codex session logs of GetIn only. Separate from the Claude Code total of this date. Token detail: input 28,965,806 / cached input 28,025,088 / output 37,844 / reasoning 18,711. Collected on 2026-12-10 at 21:03 UTC, so the day is not complete. Hours estimated from session, commit and review times. |
 | 2026-12-10 | Aleyna Polat |  | 0.0 | Codex | (in day total above) | – | Re-reviewed PR #124 at 0a71b85 and posted a comment at 13:34 UTC. The two P1 findings were divergent Alembic 0015 heads and a moderation race during concurrent listing updates. Issue #112 has no WBS activity in this log. Hours estimated from session, commit and review times. |
 
+| Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
+|---|---|---|---|---|---|---|---|
+| 2026-12-09 | Elif Züleyha Taçyıldız | WBS-9.3 / #44 Web participation and notification UI (PR #117) | 2.5 | Claude Code | 26,804,764 | 12.40 | Day total for all rows of this date (ccusage reports per day, not per task). Commits a163635 to 6b80bcd (04:39–05:12): participation on the listing detail, organizer panel, My requests, notifications page and navbar. Includes trying it locally and replacing the remaining Turkish texts with English. Token detail: input 220 / output 123,935 / cache write 711,641 / cache read 25,968,968. Hours estimated from session and commit times. |
+| 2026-12-09 | Elif Züleyha Taçyıldız | WBS-2.3 / #38 Design Specification, Section 5 updated for #79 (notification actor) and #80 (suspended users) (PR #75) | 0.5 | Claude Code | (in day total above) |  | Commit d5e2929 (07:18) on docs/design-spec, as requested in the PR #75 review. Hours estimated from session and commit times. |
+| 2026-12-10 | Elif Züleyha Taçyıldız | WBS-9.3 / #44 develop merged into PR #117, feature flags removed from the routes, merged | 0.5 | – | – | – | Commits 5d4aee8, 8090dd8, merged 7679df4 (04:09–04:21), done on GitHub without AI. Hours estimated from session and commit times. |
+| 2026-12-12 | Elif Züleyha Taçyıldız | WBS-13.2 / #50 Natural-language input UI, web part (PR #137) | 1.5 | Claude Code | 11,868,940 | 5.35 | Day total for all rows of this date (ccusage reports per day, not per task). Commits 2eab1e8 to db12cad (11:48–11:57): "Describe your activity" box, separate date and time fields, field notes, overwrite confirmation, tests and README. Includes trying it locally with a Gemini key. Weekend (Saturday). Token detail: input 142 / output 68,917 / cache write 206,234 / cache read 11,593,647. Hours estimated from session and commit times. |
+| 2026-12-13 | Elif Züleyha Taçyıldız | WBS-13.2 / #50 Review fixes of PR #137 | 1.0 | Claude Code | 3,935,875 | 2.08 | Day total for all rows of this date (ccusage reports per day, not per task). Collected on 2026-12-13, so the day is not complete. Commits 168d8cb, d97515e, 8401bc5, f7f746a (20:52–20:55) and the reply to the review. Weekend (Sunday). Token detail: input 80 / output 24,174 / cache write 104,260 / cache read 3,807,361. Hours estimated from session and commit times. |
+| 2026-12-13 | Elif Züleyha Taçyıldız | WBS-2.5 / #19 Effort and AI-usage log | 0.5 | Claude Code | (in day total above) |  | This file: own rows of 2026-12-01 to 2026-12-13 and the sprint token totals. Weekend (Sunday). Hours estimated from session and commit times. |
+
 ## Sprint 5 (2026-12-21 to 2026-12-25)
 
 Sprint 5 milestone.
@@ -220,7 +233,7 @@ Sprint 5 milestone.
 
 ## Sprint summaries
 
-Planned hours are the team total for the sprint, prorated as described above. Actual hours are filled in at the sprint review. Tokens in the "Sprint total" rows are summed from the rows above and are incomplete until every member has added their usage.
+Planned hours are the team total for the sprint, prorated as described above. Actual hours are filled in at the sprint review. Tokens in the "Sprint total" rows are summed from the rows of all members above and are incomplete until every member has added their usage. Claude tokens (Claude Code and claude.ai chat) and Codex tokens are counted separately. Rows without a token count ("–") are not included.
 
 | Sprint | WBS | Planned hours | Actual hours | Tokens | Note |
 |---|---|---|---|---|---|
@@ -240,7 +253,7 @@ Planned hours are the team total for the sprint, prorated as described above. Ac
 | Sprint 2 | WBS-9.1 | 30 | | | Participation & waitlist logic |
 | Sprint 2 | WBS-12.1 | 8 | | | Recommendation engine. Prorated: 5 of 10 working days in this sprint, plan total 16 h |
 | Sprint 2 | WBS-14.1 | 16 | | | Content moderation service |
-| **Sprint 2** | **Sprint total** | **298.3** | | 720,639 ($0.37) | Sprint total. Tokens so far: Elif Züleyha Taçyıldız only. |
+| **Sprint 2** | **Sprint total** | **298.3** | | Claude 92,435,210 ($47.81) | Sprint total, all members. Includes ≈24,400,000 tokens (≈$10.82) that Elif Işıl Özhan estimated for two claude.ai chat days whose logs are no longer available. Aleyna Polat logged no AI usage in this sprint. |
 | Sprint 3 | WBS-2.4 | 16 | | | Sprint ceremonies & customer meetings. Prorated: 10 of 45 working days in this sprint, plan total 72 h |
 | Sprint 3 | WBS-2.5 | 4 | | | Progress tracking, backlog & effort/token reporting. Prorated: 10 of 45 working days in this sprint, plan total 18 h |
 | Sprint 3 | WBS-7.2 | 7 | | | Club pages & management UI (web). Prorated: 5 of 10 working days in this sprint, plan total 14 h |
@@ -257,7 +270,7 @@ Planned hours are the team total for the sprint, prorated as described above. Ac
 | Sprint 3 | WBS-10.2 | 7 | | | Message board UI |
 | Sprint 3 | WBS-11.2 | 7 | | | Rating UI (web & mobile) |
 | Sprint 3 | WBS-13.1 | 16 | | | Natural-language listing extraction |
-| **Sprint 3** | **Sprint total** | **232** | | 27,225,052 ($7.21) | Sprint total. Tokens so far: Elif Züleyha Taçyıldız only. |
+| **Sprint 3** | **Sprint total** | **232** | | Claude 687,342,100 ($130.15, without Aleyna Polat) | Sprint total, all members. Includes ≈24,400,000 tokens (≈$10.82) that Elif Işıl Özhan estimated for two claude.ai chat days whose logs are no longer available. The cost does not include Aleyna Polat's 348,728,208 Claude Code tokens: they come from her local script, which does not compute cost. |
 | Sprint 4 | WBS-2.4 | 16 | | | Sprint ceremonies & customer meetings. Prorated: 10 of 45 working days in this sprint, plan total 72 h |
 | Sprint 4 | WBS-2.5 | 4 | | | Progress tracking, backlog & effort/token reporting. Prorated: 10 of 45 working days in this sprint, plan total 18 h |
 | Sprint 4 | WBS-8.3 | 14 | | | Mobile discovery with map & location. Prorated: 5 of 10 working days in this sprint, plan total 28 h |
@@ -269,7 +282,7 @@ Planned hours are the team total for the sprint, prorated as described above. Ac
 | Sprint 4 | WBS-3.2 | 14 | | | AI evaluation |
 | Sprint 4 | WBS-3.3 | 56 | | | Integration, end-to-end testing & bug fixing |
 | Sprint 4 | WBS-3.4 | 14 | | | Software Test Report |
-| **Sprint 4** | **Sprint total** | **198** | |  | Sprint total. |
+| **Sprint 4** | **Sprint total** | **198** | | Claude 135,341,702 + Codex 86,530,601 ($19.83, without Aleyna Polat) | Sprint total so far (sprint in progress): only Aleyna Polat and Elif Züleyha Taçyıldız have added rows. The cost does not include Aleyna Polat's 92,732,123 Claude Code and 86,530,601 Codex tokens: they come from her local scripts, which do not compute cost. |
 | Sprint 5 | WBS-2.4 | 8 | | | Sprint ceremonies & customer meetings. Prorated: 5 of 45 working days in this sprint, plan total 72 h |
 | Sprint 5 | WBS-2.5 | 2 | | | Progress tracking, backlog & effort/token reporting. Prorated: 5 of 45 working days in this sprint, plan total 18 h |
 | Sprint 5 | WBS-2.6 | 28 | | | User documentation, demo & presentation preparation |
