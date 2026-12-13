@@ -422,6 +422,26 @@ describe('CreateListingPage: açıklamadan doldurma (US-27)', () => {
     expect(screen.getByText(/We filled 7 fields/)).toBeInTheDocument()
   })
 
+  it('onay beklerken yeni istek hata dönerse eski taslağın onayı kalmaz', async () => {
+    const answers = [
+      jsonResponse(draft()),
+      problem(503, 'AI_SERVICE_UNAVAILABLE', 'Auto-fill unavailable'),
+    ]
+    await openForm({ [PARSE]: async () => answers.shift()! })
+    await userEvent.type(screen.getByLabelText('Title'), 'My forest walk')
+    await describeActivity()
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Describe your activity'), ' with friends')
+    await userEvent.click(screen.getByRole('button', { name: 'Fill the form' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'AI is unavailable right now. Fill the form manually.',
+    )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('My forest walk')
+  })
+
   it('istek sürerken forma yazılan değer, yanıt gelince sorulmadan silinmez', async () => {
     let answer: (response: Response) => void = () => {}
     await openForm({ [PARSE]: () => new Promise<Response>((resolve) => (answer = resolve)) })

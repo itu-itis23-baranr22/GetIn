@@ -74,7 +74,7 @@ export default function CreateListingPage() {
         </p>
       </div>
 
-      <ListingAutofill onDraft={handleDraft} />
+      <ListingAutofill onDraft={handleDraft} onStart={() => setPending(null)} />
 
       {pending && (
         <div

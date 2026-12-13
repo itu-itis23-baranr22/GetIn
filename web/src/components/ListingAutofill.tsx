@@ -23,13 +23,15 @@ function autofillError(error: unknown): string {
 interface ListingAutofillProps {
   /** Başarılı yanıtla çağrılır; formu doldurmak (ve gerekirse onay istemek) sayfanın işi. */
   onDraft: (draft: ListingDraft) => void
+  /** Her yeni doldurma denemesinde çağrılır: önceki taslağın bekleyen onayı geçersiz olur. */
+  onStart?: () => void
 }
 
 /**
  * "Describe your activity" kutusu (US-27, FR-41): bir-iki cümlelik açıklamadan form taslağı ister.
  * Hiçbir şey kaydedilmez ya da yayımlanmaz (FR-42); kullanıcı formu kontrol edip kendisi yayımlar.
  */
-export default function ListingAutofill({ onDraft }: ListingAutofillProps) {
+export default function ListingAutofill({ onDraft, onStart }: ListingAutofillProps) {
   const id = useId()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -48,6 +50,7 @@ export default function ListingAutofill({ onDraft }: ListingAutofillProps) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
+    onStart?.()
     if (length < PARSE_TEXT_MIN || length > PARSE_TEXT_MAX) {
       setError(LENGTH_MESSAGE)
       return
