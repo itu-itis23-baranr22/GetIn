@@ -136,6 +136,14 @@ class SuspensionOut(CamelModel):
     cancelled_listings: int
 
 
+class ReinstateRequest(CamelModel):
+    """FR-50.3, NFR-20: hesabı geri açarken gerekçe zorunludur (1–500 karakter)."""
+
+    reason: str = Field(min_length=1, max_length=500)
+
+    _strip_reason = field_validator("reason", mode="before")(_strip)
+
+
 ModerationCategoryName = Literal["spam", "harassment_or_hate", "sexual", "dangerous"]
 
 

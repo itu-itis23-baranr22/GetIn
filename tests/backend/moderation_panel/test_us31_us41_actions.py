@@ -145,12 +145,38 @@ def test_us31_s4_reinstate_a_user(client, people, moderator):
     kaan_id = user_id(client, kaan)
     suspend(client, moderator, kaan_id, type="permanent")
 
-    response = client.delete(f"{API}/moderation/users/{kaan_id}/suspension", headers=moderator)
+    response = client.post(
+        f"{API}/moderation/users/{kaan_id}/reinstatement",
+        json={"reason": "  İtiraz haklı bulundu.  "},
+        headers=moderator,
+    )
 
     assert response.status_code == 204
     token = login(client, email="kaan@example.com", password=PASSWORD).json()["accessToken"]
     assert "account_reinstated" in notification_types(client, {"Authorization": f"Bearer {token}"})
     assert set(audit_actions(client, moderator)) == {"ban", "reinstate"}
+    entries = client.get(f"{API}/moderation/audit-log", headers=moderator).json()["items"]
+    reinstate_entry = next(entry for entry in entries if entry["action"] == "reinstate")
+    assert reinstate_entry["targetType"] == "user"
+    assert reinstate_entry["targetId"] == kaan_id
+    assert reinstate_entry["reason"] == "İtiraz haklı bulundu."
+    assert reinstate_entry["moderator"]["displayName"] == "Moderatör"
+
+
+@pytest.mark.parametrize("payload", [{}, {"reason": ""}, {"reason": "   "}, {"reason": "a" * 501}])
+def test_reinstate_requires_valid_reason(client, people, moderator, payload):
+    """NFR-20: gerekçesiz veya sınırı aşan geri açma 422 döner; hesap yasaklı kalır."""
+    kaan = people.add("Kaan")
+    kaan_id = user_id(client, kaan)
+    suspend(client, moderator, kaan_id, type="permanent")
+
+    response = client.post(
+        f"{API}/moderation/users/{kaan_id}/reinstatement", json=payload, headers=moderator
+    )
+
+    assert_problem(response, 422, "VALIDATION_FAILED")
+    assert_problem(login(client, email="kaan@example.com"), 403, "ACCOUNT_SUSPENDED")
+    assert audit_actions(client, moderator) == ["ban"]
 
 
 def test_us44_banned_address_cannot_register_again(client, people, moderator, session_factory):

@@ -296,11 +296,11 @@ describe('US-31: içerik kaldırma, askıya alma ve yasaklama', () => {
     expect(bodies[0]!.body).toEqual({ type: 'permanent', reason: 'Threatened other users.' })
   })
 
-  it('US-31-S4: askıya alınan kullanıcıyı onay adımından sonra geri açar', async () => {
+  it('US-31-S4: askıya alınan kullanıcıyı onay ve gerekçe adımından sonra geri açar', async () => {
     const resolved = { ...USER_REPORT, status: 'resolved' as const, decision: 'suspend' as const, decisionReason: 'Spam.', availableActions: [] }
     const { bodies } = setup([], {
       [queueKey('resolved')]: pageOf([resolved]),
-      [`DELETE /moderation/users/${MERT.id}/suspension`]: new Response(null, { status: 204 }),
+      [`POST /moderation/users/${MERT.id}/reinstatement`]: new Response(null, { status: 204 }),
     })
     await openQueue()
 
@@ -311,15 +311,16 @@ describe('US-31: içerik kaldırma, askıya alma ve yasaklama', () => {
     await user().click(screen.getByRole('button', { name: 'Reinstate Mert Participant' }))
     expect(bodies).toEqual([]) // onaydan önce istek yok
     expect(detail()).toHaveTextContent('Reinstate Mert Participant? They can sign in again right away.')
+    await user().type(screen.getByLabelText('Reinstatement reason'), 'Appeal accepted.')
     await user().click(screen.getByRole('button', { name: 'Confirm reinstatement' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Mert Participant’s account was reinstated. They can sign in again.',
     )
     expect(document.body).not.toHaveTextContent('There is no list of suspended accounts')
-    expect(bodies.map((entry) => entry.key)).toEqual([`DELETE /moderation/users/${MERT.id}/suspension`])
-    // Reinstate'in gerekçe alanı yok (backend almıyor).
-    expect(screen.queryByLabelText('Decision reason')).not.toBeInTheDocument()
+    expect(bodies).toEqual([
+      { key: `POST /moderation/users/${MERT.id}/reinstatement`, body: { reason: 'Appeal accepted.' } },
+    ])
   })
 })
 

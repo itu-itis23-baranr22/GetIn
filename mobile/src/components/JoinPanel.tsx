@@ -63,8 +63,10 @@ export function JoinPanel({ listing, onChanged }: { listing: ListingDetail; onCh
       const code = problemCode(caught);
       const fields = fieldErrors(caught);
       if (fields.message) setFieldError(fields.message);
-      // Durum bu arada değişmiş (ör. başka cihazda): güncel hâl gösterilsin (US-18-S2).
-      else if (code === 'ALREADY_REQUESTED' || code === 'INVALID_REQUEST_STATE') onChanged(errorMessage(caught));
+      // Durum bu arada değişmiş (ör. başka cihazda veya süresi dolmuş teklif): güncel hâl gösterilsin (US-18-S2).
+      else if (code === 'ALREADY_REQUESTED' || code === 'INVALID_REQUEST_STATE' || code === 'OFFER_EXPIRED') {
+        onChanged(errorMessage(caught));
+      }
       else setError(errorMessage(caught));
     } finally {
       setBusy(false);
