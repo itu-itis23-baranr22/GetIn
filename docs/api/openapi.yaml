@@ -41,7 +41,7 @@ servers:
   - url: http://localhost:8000/api/v1
     description: Local backend started with docker compose
   - url: http://127.0.0.1:4010/api/v1
-    description: Prism mock server (base path handling to be confirmed by the mock owner)
+    description: Prism mock server started with `node docs/api/mock.mjs` (see docs/api/README.md)
 
 security:
   - bearerAuth: []
@@ -2368,8 +2368,8 @@ paths:
         **FR:** FR-50.3, NFR-20.
 
         Moderators only. Newest decision first. Suspensions that have already ended and deleted
-        accounts are not listed. An account is reinstated with
-        `DELETE /moderation/users/{userId}/suspension`.
+        accounts are not listed. An account is reinstated, with a reason, through
+        `POST /moderation/users/{userId}/reinstatement`.
       x-requirements: [FR-50, NFR-20]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -2427,12 +2427,30 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
-    delete:
+
+  /moderation/users/{userId}/reinstatement:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
       tags: [moderation]
       operationId: reinstateUser
       summary: Reinstate a suspended or banned user
-      description: '**FR:** FR-50, FR-27, NFR-20. **Detaylandırılacak.**'
+      description: |
+        **FR:** FR-50.3, FR-27, NFR-20.
+
+        Moderators only. Lifts the suspension or ban and records the action in the audit log
+        (`action: reinstate`) with the given reason. After a ban the user's addresses can be used
+        again. The user is notified (`account_reinstated`) only if the account was still suspended
+        or banned; reinstating an account that is not restricted also returns 204. An unknown or
+        deleted account is 404. A missing or empty reason (after trimming) or one longer than 500
+        characters is refused with 422 (field `reason`).
       x-requirements: [FR-50, FR-27, NFR-20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReinstateRequest'
       responses:
         '204':
           description: User reinstated.
@@ -2442,6 +2460,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /moderation/university-domains:
     get:
@@ -2986,11 +3006,11 @@ components:
           name: İstanbul Teknik Üniversitesi
         description: Hafta sonu yürüyüşleri, kamp ve tırmanış eğitimleri.
         logoUrl: null
-        memberCount: 1
+        memberCount: 0
         status: pending
         createdAt: '2026-11-20T16:30:00+03:00'
         viewer:
-          role: admin
+          role: none
           membershipRequestStatus: null
 
   schemas:
@@ -4796,6 +4816,17 @@ components:
           minLength: 1
           maxLength: 500
           examples: [Tekrarlanan taciz şikâyetleri.]
+
+    ReinstateRequest:
+      type: object
+      description: The reason is required (NFR-20); leading and trailing spaces are removed before checking the length.
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          examples: [İtiraz incelendi; şikâyetler doğrulanmadı.]
 
     SuspendedUser:
       type: object
