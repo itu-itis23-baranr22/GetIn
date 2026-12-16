@@ -223,9 +223,9 @@ denenmeli.
 Yerel yığında 23 smoke kontrolü, 44 API senaryosu (+ temizlik) ve 19×2 = 38 Playwright web testi
 geçiyor. 12 Aralık entegrasyon taramasında bulunan ve çözülen / açık kalan noktalar:
 
-1. **Çözüldü — Web ilan detayında mesaj panosu bağlantısı ve şikayet düğmeleri eksikti (`US-23`, `US-29`):**
-   `ListingDetailPage` organizatör ve onaylı katılımcılar için `/listings/:id/board` bağlantısı
-   içermiyordu; `ReportDialog` da yalnızca kullanıcı profilinde (`PublicProfilePage`) kullanılıp ilan
+1. **Çözüldü — Web ilan detayında mesaj panosu ve şikayet düğmeleri eksikti (`US-23`, `US-29`):**
+   `ListingDetailPage` organizatöre ve onaylı katılımcılara panoyu göstermiyordu (artık sayfaya
+   gömülü, #147); `ReportDialog` da yalnızca kullanıcı profilinde (`PublicProfilePage`) kullanılıp ilan
    ve mesajlara bağlanmamıştı. Her ikisi de eklendi, birim testleri ve W-19 ile doğrulandı.
 2. **Çözüldü — Web birim testlerinde paylaşılan `Response.clone()` kaynaklı kararsızlık:**
    `VerifyStudentPage.test.tsx` ve `ReportDialog.test.tsx` dosyalarında modül seviyesinde oluşturulan

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import PageLoader from '@/components/PageLoader'
@@ -7,51 +7,76 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useMessageBoard } from '@/hooks/useMessageBoard'
-import { validateMessage, type BoardMessage } from '@/lib/board-api'
+import { validateMessage, type BoardListing, type BoardMessage } from '@/lib/board-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
 
 interface MessageBoardProps {
   listingId: string
+  /**
+   * Verilirse pano bu ilanın detay sayfasına gömülüdür: ilan başlığı yerine "Message board" başlıklı
+   * bir bölüm olarak çizilir. Verilmezse (`/board` sayfası) ilanı kendisi yükler.
+   */
+  listing?: BoardListing
 }
+
+const DENIED = 'Only the organizer and approved participants can see the message board.'
 
 /** İlanın mesaj panosu (UI-06; US-23, US-37). Giriş yapmış kullanıcı gerektirir. */
-export default function MessageBoard({ listingId }: MessageBoardProps) {
-  return <Board key={listingId} listingId={listingId} />
+export default function MessageBoard({ listingId, listing }: MessageBoardProps) {
+  return <Board key={listingId} listingId={listingId} listing={listing} />
 }
 
-function Board({ listingId }: MessageBoardProps) {
-  const { user } = useAuth()
-  const { state, retry, send, remove } = useMessageBoard(listingId)
+function EmbeddedSection({ children }: { children: ReactNode }) {
+  return (
+    <section
+      aria-label="Message board"
+      className="grid gap-3 rounded-card border bg-card p-5 text-card-foreground"
+    >
+      <h2 className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
+        Message board
+      </h2>
+      {children}
+    </section>
+  )
+}
 
-  if (!user || state.phase === 'loading') return <PageLoader />
+function Board({ listingId, listing: pageListing }: MessageBoardProps) {
+  const { user } = useAuth()
+  const embedded = pageListing !== undefined
+  const { state, retry, send, remove } = useMessageBoard(listingId, !embedded)
+
+  if (!user || state.phase === 'loading') {
+    return embedded ? (
+      <EmbeddedSection>
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading messages…
+        </p>
+      </EmbeddedSection>
+    ) : (
+      <PageLoader />
+    )
+  }
   if (state.phase === 'denied') {
-    return <Alert>Only approved participants can see this message board.</Alert>
+    return embedded ? (
+      <EmbeddedSection>
+        <p className="text-sm text-muted-foreground">{DENIED}</p>
+      </EmbeddedSection>
+    ) : (
+      <Alert>{DENIED}</Alert>
+    )
   }
   if (state.phase === 'failed') {
-    return <RetryAlert message={state.error} onRetry={state.retryable ? retry : undefined} />
+    const alert = <RetryAlert message={state.error} onRetry={state.retryable ? retry : undefined} />
+    return embedded ? <EmbeddedSection>{alert}</EmbeddedSection> : alert
   }
 
-  const { listing, messages, pollError } = state
+  const { messages, pollError } = state
+  const listing = pageListing ?? state.listing! // gömülü değilse hook yükler
   // Gövdesi gizlenen mesajı (incelemede ya da kaldırılmış) yalnızca yazarı, etiketiyle görür.
   const shown = messages.filter((message) => message.body !== null || message.author?.id === user.id)
 
-  return (
-    <section className="grid gap-5 rounded-card border bg-card p-6 text-card-foreground">
-      <header className="grid gap-1 border-b pb-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
-          <Link
-            to={`/listings/${listingId}`}
-            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            Back to listing
-          </Link>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Message board · approved participants only · Automatically refreshed
-        </p>
-      </header>
-
+  const content = (
+    <>
       {pollError && <RetryAlert message={pollError} onRetry={retry} />}
 
       <div role="log" aria-label="Messages">
@@ -77,6 +102,27 @@ function Board({ listingId }: MessageBoardProps) {
       </div>
 
       <MessageForm onSend={send} />
+    </>
+  )
+
+  if (embedded) return <EmbeddedSection>{content}</EmbeddedSection>
+  return (
+    <section className="grid gap-5 rounded-card border bg-card p-6 text-card-foreground">
+      <header className="grid gap-1 border-b pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
+          <Link
+            to={`/listings/${listingId}`}
+            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Back to listing
+          </Link>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Message board · approved participants only · Automatically refreshed
+        </p>
+      </header>
+      {content}
     </section>
   )
 }

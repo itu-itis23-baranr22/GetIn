@@ -134,7 +134,7 @@ export function ListingForm({ values, errors, onChange, aboveFields }: {
           <Input label="Description" error={errors.description} multiline value={values.description}
             onChangeText={(description) => onChange({ description })} />
         </Field>
-        <Field label="Difficulty">
+        <Field label="Difficulty" error={errors.difficulty}>
           <View style={ui.row}>
             {DIFFICULTIES.map((item) => (
               <Choice key={item.value} label={item.label} selected={values.difficulty === item.value}
@@ -192,14 +192,14 @@ export function ListingForm({ values, errors, onChange, aboveFields }: {
               value={values.costAmount} onChangeText={(costAmount) => onChange({ costAmount })} />
           )}
         </Field>
-        <Field label="Joining">
+        <Field label="Joining" error={errors.joinMode}>
           <View style={ui.row}>
             {(Object.keys(JOIN_MODE_LABEL) as (keyof typeof JOIN_MODE_LABEL)[]).map((mode) => (
               <Choice key={mode} label={JOIN_MODE_LABEL[mode]} selected={values.joinMode === mode} onPress={() => onChange({ joinMode: mode })} />
             ))}
           </View>
         </Field>
-        <Field label="Who can join" error={errors.universityId}>
+        <Field label="Who can join" error={errors.audience ?? errors.universityId}>
           <View style={ui.row}>
             {(Object.keys(AUDIENCE_LABEL) as FormAudience[]).map((audience) => (
               <Choice key={audience} label={AUDIENCE_LABEL[audience]} selected={values.audience === audience}

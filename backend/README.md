@@ -334,8 +334,8 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
   en eski önce), `POST /moderation/cases/{id}/decision` (`restore` / `remove`, gerekçe zorunlu),
   `POST /moderation/club-requests/{clubId}/decision` (`approve` / `reject`; retta gerekçe
   zorunlu, onayda başvuran ilk kulüp yöneticisi olur),
-  `PUT|DELETE /moderation/users/{id}/suspension` (süreli askı, ban, yeniden açma; kullanıcı
-  hakkındaki açık şikayetler kapanır),
+  `PUT /moderation/users/{id}/suspension` (süreli askı, ban; kullanıcı hakkındaki açık
+  şikayetler kapanır), `POST /moderation/users/{id}/reinstatement` (gerekçeyle yeniden açma),
   `GET|POST|DELETE /moderation/keywords`, `GET /moderation/audit-log`.
 - Kuyruk ve anahtar kelimeler veritabanında: `get_moderation_service` her istekte
   `DbModerationQueue` ve `DbKeywordStore` ile kurulur; işaretlenen içerik değişiklikle aynı

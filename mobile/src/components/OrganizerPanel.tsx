@@ -19,8 +19,8 @@ import { useLoad } from './useLoad';
  * katılımcı çıkarır. Her işlemden sonra ilan (ve bu panel) yeniden yüklenir.
  */
 export function OrganizerPanel({ listing, onChanged }: { listing: ListingDetail; onChanged: (message: string) => void }) {
-  // İlan her yeniden yüklendiğinde (`updatedAt` ya da yer sayısı değişir) istekler de yeniden istenir.
-  const data = useLoad(`${listing.id}|${listing.updatedAt}|${listing.placesLeft}`, async () => {
+  // İlanın durumu/yer sayısı değiştiğinde (ör. düzenleme dönüşü) de panel tazelenir.
+  const data = useLoad(`${listing.id}|${listing.updatedAt}|${listing.placesLeft}|${listing.status}`, async () => {
     const [requests, participants] = await Promise.all([getListingJoinRequests(listing.id), getParticipants(listing.id)]);
     return { requests: requests.items, participants: participants.items };
   });
@@ -35,11 +35,13 @@ export function OrganizerPanel({ listing, onChanged }: { listing: ListingDetail;
     try {
       const text = await action();
       setConfirmRemove(null);
+      data.reload();
       onChanged(text);
     } catch (caught) {
       const code = problemCode(caught);
       // US-19-S3: son yer bu arada dolduysa backend isteği bekleme listesine aldı; güncel hâli göster.
       if (code === 'LISTING_FULL' || code === 'INVALID_REQUEST_STATE') {
+        data.reload();
         onChanged(errorMessage(caught));
       } else setError(errorMessage(caught));
     } finally {

@@ -207,7 +207,7 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       await expect(page).toHaveURL(new RegExp(`/listings/${listingId}$`))
       await expect(page.getByText('Your listing is published.')).toBeVisible()
       await expect(page.getByText(meetingAddress)).toBeVisible()
-      await expect(page.getByRole('link', { name: 'Message board' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Message board' })).toBeVisible()
 
       // 2. Keşif sayfasında anahtar kelimeyle bulunur ve tam adres sızmaz (US-16-S1, US-35-S1, US-12-S1).
       await navLink(page, 'Discover').click()
@@ -228,7 +228,7 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
         participantPage.getByText('The exact meeting point is shared with approved participants.'),
       ).toBeVisible()
       await expect(participantPage.locator('body')).not.toContainText(meetingAddress)
-      await expect(participantPage.getByRole('link', { name: 'Message board' })).not.toBeVisible()
+      await expect(participantPage.getByRole('region', { name: 'Message board' })).not.toBeVisible()
       // Şikayet düğmesi görünür (US-29); canlı kuyruğa yazmamak için gönderilmez.
       await expect(participantPage.getByRole('button', { name: 'Report listing' })).toBeVisible()
 
@@ -247,7 +247,7 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       // Onaylanmadan pano engellenir (US-23-S2).
       await participantPage.goto(`/listings/${listingId}/board`)
       await expect(
-        participantPage.getByText('Only approved participants can see this message board.'),
+        participantPage.getByText('Only the organizer and approved participants can see the message board.'),
       ).toBeVisible()
 
       // 4. Organizatör bildirimden ilana gider ve katılımcıyı onaylar (US-22, US-19-S1).
@@ -269,14 +269,14 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       await expect(participantPage.getByText('✓ You are going to this activity.')).toBeVisible()
       await expect(participantPage.getByText(meetingAddress)).toBeVisible()
 
-      await participantPage.getByRole('link', { name: 'Message board' }).click()
-      await expect(participantPage).toHaveURL(new RegExp(`/listings/${listingId}/board$`))
+      // Pano ilan detay sayfasına gömülüdür.
+      await expect(participantPage.getByRole('region', { name: 'Message board' })).toBeVisible()
       await participantPage.getByLabel('Write a message').fill(boardMessage)
       await participantPage.getByRole('button', { name: 'Send' }).click()
       await expect(participantPage.getByText(boardMessage)).toBeVisible()
 
       // Organizatör mesajı ve mesaj şikayet düğmesini görür (US-23-S1, US-29).
-      await page.getByRole('link', { name: 'Message board' }).click()
+      // Açık pano yeni mesajı en geç 10 saniyede getirir (FR-31).
       await expect(page.getByText(boardMessage)).toBeVisible()
       const msgRow = page.locator('li', { hasText: boardMessage })
       await expect(msgRow.getByRole('button', { name: 'Report' })).toBeVisible()
@@ -286,7 +286,6 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       await expect(participantPage.getByText(boardMessage)).not.toBeVisible()
 
       // 6. Organizatör ilanı düzenler ve iptal eder (US-10-S1, US-11-S1).
-      await page.getByRole('link', { name: 'Back to listing' }).click()
       await page.getByRole('link', { name: 'Edit listing' }).click()
       await expect(page.getByRole('heading', { name: 'Edit listing' })).toBeVisible()
       await page.getByLabel('Title').fill(updatedTitle)
@@ -299,7 +298,7 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       await page.getByRole('button', { name: 'Confirm cancellation' }).click()
       await expect(page.getByText(/Listing cancelled\./)).toBeVisible()
       cancelledInUi = true
-      await expect(page.getByRole('link', { name: 'Message board' })).not.toBeVisible()
+      await expect(page.getByRole('region', { name: 'Message board' })).not.toBeVisible()
 
       // Katılımcıya iptal bildirimi gider ve tümünü okundu işaretler (US-11-S1, FR-27).
       await participantPage.goto('/notifications')

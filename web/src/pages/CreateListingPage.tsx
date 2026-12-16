@@ -1,11 +1,69 @@
+import { useCallback, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import ListingForm from '@/components/ListingForm'
-import { EMPTY_LISTING, toCreateInput } from '@/lib/listing-form'
-import { createListing } from '@/lib/listings-api'
+import ListingAutofill from '@/components/ListingAutofill'
+import ListingForm, { type ListingFormFill } from '@/components/ListingForm'
+import { Button } from '@/components/ui/button'
+import {
+  draftFilledCount,
+  draftNotes,
+  draftToFormValues,
+  EMPTY_LISTING,
+  FIELD_LABEL,
+  overwrittenFields,
+  toCreateInput,
+  type ListingFormValues,
+} from '@/lib/listing-form'
+import { createListing, type ListingDraft } from '@/lib/listings-api'
 
-/** Yeni ilan (US-09; FR-10). Yayımlanınca ilan sayfasına gidilir. */
+/** Taslak, kullanıcının yazdığı değerlerin üzerine yazacaksa önce onay istenir. */
+interface PendingDraft {
+  draft: ListingDraft
+  fields: string[]
+}
+
+function summaryOf(draft: ListingDraft): string {
+  const count = draftFilledCount(draft)
+  if (count === 0) {
+    return 'We could not find any details in your description. Fill the form manually.'
+  }
+  return `We filled ${count} ${count === 1 ? 'field' : 'fields'}. Check everything before publishing.`
+}
+
+/** Yeni ilan (US-09; FR-10). Açıklamadan doldurulabilir (US-27). Yayımlanınca ilan sayfasına gidilir. */
 export default function CreateListingPage() {
   const navigate = useNavigate()
+  // Taslak forma prop ile verilir; form yeniden kurulmaz (kategoriler ve harita yeniden yüklenmez).
+  const [fill, setFill] = useState<ListingFormFill | undefined>(undefined)
+  const [pending, setPending] = useState<PendingDraft | null>(null)
+  const [summary, setSummary] = useState<string | null>(null)
+  // Formun güncel değerleri: taslak bunların üzerine yazılır.
+  const current = useRef<ListingFormValues>(EMPTY_LISTING)
+  const handleValuesChange = useCallback((values: ListingFormValues) => {
+    current.current = values
+  }, [])
+
+  function apply(draft: ListingDraft) {
+    // Onay beklerken kullanıcı formu değiştirmiş olabilir: güncel değerlerden hesaplanır.
+    const next = draftToFormValues(draft, current.current)
+    current.current = next
+    setFill((before) => ({
+      revision: (before?.revision ?? 0) + 1,
+      values: next,
+      notes: draftNotes(draft),
+    }))
+    setPending(null)
+    setSummary(summaryOf(draft))
+  }
+
+  function handleDraft(draft: ListingDraft) {
+    const fields = overwrittenFields(current.current, draftToFormValues(draft, current.current))
+    if (fields.length === 0) {
+      apply(draft)
+      return
+    }
+    setSummary(null)
+    setPending({ draft, fields: [...new Set(fields.map((field) => FIELD_LABEL[field]))] })
+  }
 
   return (
     <section className="mx-auto grid w-full max-w-2xl gap-6 py-12 md:py-20">
@@ -15,8 +73,39 @@ export default function CreateListingPage() {
           Tell people what you are planning. You can change the details until it starts.
         </p>
       </div>
+
+      <ListingAutofill onDraft={handleDraft} onStart={() => setPending(null)} />
+
+      {pending && (
+        <div
+          role="alertdialog"
+          aria-labelledby="autofill-confirm"
+          className="grid gap-3 rounded-xl border border-primary/50 bg-primary/10 px-4 py-3 text-sm"
+        >
+          <p id="autofill-confirm">
+            This replaces what you entered in: {pending.fields.join(', ')}. Replace it?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => apply(pending.draft)}>
+              Replace
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setPending(null)}>
+              Keep my entries
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {summary && (
+        <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+          {summary}
+        </p>
+      )}
+
       <ListingForm
         initial={EMPTY_LISTING}
+        fill={fill}
+        onValuesChange={handleValuesChange}
         submitLabel="Publish listing"
         submittingLabel="Publishing…"
         cancelTo="/"

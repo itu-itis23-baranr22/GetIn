@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ListingDetail } from '@/lib/listings-api'
 import { saveSession } from '@/lib/auth-storage'
-import { LISTING_ID, listing, othersListing } from '@/test/listings'
+import { joinRequest, LISTING_ID, listing, othersListing, viewerWith } from '@/test/listings'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
 const EMPTY_PAGE = { page: 1, pageSize: 100, totalItems: 0, items: [] }
+const MESSAGES = `GET /listings/${LISTING_ID}/messages`
+const NO_MESSAGES = { items: [], nextCursor: null, syncedAt: '2026-12-04T12:00:00+03:00' }
 
 function setup(current: ListingDetail, extra: Parameters<typeof stubApi>[0] = {}) {
   startSignedIn()
@@ -16,6 +18,8 @@ function setup(current: ListingDetail, extra: Parameters<typeof stubApi>[0] = {}
     // Organizatör paneli istekleri ve katılımcıları ister.
     [`GET /listings/${LISTING_ID}/join-requests`]: jsonResponse(EMPTY_PAGE),
     [`GET /listings/${LISTING_ID}/participants`]: jsonResponse({ organizer: current.organizer, items: [] }),
+    // Organizatör ve onaylı katılımcı mesaj panosunu görür.
+    [MESSAGES]: jsonResponse(NO_MESSAGES),
     ...extra,
   })
 }
@@ -136,46 +140,112 @@ describe('ListingDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Cancel listing' })).toBeInTheDocument()
   })
 
-  it('mesaj panosu bağlantısı organizatör ve onaylı katılımcıda görünür, iptalde gizlenir', async () => {
+  it('organizatör kendi ilanını şikayet edemez', async () => {
     await open(listing())
-    expect(screen.getByRole('link', { name: 'Message board' })).toHaveAttribute(
-      'href',
-      `/listings/${LISTING_ID}/board`,
-    )
     expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
   })
 
-  it('onaylı katılımcı mesaj panosu bağlantısını ve ilan şikayet düğmesini görür', async () => {
-    await open(
-      othersListing({
-        viewer: { role: 'participant', joinRequestId: 'jr-1', joinRequestStatus: 'approved' },
-      }),
-    )
-    expect(screen.getByRole('link', { name: 'Message board' })).toHaveAttribute(
-      'href',
-      `/listings/${LISTING_ID}/board`,
-    )
+  it.each([
+    ['onaylı katılımcı', viewerWith('participant', 'approved')],
+    ['isteği olmayan kullanıcı', othersListing()],
+  ])('%s ilanı şikayet edebilir (US-29)', async (_name, current) => {
+    await open(current)
     expect(screen.getByRole('button', { name: 'Report listing' })).toBeInTheDocument()
   })
 
-  it('onaylanmamış kullanıcı mesaj panosunu görmez ama ilanı şikayet edebilir; ziyaretçi ikisini de görmez', async () => {
-    await open(othersListing())
-    expect(screen.queryByRole('link', { name: 'Message board' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Report listing' })).toBeInTheDocument()
-  })
-
-  it('oturumsuz ziyaretçi mesaj panosu ve ilan şikayet düğmesini görmez', async () => {
+  it('oturumsuz ziyaretçi mesaj panosunu ve ilan şikayet düğmesini görmez', async () => {
     stubApi({ [`GET /listings/${LISTING_ID}`]: jsonResponse(othersListing()) })
     renderApp(`/listings/${LISTING_ID}`)
     await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
 
-    expect(screen.queryByRole('link', { name: 'Message board' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Message board' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
   })
 
-  it('iptal edilmiş ilanda mesaj panosu bağlantısı gösterilmez', async () => {
-    await open(listing({ status: 'cancelled' }))
-    expect(screen.queryByRole('link', { name: 'Message board' })).not.toBeInTheDocument()
+  describe('mesaj panosu (US-23)', () => {
+    const board = () => screen.queryByRole('region', { name: 'Message board' })
+    const messageCalls = (fetchMock: ReturnType<typeof setup>) =>
+      fetchMock.mock.calls.filter(([url]) => String(url).includes('/messages'))
+
+    it('organizatör panoyu görür ve başkasının mesajını silebilir', async () => {
+      await open(listing(), {
+        [MESSAGES]: jsonResponse({
+          ...NO_MESSAGES,
+          items: [
+            {
+              id: 'm1',
+              author: { id: 'mert', displayName: 'Mert Participant' },
+              body: 'I will be there.',
+              moderationStatus: 'visible',
+              deleted: false,
+              createdAt: '2026-12-04T11:00:00+03:00',
+              updatedAt: '2026-12-04T11:00:00+03:00',
+            },
+          ],
+        }),
+      })
+
+      expect(await within(board()!).findByText('I will be there.')).toBeInTheDocument()
+      expect(
+        within(board()!).getByRole('button', { name: 'Delete message from Mert Participant' }),
+      ).toBeInTheDocument()
+    })
+
+    it('onaylı katılımcı panoyu görür ve mesaj yazabilir', async () => {
+      await open(viewerWith('participant', 'approved'))
+
+      expect(await within(board()!).findByLabelText('Write a message')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['isteği olmayan', othersListing()],
+      ['isteği bekleyen', viewerWith('applicant', 'pending')],
+    ])('%s kullanıcı panoyu görmez ve mesajlar istenmez', async (_name, current) => {
+      const fetchMock = await open(current)
+
+      expect(board()).not.toBeInTheDocument()
+      expect(messageCalls(fetchMock)).toHaveLength(0)
+    })
+
+    it.each([
+      ['organizatöre', listing({ status: 'cancelled' })],
+      ['katılımcıya', viewerWith('participant', 'approved', { status: 'cancelled' })],
+    ])('iptal edilmiş etkinlikte %s pano gösterilmez', async (_name, current) => {
+      const fetchMock = await open(current)
+
+      expect(board()).not.toBeInTheDocument()
+      expect(messageCalls(fetchMock)).toHaveLength(0)
+    })
+
+    it('pano katılım bölümünün altında, etkinlik sonrası bölümünün üstündedir', async () => {
+      await open(viewerWith('participant', 'approved', { status: 'completed' }), {
+        [`GET /listings/${LISTING_ID}/ratings/mine`]: jsonResponse({
+          windowOpen: false,
+          windowClosesAt: '2026-01-01T12:00:00+03:00',
+          attendees: [],
+        }),
+      })
+      await screen.findByRole('region', { name: 'Ratings' })
+
+      const order = screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))
+      expect(order).toEqual(['Participation', 'Message board', 'Ratings'])
+    })
+
+    it('katılımcı olunca pano görünür', async () => {
+      const views = [othersListing({ joinMode: 'open' }), viewerWith('participant', 'approved')]
+      await open(views[0]!, {
+        [`GET /listings/${LISTING_ID}`]: () => jsonResponse(views.length > 1 ? views.shift() : views[0]),
+        [`POST /listings/${LISTING_ID}/join-requests`]: jsonResponse(
+          joinRequest({ status: 'approved' }),
+          201,
+        ),
+      })
+      expect(board()).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: /join/i }))
+
+      expect(await screen.findByRole('region', { name: 'Message board' })).toBeInTheDocument()
+    })
   })
 
   describe('oturum değişince yeniden yüklenir (#105 review)', () => {

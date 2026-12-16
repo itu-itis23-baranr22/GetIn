@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
+import MessageBoard from '@/components/MessageBoard'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
 import ReportDialog from '@/components/ReportDialog'
@@ -203,15 +204,14 @@ export default function ListingDetailPage() {
     setReloadToken((current) => current + 1)
   }
   const isOrganizer = listing.viewer.role === 'organizer'
-  const canSeeBoard =
-    (isOrganizer || listing.viewer.role === 'participant') &&
-    listing.status !== 'cancelled' &&
-    listing.moderationStatus !== 'removed'
   const canReport = status === 'authenticated' && !isOrganizer
   const changeable =
     isOrganizer &&
     (listing.status === 'open' || listing.status === 'full') &&
     listing.moderationStatus !== 'removed'
+  // Panoyu yalnızca organizatör ve onaylı katılımcılar görür; iptal edilen etkinlikte pano yoktur.
+  const showBoard =
+    (isOrganizer || listing.viewer.role === 'participant') && listing.status !== 'cancelled'
   const { organizer } = listing
 
   return (
@@ -234,7 +234,7 @@ export default function ListingDetailPage() {
         </p>
       </div>
 
-      {(changeable || canSeeBoard || canReport) && (
+      {(changeable || canReport) && (
         <div className="flex flex-wrap items-start gap-3">
           {changeable && (
             <>
@@ -251,11 +251,6 @@ export default function ListingDetailPage() {
               />
             </>
           )}
-          {canSeeBoard && (
-            <Button asChild variant={changeable ? 'outline' : 'default'}>
-              <Link to={`/listings/${listing.id}/board`}>Message board</Link>
-            </Button>
-          )}
           {canReport && <ReportDialog targetType="listing" targetId={listing.id} />}
         </div>
       )}
@@ -265,6 +260,7 @@ export default function ListingDetailPage() {
       ) : (
         <JoinPanel key={`join|${key}`} listing={listing} onChanged={handleChanged} />
       )}
+      {showBoard && <MessageBoard key={`board|${key}`} listingId={listing.id} listing={listing} />}
       <AfterActivityPanel key={`after|${key}`} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>

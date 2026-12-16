@@ -144,3 +144,53 @@ export async function getUniversities(): Promise<University[]> {
   const page = await apiFetch<{ items: University[] }>(`${API_PREFIX}/universities`)
   return page.items
 }
+
+/** Açıklama metninin sınırları (backend: PARSE_TEXT_MIN, PARSE_TEXT_MAX; baştaki ve sondaki boşluklar sayılmaz). */
+export const PARSE_TEXT_MIN = 10
+export const PARSE_TEXT_MAX = 1000
+
+/** Taslakta doldurulamayan alan adları (backend: DraftField). */
+export type DraftField =
+  | 'title'
+  | 'categoryId'
+  | 'description'
+  | 'startDate'
+  | 'startTimeOfDay'
+  | 'startTime'
+  | 'durationMinutes'
+  | 'locationQuery'
+  | 'capacity'
+  | 'difficulty'
+  | 'cost'
+
+/**
+ * Açıklamadan doldurulan form taslağı (US-27, FR-41). Hiçbir şey kaydedilmez; belirtilmeyen ya da
+ * form kurallarına uymayan değer null gelir ve `unfilledFields`'ta yer alır.
+ */
+export interface ListingDraft {
+  title: string | null
+  categoryId: string | null
+  /** Organizatörün kendi metni; backend açıklama uydurmaz. */
+  description: string | null
+  /** İstanbul tarihi: `2026-12-20`. */
+  startDate: string | null
+  /** İstanbul saati: `09:00`. */
+  startTimeOfDay: string | null
+  /** Yalnızca tarih ve saat belli ve gelecekteyse dolu (İstanbul saatli ISO 8601). */
+  startTime: string | null
+  durationMinutes: number | null
+  /** Haritada aranacak yer adı; koordinat değil. */
+  locationQuery: string | null
+  capacity: number | null
+  difficulty: Difficulty | null
+  cost: { type: CostType; amountPerPerson: number | null; currency: 'TRY' | null } | null
+  unfilledFields: DraftField[]
+}
+
+/** `POST /listings/parse-description`: 422 metin uzunluğu, 429 günlük sınır, 503 yapay zekâ yok. */
+export function parseDescription(text: string): Promise<ListingDraft> {
+  return apiFetch<ListingDraft>(`${API_PREFIX}/listings/parse-description`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  })
+}

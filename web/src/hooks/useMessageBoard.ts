@@ -23,7 +23,13 @@ export type BoardState =
   /** `retryable` değilse (ilan yok) yeniden denemenin anlamı yoktur. */
   | { phase: 'failed'; error: string; retryable: boolean }
   | { phase: 'denied' }
-  | { phase: 'ready'; listing: BoardListing; messages: BoardMessage[]; pollError: string | null }
+  /** `listing`, `loadListing` kapalıysa null'dur. */
+  | {
+      phase: 'ready'
+      listing: BoardListing | null
+      messages: BoardMessage[]
+      pollError: string | null
+    }
 
 function overlap(syncedAt: string): string {
   return new Date(Date.parse(syncedAt) - CHANGE_OVERLAP_MS).toISOString()
@@ -56,8 +62,9 @@ interface Poller {
 /**
  * Bir ilanın mesaj panosu: ilk yükleme, yoklama, gönderme ve silme (FR-30 – FR-32).
  * `listingId` değişince bileşen `key` ile yeniden kurulmalıdır (bkz. MessageBoard).
+ * `loadListing`: ilan zaten eldeyse (detay sayfası) kapatılır, ilan ikinci kez istenmez.
  */
-export function useMessageBoard(listingId: string) {
+export function useMessageBoard(listingId: string, loadListing = true) {
   const [state, setState] = useState<BoardState>({ phase: 'loading' })
   const pollerRef = useRef<Poller | null>(null)
   // Silinen mesajlar: silmeden önce başlamış bir yoklamanın yanıtı onları geri getirmesin.
@@ -110,7 +117,7 @@ export function useMessageBoard(listingId: string) {
     async function load() {
       cursor = undefined
       const [listing, { items, syncedAt }] = await Promise.all([
-        getBoardListing(listingId, signal),
+        loadListing ? getBoardListing(listingId, signal) : null,
         fetchNew(),
       ])
       changedSince = overlap(syncedAt)
@@ -196,7 +203,7 @@ export function useMessageBoard(listingId: string) {
       document.removeEventListener('visibilitychange', onVisibilityChange)
       pollerRef.current = null
     }
-  }, [listingId, apply, closeOn])
+  }, [listingId, loadListing, apply, closeOn])
 
   const retry = useCallback(() => {
     setState((previous) => (previous.phase === 'failed' ? { phase: 'loading' } : previous))
