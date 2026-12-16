@@ -136,6 +136,48 @@ describe('ListingDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Cancel listing' })).toBeInTheDocument()
   })
 
+  it('mesaj panosu bağlantısı organizatör ve onaylı katılımcıda görünür, iptalde gizlenir', async () => {
+    await open(listing())
+    expect(screen.getByRole('link', { name: 'Message board' })).toHaveAttribute(
+      'href',
+      `/listings/${LISTING_ID}/board`,
+    )
+    expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
+  })
+
+  it('onaylı katılımcı mesaj panosu bağlantısını ve ilan şikayet düğmesini görür', async () => {
+    await open(
+      othersListing({
+        viewer: { role: 'participant', joinRequestId: 'jr-1', joinRequestStatus: 'approved' },
+      }),
+    )
+    expect(screen.getByRole('link', { name: 'Message board' })).toHaveAttribute(
+      'href',
+      `/listings/${LISTING_ID}/board`,
+    )
+    expect(screen.getByRole('button', { name: 'Report listing' })).toBeInTheDocument()
+  })
+
+  it('onaylanmamış kullanıcı mesaj panosunu görmez ama ilanı şikayet edebilir; ziyaretçi ikisini de görmez', async () => {
+    await open(othersListing())
+    expect(screen.queryByRole('link', { name: 'Message board' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Report listing' })).toBeInTheDocument()
+  })
+
+  it('oturumsuz ziyaretçi mesaj panosu ve ilan şikayet düğmesini görmez', async () => {
+    stubApi({ [`GET /listings/${LISTING_ID}`]: jsonResponse(othersListing()) })
+    renderApp(`/listings/${LISTING_ID}`)
+    await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+
+    expect(screen.queryByRole('link', { name: 'Message board' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
+  })
+
+  it('iptal edilmiş ilanda mesaj panosu bağlantısı gösterilmez', async () => {
+    await open(listing({ status: 'cancelled' }))
+    expect(screen.queryByRole('link', { name: 'Message board' })).not.toBeInTheDocument()
+  })
+
   describe('oturum değişince yeniden yüklenir (#105 review)', () => {
     /** Token taşıyan istek organizatör görünümünü, taşımayan ziyaretçi görünümünü alır (FR-13). */
     function byAuthorization(init: RequestInit | undefined) {

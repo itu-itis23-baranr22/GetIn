@@ -756,6 +756,38 @@ def parse_description(ctx: Context) -> str:
     return f"dolu alanlar: {', '.join(filled)}"
 
 
+@scenario(
+    "US-40",
+    "Kullanıcı engellenebiliyor ve engel kaldırılabiliyor",
+    accounts=2,
+    endpoints=("PUT /api/v1/users/{userId}/block", "DELETE /api/v1/users/{userId}/block"),
+)
+def block_and_unblock(ctx: Context) -> None:
+    target = ctx.user_id(1)
+    try:
+        expect_status(ctx.call("PUT", f"{API}/users/{target}/block", None, 0), 204)
+        profile = ctx.ok("GET", f"{API}/users/{target}", as_user=0)
+        expect(profile.get("isBlockedByMe") is True, "profilde isBlockedByMe true değil")
+        blocks = ctx.ok("GET", f"{API}/users/me/blocks?pageSize=100", as_user=0)
+        expect(any(u["id"] == target for u in blocks["items"]), "engellenen listede yok")
+    finally:
+        expect_status(ctx.call("DELETE", f"{API}/users/{target}/block", None, 0), 204)
+    after = ctx.ok("GET", f"{API}/users/{target}", as_user=0)
+    expect(after.get("isBlockedByMe") is False, "engel kalkmadı")
+
+
+@scenario(
+    "FR-17",
+    "Onaylanmış kulüpler listeleniyor ve aranabiliyor",
+    endpoints=("GET /api/v1/clubs",),
+)
+def list_clubs(ctx: Context) -> str:
+    page = ctx.ok("GET", f"{API}/clubs?pageSize=20")
+    expect(isinstance(page.get("items"), list), "items liste değil")
+    ctx.ok("GET", f"{API}/clubs?q=e2e-nonexistent-{ctx.tag}")
+    return f"{page.get('totalItems', 0)} kulüp"
+
+
 # ═══════════ çalıştırma ═══════════
 
 

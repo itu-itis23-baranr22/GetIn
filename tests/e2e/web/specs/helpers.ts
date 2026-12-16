@@ -39,7 +39,7 @@ export async function signOut(page: Page) {
   await expect(navLink(page, 'Sign in')).toBeVisible()
 }
 
-/** Test hesabının API'deki kimliği ve adı (UI'da göstermeden bulmak için). */
+/** Test hesabının API'deki kimliği, adı ve rol bilgileri (UI'da göstermeden bulmak için). */
 export async function whoIs(request: APIRequestContext, who: Account) {
   const response = await request.post(`${API_URL}/api/v1/auth/login`, {
     data: { email: who.email, password: who.password },
@@ -49,5 +49,50 @@ export async function whoIs(request: APIRequestContext, who: Account) {
   await request.post(`${API_URL}/api/v1/auth/logout`, {
     headers: { Authorization: `Bearer ${body.accessToken}` },
   })
-  return { id: body.user.id as string, name: body.user.displayName as string }
+  return {
+    id: body.user.id as string,
+    name: body.user.displayName as string,
+    isModerator: Boolean(body.user.isModerator),
+    verifiedStudent: body.user.verifiedStudent ?? null,
+  }
+}
+
+/** API üzerinden geçici oturumla temizlik işlemi çalıştırır ve çıkış yapar. */
+export async function withApiToken(
+  request: APIRequestContext,
+  who: Account,
+  run: (headers: Record<string, string>) => Promise<void>,
+) {
+  const response = await request.post(`${API_URL}/api/v1/auth/login`, {
+    data: { email: who.email, password: who.password },
+  })
+  if (response.status() !== 200) return
+  const body = await response.json()
+  const headers = { Authorization: `Bearer ${body.accessToken}` }
+  try {
+    await run(headers)
+  } finally {
+    await request.post(`${API_URL}/api/v1/auth/logout`, { headers }).catch(() => undefined)
+  }
+}
+
+/** İstanbul saatine göre gelecek bir tarih ve saat döner (`YYYY-MM-DD`, `HH:MM`). */
+export function futureIstanbulSlot(daysAhead = 30): { date: string; time: string } {
+  const istanbulOffsetMs = 3 * 60 * 60 * 1000
+  const target = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000 + istanbulOffsetMs)
+  return { date: target.toISOString().slice(0, 10), time: '14:00' }
+}
+
+/**
+ * İlan formundaki başlangıç tarih/saat alanını doldurur.
+ * Hem tek `datetime-local` (develop) hem ayrı `Date` + `Start time (Istanbul)` (#50) ile çalışır.
+ */
+export async function fillListingStart(page: Page, date: string, time: string) {
+  const combined = page.getByLabel('Start (Istanbul time)')
+  if (await combined.count()) {
+    await combined.fill(`${date}T${time}`)
+    return
+  }
+  await page.getByLabel('Date').fill(date)
+  await page.getByLabel('Start time (Istanbul)').fill(time)
 }
