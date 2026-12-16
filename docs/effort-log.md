@@ -11,6 +11,7 @@ This file is the weekly log of hours and AI-agent token usage required by WBS-2.
 - **Hours:** time you worked on that activity that day, rounded to the nearest 0.5 hour. Include coding, review, testing, writing and meetings that belong to the activity. If you did not measure it, estimate it from your sessions, commits and pull requests and say so in the Note.
 - **AI tool, Tokens, Cost:**
   - For Claude Code use `npx ccusage@latest daily --since YYYYMMDD` (Node.js 20 or newer). Copy the day's "Total Tokens" (input, output, cache write and cache read together) and "Cost (USD)". Cost is an estimate from public prices.
+  - AI usage in this log covers Claude Code sessions, measured with ccusage.
   - ccusage reports per day, not per task. If you worked on several activities that day, write the day's total in the first row of that date and `(in day total above)` in the others, so nothing is counted twice.
   - If you used another AI tool, write its name and the value it shows (for example "Copilot, 120 premium requests"), or `–` if it shows nothing.
   - Optional: set `CCUSAGE_TELEMETRY_DISABLED=1` to turn off ccusage's anonymous usage statistics.
@@ -33,8 +34,6 @@ Sprint 2 milestone, closed.
 | 2026-11-20 | Elif Işıl Özhan | WBS-1.1 / #60 Settings read a .env file outside the repository (PR #63, merged) | 0.5 | Claude Code | (in day total above) |  | Commit d3613cd. Hours are the member's own estimate. |
 | 2026-11-20 | Elif Işıl Özhan | WBS-4.1 / #24 Registration, sign-in, JWT and roles (PR #64) | 1.0 | Claude Code | (in day total above) |  | Commits a669120, 4eb06a2; merged 2026-11-25. Hours are the member's own estimate. |
 | 2026-11-20 | Elif Işıl Özhan | WBS-2.3 / #38 Design Specification (planning) | 0.5 | Claude Code | (in day total above) |  | Session 15:08–15:21, no commit. Hours are the member's own estimate. |
-| 2026-11-20 | Elif Işıl Özhan | WBS-14.1 / #36 (review of PR #57) | 0.5 | Claude Code | (in day total above) |  | Review of PR #57, approved 00:09. Hours are the member's own estimate. |
-| 2026-11-20 | Elif Işıl Özhan | WBS-12.1 / #35 (review of PR #58) | 0.5 | Claude Code | (in day total above) |  | Review of PR #58, approved 00:10. Hours are the member's own estimate. |
 | 2026-11-20 | Elif Işıl Özhan | WBS-2.1 / #6 Review of user stories against the project plan | 0.5 | – | – | – | Result in the comment on #6 (14:59). Hours are the member's own estimate. |
 
 | Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
@@ -200,13 +199,21 @@ Sprint 4 milestone.
 
 | Date | Member | WBS / Issue | Hours | AI tool | Tokens | Cost (USD) | Note |
 |---|---|---|---|---|---|---|---|
-| 2026-12-09 | Elif Işıl Özhan | WBS-1.2 / #20 API contract aligned with develop (#95, #96) and PR #104; moderation reporters and suspended users added (PR #62, open) | 0.5 | Claude Code | 75,796,450 | 27.39 | Day total for all rows of this date (ccusage reports per day, not per task). Measured at 12:39 on 2026-12-09. Commits b5252e5, f1dfa89. Token detail: input 564 / output 265,414 / cache write 894,636 / cache read 74,635,836. Hours are the member's own estimate. |
+| 2026-12-09 | Elif Işıl Özhan | WBS-1.2 / #20 API contract aligned with develop (#95, #96) and PR #104; moderation reporters and suspended users added (PR #62, open) | 0.5 | Claude Code | 89,006,566 | 30.77 | Day total for all rows of this date (ccusage reports per day, not per task). Commits b5252e5, f1dfa89. Token detail: input 618 / output 286,604 / cache write 934,560 / cache read 87,784,784. Hours are the member's own estimate. |
 | 2026-12-09 | Elif Işıl Özhan | WBS-10.2 / #46 Web message board: develop merges, author links to profiles, route parameter and review suggestions (PR #99, merged) | 0.5 | Claude Code | (in day total above) |  | Commits c4e4982, 3b501f9, e3a6e68, 2fd5b6a; merged 12:07. Hours are the member's own estimate. |
 | 2026-12-09 | Elif Işıl Özhan | WBS-15.2 / #52 Web admin panel and report dialog; moderation backend: reporters in the queue and suspended users list (PR #114, merged) | 1.0 | Claude Code | (in day total above) |  | Commits f9bc2a3, 2b79ae7, 3ed35bf; merged 11:53. The contract part is in PR #62 (row of WBS-1.2 above). Hours are the member's own estimate. |
 | 2026-12-09 | Elif Işıl Özhan | WBS-7.2 / #32 Web club pages, membership and club administration (PR #115, merged) | 0.5 | Claude Code | (in day total above) |  | Commits a699aa7, 4d0c5c3; merged 11:59. Hours are the member's own estimate. |
 | 2026-12-09 | Elif Işıl Özhan | WBS-8.2 / #41 Web discovery page with filters and map (PR #116) | 0.5 | Claude Code | (in day total above) |  | Commit b1a1bc4, on top of PR #105. Hours are the member's own estimate. |
 | 2026-12-09 | Elif Işıl Özhan | WBS-2.5 / #19 Effort and AI-usage log | 0.5 | Claude Code | (in day total above) |  | This file. Hours are the member's own estimate. |
 | 2026-12-09 | Elif Işıl Özhan | WBS-3.2 / #53 (review of PR #113) | 0.5 | Claude Code | (in day total above) |  | Review of the AI evaluation (PR #113, merged 11:32). Hours are the member's own estimate. |
+| 2026-12-09 | Elif Işıl Özhan | WBS-2.3 / #38 Design Specification, Sections 2 and 4 updated, stale statuses refreshed (PR #75) | 0.5 | Claude Code | (in day total above) |  | Commits e7010cc (12:53, Sections 2 and 4 to the state of develop) and b454231 (12:54, statuses in Sections 3, 5 and 8) on docs/design-spec. Hours are the member's own estimate. |
+| 2026-12-13 | Elif Işıl Özhan | WBS-8.2 / #41 My listings page (PR #143) | 1.0 | Claude Code | 17,571,352 | 7.31 | Day total for all rows of this date (ccusage reports per day, not per task). Commit 67f6725 (18:08). Token detail: input 234 / output 91,454 / cache write 254,723 / cache read 17,224,941. Hours are the member's own estimate. |
+| 2026-12-13 | Elif Işıl Özhan | WBS-7.2 / #32 Official club events, GET /users/me/clubs, club-members audience (PR #144) | 2.0 | Claude Code | (in day total above) |  | Commits 72c45ed, 2651386, 82cb1aa (18:19–18:26). Hours are the member's own estimate. |
+| 2026-12-13 | Elif Işıl Özhan | WBS-1.2 / #20 API contract synced with develop (PR #62) | 0.5 | Claude Code | (in day total above) |  | Commit 1ac8007 (18:45). Hours are the member's own estimate. |
+| 2026-12-13 | Elif Işıl Özhan | WBS-3.4 / #55 Test Report: coverage, PostgreSQL and browser/viewport measurements (PR #140) | 1.0 | Claude Code | (in day total above) |  | Measurements run this day; committed as c6d9c08 on 2026-12-16 (19:04), with the merge 6e318bd. Hours are the member's own estimate. |
+| 2026-12-16 | Elif Işıl Özhan | WBS-1.2 / #20 Review changes from Hakan, reinstatement endpoint, Prism mock under /api/v1 (PR #62, merged) | 1.0 | Claude Code | 27,051,624 | 11.14 | Day total for all rows of this date (ccusage reports per day, not per task). Measured at 20:09 on 2026-12-16, so the day is not complete. Commit d27af16 (19:14); PR #62 merged 19:24 (fcd4d60). Token detail: input 260 / output 85,281 / cache write 518,068 / cache read 26,448,015. Hours are the member's own estimate. |
+| 2026-12-16 | Elif Işıl Özhan | WBS-7.2 / #32 Conflicts with #137 resolved, club kept through autofill (PR #144, merged) | 1.0 | Claude Code | (in day total above) |  | Commits 719b873 (merge), f2c7c5b (19:26–19:29); PR #144 merged 19:48 (fedd3b5). Hours are the member's own estimate. |
+| 2026-12-16 | Elif Işıl Özhan | WBS-8.2 / #41 Merged develop, review notes, navbar on small screens (PR #143) | 1.0 | Claude Code | (in day total above) |  | Commits 776431c (merge), e26d02f (19:51–19:53). Hours are the member's own estimate. |
 
 ## Sprint 5 (2026-12-21 to 2026-12-25)
 
