@@ -53,7 +53,7 @@ def test_us45_s1_notified_and_can_dispute_until_the_window_closes(
     marked = of_type(notifications(client, people, "Ali"), "marked_no_show")
     assert len(marked) == 1
     closes = (current.end + timedelta(hours=72)).astimezone(ISTANBUL)
-    assert closes.strftime("%d.%m.%Y %H:%M") in marked[0]["body"]
+    assert f"{closes.day} {closes:%b %Y, %H:%M}" in marked[0]["body"]
     assert marked[0]["target"]["listingId"] == current.id
 
     response = current.dispute("Ali")
@@ -110,7 +110,7 @@ def test_us45_s2_accepted_dispute_removes_the_no_show_even_after_the_window(
         "Bora": "attended",
     }
     decided = of_type(notifications(client, people, "Ali"), "dispute_decided")
-    assert len(decided) == 1 and "kabul" in decided[0]["title"]
+    assert len(decided) == 1 and decided[0]["title"] == "Dispute accepted"
     assert _queue(client, people, moderator, kind="no_show_dispute") == []
     [resolved] = _queue(client, people, moderator, kind="no_show_dispute", status="resolved")
     assert resolved["decision"] == "accept"
@@ -147,7 +147,7 @@ def test_us45_s3_rejected_dispute_keeps_the_no_show(client, people, activity, mo
         "no_show"
     )
     [decided] = of_type(notifications(client, people, "Ali"), "dispute_decided")
-    assert "reddedildi" in decided["title"]
+    assert decided["title"] == "Dispute rejected"
     assert "Katılmadığı görüldü." in decided["body"]
 
 

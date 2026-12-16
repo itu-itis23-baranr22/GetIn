@@ -156,14 +156,11 @@ def student_verification_email(to: str, university: str, token: str) -> EmailMes
     link = _link("/verify-student", token)
     return EmailMessage(
         to=to,
-        subject="GetIn: okul e-postanı doğrula / verify your university email",
+        subject="GetIn: verify your university email",
         text=(
-            f"{university} öğrencisi olduğunu doğrulamak için bu linki aç (24 saat geçerli):\n"
-            f"{link}\n\n"
             f"Open this link to confirm that you are a student of {university} "
-            "(valid for 24 hours).\n\n"
-            "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin. / If you did not "
-            "request this, you can ignore this email."
+            f"(valid for 24 hours):\n{link}\n\n"
+            "If you did not request this, you can ignore this email."
         ),
     )
 
@@ -172,11 +169,9 @@ def password_reset_email(to: str, token: str) -> EmailMessage:
     link = _link("/reset-password", token)
     return EmailMessage(
         to=to,
-        subject="GetIn: şifreni sıfırla / reset your password",
+        subject="GetIn: reset your password",
         text=(
-            f"Yeni şifre belirlemek için bu linki aç (1 saat geçerli, tek kullanımlık):\n{link}\n\n"
-            "Open this link to set a new password (valid for 1 hour, single use).\n\n"
-            "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; şifren değişmez. / If you "
-            "did not request this, ignore this email; your password stays the same."
+            f"Open this link to set a new password (valid for 1 hour, single use):\n{link}\n\n"
+            "If you did not request this, ignore this email; your password stays the same."
         ),
     )
