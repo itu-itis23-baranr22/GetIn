@@ -51,6 +51,10 @@ export default function MyListingsPage() {
 
   // Filtre ya da sayfa değişince eski sonuç gösterilmez (yanıt gelene kadar yükleniyor).
   const current = result?.key === key ? result : null
+  const empty = current?.kind === 'ok' && current.page.items.length === 0
+  // Sonraki bir sayfa boş geldiyse (ör. ilan başka sekmede iptal edildi) "hiç ilan yok" demek
+  // yanlış olur: ilk sayfaya dönülür, yanıt gelene kadar yükleniyor gösterilir.
+  if (empty && pageNumber > 1) setPageNumber(1)
 
   return (
     <section className="mx-auto grid w-full max-w-2xl gap-6 py-12 md:py-20">
@@ -59,9 +63,13 @@ export default function MyListingsPage() {
           <h1 className="font-display text-4xl font-bold tracking-tight">My listings</h1>
           <p className="text-muted-foreground">Activities you organise, newest first.</p>
         </div>
-        <Button asChild size="sm">
-          <Link to="/listings/new">Create listing</Link>
-        </Button>
+        {/* İlk yanıt gelene kadar gösterilmez (ilanı olmayanda görünüp kaybolmasın); boş durumda
+            yalnızca mesajdaki "Create a listing" bağlantısı kalır. */}
+        {result !== null && !empty && (
+          <Button asChild size="sm">
+            <Link to="/listings/new">Create listing</Link>
+          </Button>
+        )}
       </div>
 
       <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-2">
@@ -86,7 +94,7 @@ export default function MyListingsPage() {
         ))}
       </div>
 
-      {!current ? (
+      {!current || (empty && pageNumber > 1) ? (
         <PageLoader />
       ) : current.kind === 'error' ? (
         <Alert>{current.message}</Alert>

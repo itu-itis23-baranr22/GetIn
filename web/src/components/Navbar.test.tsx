@@ -28,6 +28,15 @@ describe('Navbar (US-22)', () => {
     expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument()
   })
 
+  it('yalnızca md ve üstünde yapışıktır; dar ekranda normal akıştadır', () => {
+    stubApi({})
+    renderApp('/')
+
+    const header = screen.getByRole('navigation', { name: 'Main navigation' }).closest('header')!
+    expect(header).toHaveClass('md:sticky')
+    expect(header).not.toHaveClass('sticky')
+  })
+
   it('ziyaretçide bu bağlantılar yoktur ve sayı istenmez', () => {
     const fetchMock = stubApi({})
     renderApp('/')

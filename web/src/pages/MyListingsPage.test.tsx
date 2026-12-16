@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ListingSummary } from '@/lib/discover'
@@ -78,6 +78,41 @@ describe('MyListingsPage (US-35)', () => {
 
     expect(await screen.findByText(/You have not created any listings yet\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Create a listing' })).toHaveAttribute('href', '/listings/new')
+    // Başlıktaki düğme boş durumdaki bağlantıyla aynı anda görünmez.
+    const main = screen.getByRole('heading', { name: 'My listings' }).closest('section')!
+    expect(within(main).getAllByRole('link', { name: /^Create (a )?listing$/ })).toHaveLength(1)
+  })
+
+  it('başlıktaki "Create listing" düğmesi ilk yanıt gelene kadar görünmez', async () => {
+    startSignedIn()
+    let respond!: () => void
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      [NAVBAR]: jsonResponse({ page: 1, pageSize: 1, totalItems: 0, unreadCount: 0, items: [] }),
+      [MINE]: () =>
+        new Promise<Response>((resolve) => {
+          respond = () => resolve(jsonResponse(page([summary()])))
+        }),
+    })
+    renderApp('/my-listings')
+    const main = (await screen.findByRole('heading', { name: 'My listings' })).closest('section')!
+    await waitFor(() => expect(respond).toBeDefined())
+
+    expect(within(main).queryByRole('link', { name: 'Create listing' })).not.toBeInTheDocument()
+
+    act(() => respond())
+    expect(await within(main).findByRole('link', { name: 'Create listing' })).toBeInTheDocument()
+  })
+
+  it('ilan varken başlıkta "Create listing" düğmesi görünür', async () => {
+    await open(() => page([summary()]))
+
+    await screen.findByRole('article', { name: summary().title })
+    const main = screen.getByRole('heading', { name: 'My listings' }).closest('section')!
+    expect(within(main).getByRole('link', { name: 'Create listing' })).toHaveAttribute(
+      'href',
+      '/listings/new',
+    )
   })
 
   it('durum filtresi status parametresiyle ister ve ilk sayfaya döner', async () => {
@@ -123,6 +158,23 @@ describe('MyListingsPage (US-35)', () => {
     expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
     expect(listingUrls(fetchMock).at(-1)!.searchParams.get('page')).toBe('2')
+  })
+
+  it('sonraki sayfa boş gelirse (ör. ilan başka sekmede iptal edildi) ilk sayfaya döner', async () => {
+    const many = Array.from({ length: 20 }, (_, i) => summary({ id: `l-${i}`, title: `Walk ${i}` }))
+    let total = 21
+    const { fetchMock } = await open((url) =>
+      url.searchParams.get('page') === '2' ? page([], total, 2) : page(many, total),
+    )
+    await screen.findByText('Page 1 of 2')
+    total = 20 // 21. ilan bu arada iptal edildi: 2. sayfa artık boş.
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    await waitFor(() => expect(listingUrls(fetchMock).at(-1)!.searchParams.get('page')).toBe('1'))
+    expect(await screen.findByRole('article', { name: 'Walk 0' })).toBeInTheDocument()
+    expect(screen.queryByText(/You have not created any listings yet/)).not.toBeInTheDocument()
+    expect(listingUrls(fetchMock).map((url) => url.searchParams.get('page'))).toEqual(['1', '2', '1'])
   })
 
   it('filtre değişince eski isteğin geç gelen yanıtı yeni listeyi ezmez', async () => {
