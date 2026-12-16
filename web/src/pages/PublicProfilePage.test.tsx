@@ -19,6 +19,7 @@ const PROFILE: PublicProfile = {
   verifiedStudent: { universityId: 'u1', universityName: 'Istanbul Technical University' },
   trust: { score: 4.76, ratingCount: 12, isNewMember: false, oftenCancels: true },
   memberSince: '2026-10-05T10:00:00+03:00',
+  isBlockedByMe: false,
 }
 
 function setup(extra: Parameters<typeof stubApi>[0]) {

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
+import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
@@ -222,6 +223,22 @@ export default function ListingDetailPage() {
           {listing.category.name} · {STATUS_LABEL[listing.status]}
         </p>
         <h1 className="font-display text-4xl font-bold tracking-tight">{listing.title}</h1>
+        {listing.club && (
+          <p className="text-sm">
+            Official event of{' '}
+            <Link
+              to={`/clubs/${listing.club.id}`}
+              className="font-semibold text-secondary underline-offset-4 hover:underline"
+            >
+              {listing.club.name}
+            </Link>
+            {listing.audience === 'club_members' && (
+              <span className="ml-2 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                Club members only
+              </span>
+            )}
+          </p>
+        )}
         <p className="text-muted-foreground">
           {formatStart(listing.startTime)} · {formatDuration(listing.durationMinutes)}
         </p>
@@ -244,10 +261,11 @@ export default function ListingDetailPage() {
       )}
 
       {isOrganizer ? (
-        <OrganizerPanel key={listing.id} listing={listing} onChanged={handleChanged} />
+        <OrganizerPanel key={`organizer|${key}`} listing={listing} onChanged={handleChanged} />
       ) : (
-        <JoinPanel key={listing.id} listing={listing} onChanged={handleChanged} />
+        <JoinPanel key={`join|${key}`} listing={listing} onChanged={handleChanged} />
       )}
+      <AfterActivityPanel key={`after|${key}`} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>
 

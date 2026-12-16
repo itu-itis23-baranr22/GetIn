@@ -736,7 +736,7 @@ def suspensions(db: Session, page: int, page_size: int) -> tuple[list[Suspension
         .outerjoin(latest, and_(latest.c.target_id == User.id, latest.c.rank == 1))
         .outerjoin(moderator, moderator.id == latest.c.moderator_id)
         .where(restricted)
-        .order_by(func.coalesce(latest.c.created_at, User.banned_at).desc(), User.id)
+        .order_by(func.coalesce(latest.c.created_at, User.banned_at).desc().nulls_last(), User.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
@@ -746,7 +746,7 @@ def suspensions(db: Session, page: int, page_size: int) -> tuple[list[Suspension
     ], total
 
 
-def reinstate(db: Session, moderator: User, user_id: uuid.UUID) -> None:
+def reinstate(db: Session, moderator: User, user_id: uuid.UUID, reason: str) -> None:
     user = users.get_by_id(db, user_id)
     if user is None:
         raise _not_found("user")
@@ -768,7 +768,7 @@ def reinstate(db: Session, moderator: User, user_id: uuid.UUID) -> None:
             "Hesabın yeniden açıldı",
             "Hesabın yeniden kullanıma açıldı; giriş yapabilirsin.",
         )
-    record_action(db, moderator, "reinstate", "user", user.id)
+    record_action(db, moderator, "reinstate", "user", user.id, reason)
     db.commit()
 
 
