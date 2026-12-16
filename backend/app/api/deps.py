@@ -20,17 +20,20 @@ from pydantic.alias_generators import to_camel
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import VALIDATION_DETAIL, VALIDATION_TITLE, ApiError, unauthenticated
 from app.core.security import TokenClaims, decode_access_token
 from app.listing_ai import ListingExtractor, build_extractor
 from app.models.user import User, UserRole
-from app.moderation import GeminiClassifier, ModerationService, TextClassifier
+from app.moderation import ModerationService, TextClassifier, build_classifier
 from app.repositories import auth_records, users
 from app.schemas.common import NUL_MESSAGE
 from app.services.email import EmailSender, build_email_sender
-from app.services.moderation_store import DbKeywordStore, DbModerationQueue
+from app.services.moderation_store import (
+    DbKeywordStore,
+    DbModerationQueue,
+    DbPendingModerationStore,
+)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -131,23 +134,22 @@ def get_optional_user(
 def get_text_classifier() -> TextClassifier | None:
     """Gemini sınıflandırıcısı (uygulama boyunca tek); API anahtarı yoksa None ve yalnızca
     anahtar kelime listesi kullanılır (FR-46). Testler bunu None ile değiştirir."""
-    settings = get_settings()
-    if not settings.gemini_api_key:
-        return None
-    return GeminiClassifier(
-        api_key=settings.gemini_api_key,
-        model=settings.gemini_moderation_model,
-        timeout_seconds=settings.moderation_timeout_seconds,
-    )
+    return build_classifier()
 
 
 def get_moderation_service(
     db: Session = Depends(get_db),
     classifier: TextClassifier | None = Depends(get_text_classifier),
 ) -> ModerationService:
-    """İstek başına moderasyon servisi: kuyruk ve anahtar kelimeler veritabanında (#51), böylece
-    işaretlenen içerik değişiklikle aynı işlemde kuyruğa yazılır."""
-    return ModerationService(classifier, DbKeywordStore(db), DbModerationQueue(db))
+    """İstek başına moderasyon servisi: kuyruk, bekleyen yeniden kontroller ve anahtar kelimeler
+    veritabanında (#51, #112), böylece işaretlenen veya yeniden kontrol bekleyen içerik
+    değişiklikle aynı işlemde yazılır."""
+    return ModerationService(
+        classifier,
+        DbKeywordStore(db),
+        DbModerationQueue(db),
+        DbPendingModerationStore(db),
+    )
 
 
 @lru_cache

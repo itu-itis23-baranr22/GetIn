@@ -19,13 +19,37 @@ from .models import (
     ModerationResult,
     Visibility,
 )
-from .queue import InMemoryModerationQueue, ModerationQueue
-from .service import ModerationService, visibility_for
+from .queue import (
+    InMemoryModerationQueue,
+    InMemoryPendingRecheckStore,
+    ModerationQueue,
+    PendingRecheckStore,
+)
+from .service import (
+    ModerationService,
+    fallback_check_count,
+    reset_fallback_check_count,
+    visibility_for,
+)
+
+
+def build_classifier(*, settings: Settings | None = None) -> TextClassifier | None:
+    """Create the Gemini classifier from settings, or None when GEMINI_API_KEY is unset."""
+    if settings is None:
+        settings = get_settings()
+    if not settings.gemini_api_key:
+        return None
+    return GeminiClassifier(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_moderation_model,
+        timeout_seconds=settings.moderation_timeout_seconds,
+    )
 
 
 def build_moderation_service(
     keywords: KeywordStore | None = None,
     queue: ModerationQueue | None = None,
+    pending: PendingRecheckStore | None = None,
     *,
     settings: Settings | None = None,
 ) -> ModerationService:
@@ -38,19 +62,11 @@ def build_moderation_service(
     An empty value counts as unset and gives the default. Without `settings`, get_settings()
     is used. Without `keywords`, the keyword list starts with DEFAULT_KEYWORDS.
     """
-    if settings is None:
-        settings = get_settings()
-    classifier = None
-    if settings.gemini_api_key:
-        classifier = GeminiClassifier(
-            api_key=settings.gemini_api_key,
-            model=settings.gemini_moderation_model,
-            timeout_seconds=settings.moderation_timeout_seconds,
-        )
     return ModerationService(
-        classifier,
+        build_classifier(settings=settings),
         keywords or InMemoryKeywordStore(DEFAULT_KEYWORDS),
         queue or InMemoryModerationQueue(),
+        pending,
     )
 
 
@@ -64,6 +80,7 @@ __all__ = [
     "GeminiClassifier",
     "InMemoryKeywordStore",
     "InMemoryModerationQueue",
+    "InMemoryPendingRecheckStore",
     "Keyword",
     "KeywordStore",
     "ModerationCase",
@@ -71,8 +88,12 @@ __all__ = [
     "ModerationQueue",
     "ModerationResult",
     "ModerationService",
+    "PendingRecheckStore",
     "TextClassifier",
     "Visibility",
+    "build_classifier",
     "build_moderation_service",
+    "fallback_check_count",
+    "reset_fallback_check_count",
     "visibility_for",
 ]

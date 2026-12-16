@@ -45,6 +45,9 @@ class QueueSubject(CamelModel):
     preview: str
 
 
+ModerationFlagSource = Literal["gemini", "keyword_fallback", "gemini_recheck"]
+
+
 class QueueItem(CamelModel):
     id: uuid.UUID
     kind: Literal["report", "flagged_content", "club_request", "no_show_dispute"]
@@ -53,6 +56,8 @@ class QueueItem(CamelModel):
     concerned_user: UserSummary | None
     # Şikayet nedeni veya moderasyon sınıfı (FR-44).
     reason: str
+    # İçeriği işaretleyen kontrol (yalnızca `flagged_content`; diğerlerinde null, #112).
+    source: ModerationFlagSource | None = None
     # Aynı hedef için gelen şikayet sayısı (yalnızca `report`).
     report_count: int
     # Şikayetler ve şikayet edenler, en eskiden yeniye (yalnızca `report`; diğerlerinde boş).
