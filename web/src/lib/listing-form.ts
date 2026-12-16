@@ -32,10 +32,12 @@ export const JOIN_MODE_LABEL: Record<JoinMode, string> = {
   open: 'Anyone can join right away',
 }
 
-export const AUDIENCE_LABEL: Record<Exclude<Audience, 'club_members'>, string> = {
+export const AUDIENCE_LABEL: Record<Audience, string> = {
   everyone: 'Everyone',
   verified_students: 'Verified students only',
   one_university: 'Students of one university',
+  // Backend kuralı (listing_service._resolve_audience): yalnızca resmi kulüp etkinliğinde (clubId).
+  club_members: 'Members of this club',
 }
 
 /** Form alanlarının metin hâlleri: tarayıcı girdileri her zaman metindir. */
@@ -55,10 +57,13 @@ export interface ListingFormValues {
   costType: 'free' | 'estimated'
   costAmount: string
   joinMode: JoinMode
-  audience: Exclude<Audience, 'club_members'>
+  /** `club_members` yalnızca `clubId` doluyken geçerlidir (FR-16). */
+  audience: Audience
   universityId: string
   point: { lat: number; lng: number } | null
   address: string
+  /** Resmi etkinlik için kulüp; `''` = kişisel ilan. Yalnızca oluştururken seçilir (FR-16). */
+  clubId: string
 }
 
 export type ListingFormErrors = Partial<Record<keyof ListingFormValues, string>>
@@ -79,6 +84,7 @@ export const EMPTY_LISTING: ListingFormValues = {
   universityId: '',
   point: null,
   address: '',
+  clubId: '',
 }
 
 // İstanbul'da yaz saati yok: sabit UTC+3 (Requirements Spec, NFR notları).
@@ -182,6 +188,8 @@ export function toCreateInput(values: ListingFormValues): ListingCreateInput {
     joinMode: values.joinMode,
     audience: values.audience,
     restrictedUniversityId: values.audience === 'one_university' ? values.universityId : null,
+    // Kişisel ilanda alan hiç gönderilmez.
+    ...(values.clubId && { clubId: values.clubId }),
   }
 }
 
@@ -199,12 +207,14 @@ export function toFormValues(listing: ListingDetail): ListingFormValues {
     costType: listing.cost.type,
     costAmount: listing.cost.amountPerPerson === null ? '' : String(listing.cost.amountPerPerson),
     joinMode: listing.joinMode,
-    audience: listing.audience === 'club_members' ? 'everyone' : listing.audience,
+    // club_members korunur: eskiden 'everyone'a çevrilip formda yanlış gösteriliyordu.
+    audience: listing.audience,
     universityId: listing.restrictedUniversity?.id ?? '',
     point: listing.exactLocation
       ? { lat: listing.exactLocation.lat, lng: listing.exactLocation.lng }
       : null,
     address: listing.exactLocation?.address ?? '',
+    clubId: listing.club?.id ?? '',
   }
 }
 
@@ -378,6 +388,7 @@ export const FIELD_LABEL: Record<keyof ListingFormValues, string> = {
   universityId: 'University',
   point: 'Meeting point',
   address: 'Meeting point description',
+  clubId: 'Post as official club event',
 }
 
 /** Alan hatalarını sunucunun alan adlarından (`location.address`) form alanlarına eşler. */
@@ -400,6 +411,7 @@ export function mapServerErrors(fields: Record<string, string>): ListingFormErro
     'location.lat': 'point',
     'location.lng': 'point',
     'location.address': 'address',
+    clubId: 'clubId',
   }
   const errors: ListingFormErrors = {}
   for (const [field, message] of Object.entries(fields)) {

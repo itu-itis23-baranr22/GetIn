@@ -4,6 +4,7 @@ import TextField from '@/components/TextField'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { getCategories, type Category } from '@/lib/auth-api'
+import { getMyClubs, type Club } from '@/lib/club-api'
 import {
   ADDRESS_MAX,
   AUDIENCE_LABEL,
@@ -24,7 +25,7 @@ import {
   type ListingFormNotes,
   type ListingFormValues,
 } from '@/lib/listing-form'
-import { getUniversities, type University } from '@/lib/listings-api'
+import { getUniversities, type ListingDetail, type University } from '@/lib/listings-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
 
 // Leaflet yalnızca formu açan sayfada yüklenir.
@@ -100,6 +101,13 @@ interface ListingFormProps {
   /** Düzenlemede yalnızca organizatörün değiştirebileceği bir not (ör. katılımcılara bildirim). */
   notice?: ReactNode
   /**
+   * `create`: yöneticisi olunan aktif kulüpler varsa "Post as official club event" seçimi çıkar.
+   * `edit`: kulüp değiştirilemez (backend PATCH'te `clubId` yok); varsa yalnızca rozeti görünür.
+   */
+  mode?: 'create' | 'edit'
+  /** Düzenlenen ilanın kulüp rozeti (yalnızca `edit`). */
+  club?: ListingDetail['club']
+  /**
    * Dışarıdan doldurma (ör. açıklamadan, US-27). `revision` her değiştiğinde değerler ve uyarılar
    * forma yazılır, eski hatalar temizlenir. Form yeniden kurulmaz: yüklü kategoriler ve harita kalır.
    */
@@ -123,6 +131,8 @@ export default function ListingForm({
   onSubmit,
   cancelTo,
   notice,
+  mode = 'create',
+  club = null,
   fill,
   onValuesChange,
 }: ListingFormProps) {
@@ -155,6 +165,48 @@ export default function ListingForm({
     }
   }, [])
 
+  // Yöneticisi olunan kulüpler (FR-16). Yüklenemezse kişisel ilan açmak engellenmez: alan
+  // gizlenir; yalnızca kulüp sayfasından (?clubId=) gelinmişse kullanıcıya söylenir.
+  const [adminClubs, setAdminClubs] = useState<Club[]>([])
+  const [clubError, setClubError] = useState<string | null>(null)
+  const preselectedClub = initial.clubId
+  // Bağlantıdaki kulüp değişirse (ör. başka kulübün sayfasından gelinirse) form yeniden kurulmaz:
+  // yalnızca kulüp seçimi güncellenir, diğer alanlar ve yüklü kategoriler/harita kalır.
+  const [shownClub, setShownClub] = useState(preselectedClub)
+  if (preselectedClub !== shownClub) {
+    setShownClub(preselectedClub)
+    setClubError(null)
+    setValues((current) => ({
+      ...current,
+      clubId: preselectedClub,
+      ...(!preselectedClub && current.audience === 'club_members' && { audience: 'everyone' }),
+    }))
+  }
+  useEffect(() => {
+    if (mode !== 'create') return
+    let active = true
+    getMyClubs('admin')
+      .then((page) => {
+        if (!active) return
+        setAdminClubs(page.items)
+        // Bağlantıdaki kulübün yöneticisi değilse (ya da kulüp aktif değilse) seçim kaldırılır.
+        if (preselectedClub && !page.items.some((item) => item.id === preselectedClub)) {
+          setValues((current) => ({ ...current, clubId: '' }))
+          setClubError('You can post official events only for active clubs you manage.')
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        if (preselectedClub) {
+          setValues((current) => ({ ...current, clubId: '' }))
+          setClubError(errorMessage(error))
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [mode, preselectedClub])
+
   const needsUniversities = values.audience === 'one_university'
   useEffect(() => {
     if (!needsUniversities || universities) return
@@ -186,6 +238,22 @@ export default function ListingForm({
       return next
     })
   }
+
+  // Kulüp seçimi kalkınca "yalnızca üyeler" geçersizleşir (backend: club_event_required).
+  const [audienceReset, setAudienceReset] = useState(false)
+  function changeClub(clubId: string) {
+    const reset = !clubId && values.audience === 'club_members'
+    setValues((current) => ({ ...current, clubId, ...(reset && { audience: 'everyone' }) }))
+    setAudienceReset(reset)
+  }
+
+  // Oluştururken "Members of this club" yalnızca bir kulüp seçiliyken sunulur. Düzenlemede
+  // kulüp ilanının üyelere kısıtlı olup olmadığı değiştirilemez (backend: club_members_fixed).
+  const audienceLocked = mode === 'edit' && initial.audience === 'club_members'
+  const audienceOptions = (Object.keys(AUDIENCE_LABEL) as ListingFormValues['audience'][]).filter(
+    (value) =>
+      value !== 'club_members' || audienceLocked || (mode === 'create' && Boolean(values.clubId)),
+  )
 
   function describedBy(field: keyof ListingFormValues, hint = false): string | undefined {
     const ids = [hint ? `${id}-${field}-hint` : null, errors[field] ? `${id}-${field}-error` : null]
@@ -223,7 +291,42 @@ export default function ListingForm({
     <form onSubmit={handleSubmit} noValidate className="grid gap-5">
       {formError && <Alert>{formError}</Alert>}
       {loadError && <Alert>{loadError}</Alert>}
+      {clubError && <Alert>{clubError}</Alert>}
       {notice}
+
+      {mode === 'edit' && club && (
+        <p role="note" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+          Official event of{' '}
+          <Link to={`/clubs/${club.id}`} className="font-semibold underline underline-offset-4">
+            {club.name}
+          </Link>
+          . The club cannot be changed.
+        </p>
+      )}
+      {mode === 'create' && adminClubs.length > 0 && (
+        <FieldShell
+          id={fieldId('clubId')}
+          label="Post as official club event"
+          error={errors.clubId}
+          hint="Optional. The listing gets the club's badge and appears on the club page."
+        >
+          <select
+            id={fieldId('clubId')}
+            className={SELECT_CLASS}
+            value={values.clubId}
+            aria-invalid={errors.clubId ? true : undefined}
+            aria-describedby={describedBy('clubId', true)}
+            onChange={(event) => changeClub(event.target.value)}
+          >
+            <option value="">No, a personal listing</option>
+            {adminClubs.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </FieldShell>
+      )}
 
       <Noted note={notes.title}>
         <TextField
@@ -435,18 +538,33 @@ export default function ListingForm({
         ))}
       </fieldset>
 
-      <FieldShell id={fieldId('audience')} label="Who can join" error={errors.audience}>
+      <FieldShell
+        id={fieldId('audience')}
+        label="Who can join"
+        error={errors.audience}
+        hint={
+          audienceLocked
+            ? 'Whether an event is limited to club members cannot be changed after publishing.'
+            : audienceReset
+              ? 'Only official club events can be limited to club members, so this was set back to Everyone.'
+              : undefined
+        }
+      >
         <select
           id={fieldId('audience')}
           className={SELECT_CLASS}
           value={values.audience}
-          onChange={(event) =>
+          disabled={audienceLocked}
+          aria-invalid={errors.audience ? true : undefined}
+          aria-describedby={describedBy('audience', audienceLocked || audienceReset)}
+          onChange={(event) => {
+            setAudienceReset(false)
             update('audience', event.target.value as ListingFormValues['audience'])
-          }
+          }}
         >
-          {Object.entries(AUDIENCE_LABEL).map(([value, label]) => (
+          {audienceOptions.map((value) => (
             <option key={value} value={value}>
-              {label}
+              {AUDIENCE_LABEL[value]}
             </option>
           ))}
         </select>

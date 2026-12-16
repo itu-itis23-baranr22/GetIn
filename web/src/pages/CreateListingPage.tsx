@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import ListingAutofill from '@/components/ListingAutofill'
 import ListingForm, { type ListingFormFill } from '@/components/ListingForm'
 import { Button } from '@/components/ui/button'
@@ -32,12 +32,17 @@ function summaryOf(draft: ListingDraft): string {
 /** Yeni ilan (US-09; FR-10). Açıklamadan doldurulabilir (US-27). Yayımlanınca ilan sayfasına gidilir. */
 export default function CreateListingPage() {
   const navigate = useNavigate()
+  // Kulüp sayfasındaki "Create official event": /listings/new?clubId=… o kulüp seçili açılır.
+  const [params] = useSearchParams()
+  const clubId = params.get('clubId') ?? ''
   // Taslak forma prop ile verilir; form yeniden kurulmaz (kategoriler ve harita yeniden yüklenmez).
   const [fill, setFill] = useState<ListingFormFill | undefined>(undefined)
   const [pending, setPending] = useState<PendingDraft | null>(null)
   const [summary, setSummary] = useState<string | null>(null)
-  // Formun güncel değerleri: taslak bunların üzerine yazılır.
-  const current = useRef<ListingFormValues>(EMPTY_LISTING)
+  // Formun güncel değerleri: taslak bunların üzerine yazılır. Bağlantıdaki kulüple başlar, yoksa
+  // form henüz değer bildirmeden uygulanan bir taslak kulübü düşürürdü.
+  const initial = useMemo(() => ({ ...EMPTY_LISTING, clubId }), [clubId])
+  const current = useRef<ListingFormValues>(initial)
   const handleValuesChange = useCallback((values: ListingFormValues) => {
     current.current = values
   }, [])
@@ -103,7 +108,7 @@ export default function CreateListingPage() {
       )}
 
       <ListingForm
-        initial={EMPTY_LISTING}
+        initial={initial}
         fill={fill}
         onValuesChange={handleValuesChange}
         submitLabel="Publish listing"

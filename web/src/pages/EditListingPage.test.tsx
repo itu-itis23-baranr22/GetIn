@@ -77,6 +77,44 @@ describe('EditListingPage', () => {
     expect(patchBodies(fetchMock)).toEqual([])
   })
 
+  describe('regresyon: yalnızca kulüp üyelerine açık ilan (club_members)', () => {
+    const CLUB = { id: '33333333-3333-4333-8333-333333333333', name: 'ITU Outdoor Club', logoUrl: null }
+    const membersOnly = () => listing({ club: CLUB, audience: 'club_members' })
+
+    it('form kitleyi "Members of this club" olarak gösterir; değiştirilemez', async () => {
+      setup(membersOnly())
+      renderApp(`/listings/${LISTING_ID}/edit`)
+      await screen.findByRole('heading', { name: 'Edit listing' })
+
+      const audience = screen.getByLabelText('Who can join')
+      expect(audience).toHaveDisplayValue('Members of this club')
+      expect(audience).toBeDisabled()
+    })
+
+    it('başka bir alan değişince PATCH audience içermez', async () => {
+      const fetchMock = setup(membersOnly())
+      renderApp(`/listings/${LISTING_ID}/edit`)
+      await screen.findByRole('heading', { name: 'Edit listing' })
+
+      await userEvent.clear(screen.getByLabelText('Title'))
+      await userEvent.type(screen.getByLabelText('Title'), 'Members walk')
+      await save()
+
+      await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+      expect(patchBodies(fetchMock)).toEqual([{ title: 'Members walk' }])
+    })
+
+    it('kulüp ilanı herkese açıksa sonradan yalnızca üyelere kısıtlanamaz', async () => {
+      setup(listing({ club: CLUB, audience: 'everyone' }))
+      renderApp(`/listings/${LISTING_ID}/edit`)
+      await screen.findByRole('heading', { name: 'Edit listing' })
+
+      const audience = screen.getByLabelText('Who can join')
+      expect(audience).toBeEnabled()
+      expect(screen.queryByRole('option', { name: 'Members of this club' })).not.toBeInTheDocument()
+    })
+  })
+
   it('başkasının ilanında formu göstermez', async () => {
     setup(othersListing())
     renderApp(`/listings/${LISTING_ID}/edit`)
