@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API_URL } from '@/lib/env'
 import { ApiError, apiFetch, getHealth, setUnauthorizedHandler } from '@/lib/api'
-import { saveSession } from '@/lib/auth-storage'
+import { clearSession, saveSession, sessionGeneration } from '@/lib/auth-storage'
 
 function mockFetch(status: number, body?: unknown) {
   // Her çağrıda yeni Response: gövde yalnızca bir kez okunabilir.
@@ -131,5 +131,26 @@ describe('apiFetch', () => {
     }
 
     expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('işleyiciye isteğin başladığı andaki oturum kimliğini verir (geç dönen 401 başka oturuma ait olabilir)', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    saveSession({ token: 'a', expiresAt: '2999-01-01T00:00:00+03:00' })
+    const startedWith = sessionGeneration()
+    let answer!: (response: Response) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => new Promise<Response>((resolve) => (answer = resolve))),
+    )
+
+    const pending = apiFetch('/users/me').catch((e: unknown) => e)
+    clearSession()
+    saveSession({ token: 'b', expiresAt: '2999-01-01T00:00:00+03:00' })
+    answer(new Response('{}', { status: 401 }))
+    await pending
+
+    expect(handler).toHaveBeenCalledWith(startedWith)
+    expect(sessionGeneration()).not.toBe(startedWith)
   })
 })

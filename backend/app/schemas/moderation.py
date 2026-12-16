@@ -45,6 +45,9 @@ class QueueSubject(CamelModel):
     preview: str
 
 
+ModerationFlagSource = Literal["gemini", "keyword_fallback", "gemini_recheck"]
+
+
 class QueueItem(CamelModel):
     id: uuid.UUID
     kind: Literal["report", "flagged_content", "club_request", "no_show_dispute"]
@@ -53,6 +56,8 @@ class QueueItem(CamelModel):
     concerned_user: UserSummary | None
     # Şikayet nedeni veya moderasyon sınıfı (FR-44).
     reason: str
+    # İçeriği işaretleyen kontrol (yalnızca `flagged_content`; diğerlerinde null, #112).
+    source: ModerationFlagSource | None = None
     # Aynı hedef için gelen şikayet sayısı (yalnızca `report`).
     report_count: int
     # Şikayetler ve şikayet edenler, en eskiden yeniye (yalnızca `report`; diğerlerinde boş).
@@ -60,7 +65,9 @@ class QueueItem(CamelModel):
     available_actions: list[
         Literal["restore", "remove", "approve", "reject", "accept", "suspend", "ban"]
     ]
-    decision: Literal["restore", "remove", "approve", "reject", "suspend", "ban"] | None = None
+    decision: (
+        Literal["restore", "remove", "approve", "reject", "accept", "suspend", "ban"] | None
+    ) = None
     decision_reason: str | None = None
     created_at: IstanbulDateTime
 
@@ -132,6 +139,14 @@ class SuspensionOut(CamelModel):
     status: Literal["suspended", "banned"]
     until: IstanbulDateTime | None
     cancelled_listings: int
+
+
+class ReinstateRequest(CamelModel):
+    """FR-50.3, NFR-20: hesabı geri açarken gerekçe zorunludur (1–500 karakter)."""
+
+    reason: str = Field(min_length=1, max_length=500)
+
+    _strip_reason = field_validator("reason", mode="before")(_strip)
 
 
 ModerationCategoryName = Literal["spam", "harassment_or_hate", "sexual", "dangerous"]

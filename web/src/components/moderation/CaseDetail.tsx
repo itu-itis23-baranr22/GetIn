@@ -13,6 +13,7 @@ import {
   formatDateTime,
   reasonLabel,
   REASON_MAX,
+  sourceLabel,
   suspendUser,
   validateReason,
   type ModerationAction,
@@ -145,8 +146,11 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
 
       {item.kind === 'flagged_content' && (
         <p className="text-sm">
-          <span className="font-semibold">AI flag:</span> hidden automatically as “
-          {reasonLabel(item.reason)}”.
+          <span className="font-semibold">
+            {item.source === 'keyword_fallback' ? 'Keyword flag:' : 'AI flag:'}
+          </span>{' '}
+          hidden automatically as “{reasonLabel(item.reason)}”
+          {item.source ? ` (${sourceLabel(item.source)})` : ''}.
         </p>
       )}
 

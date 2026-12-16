@@ -19,7 +19,8 @@ INVISIBLE_CHARACTERS = frozenset("\u200b\u200c\u200d\u2060\ufeff")
 
 
 class Trust(CamelModel):
-    """Güven puanı. Puanlama (#49) gelene kadar herkes "New member"dır (FR-35)."""
+    """Güven puanı (FR-35, FR-36, FR-54); services/trust_service.trust_of hesaplar. En az 3 puan
+    sayılana kadar `score` null ve `isNewMember` true'dur. Tek tek puanlar hiç dönmez."""
 
     score: float | None = None
     rating_count: int = 0
@@ -68,10 +69,7 @@ def _interests(user: User) -> list[Interest]:
 
 
 class CurrentUser(CamelModel):
-    """Giriş yapmış kullanıcının kendi profili. Bio, durumu ne olursa olsun sahibine gösterilir.
-
-    TODO(#49): trust puanlamayla dolacak.
-    """
+    """Giriş yapmış kullanıcının kendi profili. Bio, durumu ne olursa olsun sahibine gösterilir."""
 
     id: uuid.UUID
     email: EmailStr
@@ -87,7 +85,12 @@ class CurrentUser(CamelModel):
     member_since: IstanbulDateTime
 
     @classmethod
-    def from_user(cls, user: User, pending: tuple[str, datetime] | None = None) -> "CurrentUser":
+    def from_user(
+        cls,
+        user: User,
+        pending: tuple[str, datetime] | None = None,
+        trust: Trust | None = None,
+    ) -> "CurrentUser":
         """`pending`: bekleyen doğrulama isteğinin (adres, son geçerlilik zamanı)."""
         return cls(
             id=user.id,
@@ -103,6 +106,7 @@ class CurrentUser(CamelModel):
                 if pending
                 else None
             ),
+            trust=trust or Trust(),
             is_moderator=user.role == UserRole.MODERATOR,
             member_since=user.created_at,
         )
@@ -118,14 +122,16 @@ class PublicProfile(CamelModel):
     bio: str | None
     interests: list[Interest]
     verified_student: VerifiedStudentBadge | None = None
-    # TODO(#49): puanlama gelince güven puanı ve "Often cancels" rozeti.
+    # Güven puanı ve "Often cancels" rozeti (FR-35, FR-36, FR-54).
     trust: Trust = Trust()
     member_since: IstanbulDateTime
-    # TODO(#49): engelleme (FR-38) gelince, bakan kullanıcının bu kişiyi engelleyip engellemediği.
+    # Bakan kullanıcı bu kişiyi engellemiş mi (FR-38).
     is_blocked_by_me: bool = False
 
     @classmethod
-    def from_user(cls, user: User) -> "PublicProfile":
+    def from_user(
+        cls, user: User, trust: Trust | None = None, is_blocked_by_me: bool = False
+    ) -> "PublicProfile":
         return cls(
             id=user.id,
             display_name=user.display_name,
@@ -133,7 +139,9 @@ class PublicProfile(CamelModel):
             bio=user.bio if user.bio_status == BioStatus.VISIBLE else None,
             interests=_interests(user),
             verified_student=VerifiedStudentBadge.of(user),
+            trust=trust or Trust(),
             member_since=user.created_at,
+            is_blocked_by_me=is_blocked_by_me,
         )
 
 

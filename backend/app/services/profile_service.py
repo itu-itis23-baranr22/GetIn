@@ -22,7 +22,6 @@ from app.core import clock
 from app.core.errors import ApiError, unauthenticated, validation_failed
 from app.models.category import Category
 from app.models.moderation import ModerationCaseRecord
-from app.models.notification import NotificationType
 from app.models.user import BioStatus, User, UserInterest
 from app.moderation import ContentRef, ContentType, ModerationService
 from app.repositories import listings as listings_repo
@@ -55,19 +54,30 @@ def update_profile(
         known = _known_categories(db, data.interests)
 
     # Bio yalnızca bu istekte denetlendiyse yazılır: denetlenmemiş bir metin hiç kaydedilmez.
+    # Yapay zekâ çağrısı kilitsiz yapılır; vaka ve bekleyen yeniden kontrol kayıtları kullanıcı
+    # satırı kilitlendikten sonra yazılır (kilit sırası: users → pending_moderation_checks).
     bio_changed = "bio" in sent and data.bio != user.bio
-    bio_flagged = bio_changed and _bio_flagged(user, data.bio, moderation)
+    bio_ref: ContentRef | None = None
+    bio_decision = None
+    if bio_changed and data.bio is not None:
+        bio_ref = ContentRef(ContentType.BIO, str(user.id), data.bio, is_edit=user.bio is not None)
+        bio_decision = moderation.classify(bio_ref)
 
-    # `key_share`: PostgreSQL'de FOR NO KEY UPDATE. Aynı kilidi alan hesap silme ve başka bir
-    # PATCH bekler; bu kullanıcıya bildirim yazan işlemlerin yabancı anahtar kontrolü (FOR KEY
-    # SHARE) beklemez. `key_share` olmadan (FOR UPDATE) onları da bekletir: ilanı kilitleyip
-    # bildirim yazan bir işlemle hesap silme ters sırada kilitlenip deadlock olur (#83 review).
+    # `key_share`: PostgreSQL'de FOR NO KEY UPDATE. Aynı kilidi alan hesap silme, başka bir
+    # PATCH ve moderasyon yeniden kontrolü bekler; bu kullanıcıya bildirim yazan işlemlerin
+    # yabancı anahtar kontrolü (FOR KEY SHARE) beklemez. `key_share` olmadan (FOR UPDATE) onları
+    # da bekletir: ilanı kilitleyip bildirim yazan bir işlemle hesap silme ters sırada kilitlenip
+    # deadlock olur (#83 review).
     # `of`: verified_university outer join ile yüklendiği için PostgreSQL `of` olmadan kilidi
     # reddeder. refresh ilgi alanlarını da yeniden yükler.
     db.refresh(user, with_for_update={"of": User, "key_share": True})
     # FR-06.1: moderasyonu beklerken silinen hesaba kişisel veri geri yazılmaz.
     if user.is_deleted:
         raise unauthenticated()
+
+    bio_flagged = False
+    if bio_ref is not None and bio_decision is not None:
+        bio_flagged = moderation.record(bio_ref, bio_decision).under_review
 
     if data.display_name is not None:
         user.display_name = data.display_name
@@ -115,16 +125,12 @@ def _known_categories(db: Session, interests: list[InterestInput]) -> dict[uuid.
     return known
 
 
-def _bio_flagged(user: User, bio: str | None, moderation: ModerationService) -> bool:
-    """Yeni ya da değişen bio moderasyondan geçer (FR-44); işaretlenen bio aynı işlemde kuyruğa
-    yazılır. Silinen bio (None) denetlenmez."""
-    if bio is None:
-        return False
-    # Yapay zekâ servisine yalnızca bio metni gider (NFR-05.3); kimlik sadece kuyruk kaydında.
-    result = moderation.check(
-        ContentRef(ContentType.BIO, str(user.id), bio, is_edit=user.bio is not None)
-    )
-    return result.under_review
+def mark_bio_under_review(db: Session, user: User) -> None:
+    """FR-45: işaretlenen bio'yu incelemeye alır ve yazara bildirim gönderir."""
+    if user.bio_status is not BioStatus.UNDER_REVIEW:
+        notices.bio_under_review(db, user.id)
+    user.bio_status = BioStatus.UNDER_REVIEW
+    flag_modified(user, "bio_status")
 
 
 def _set_bio(db: Session, user: User, bio: str | None, *, flagged: bool) -> None:
@@ -142,13 +148,7 @@ def _set_bio(db: Session, user: User, bio: str | None, *, flagged: bool) -> None
     if status is BioStatus.UNDER_REVIEW and user.bio_status is not BioStatus.UNDER_REVIEW:
         # FR-45.1, FR-27.3: incelemeye alındığı anda (visible ya da removed'dan); incelemedeyken
         # yapılan düzenlemeler yeni bildirim doğurmaz.
-        notices.notify(
-            db,
-            user.id,
-            NotificationType.CONTENT_UNDER_REVIEW,
-            "Bio'n incelemede",
-            "Profilindeki bio bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.",
-        )
+        notices.bio_under_review(db, user.id)
     if bio is None and user.bio_status is BioStatus.UNDER_REVIEW:
         close_bio_cases(db, user.id, BIO_DELETED_REASON, clock.now())
     user.bio = bio

@@ -138,3 +138,8 @@ export function validateForgotPassword(email: string): FormErrors<{ email: strin
   const error = emailError(email)
   return error ? { email: error } : {}
 }
+
+export function validateStudentEmail(email: string): FormErrors<{ email: string }> {
+  const error = emailError(email)
+  return error ? { email: error } : {}
+}

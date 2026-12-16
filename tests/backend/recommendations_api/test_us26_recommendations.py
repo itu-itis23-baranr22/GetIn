@@ -18,6 +18,7 @@ from app.models.user import User
 from app.services import listing_embeddings
 
 from .conftest import (
+    API,
     CATEGORY_KEYS,
     RECOMMENDATIONS,
     FakeEmbedder,
@@ -267,9 +268,22 @@ def test_us26_s3_club_members_only(
         }
 
 
-@pytest.mark.skip(reason="TODO(FR-38): user blocks come with ratings and blocking (#49)")
-def test_us26_s3_listing_of_a_blocked_user():
+@pytest.mark.parametrize("direction", ["i_blocked", "blocked_me"])
+def test_us26_s3_listing_of_a_blocked_user(
+    client, session_factory, organizer_id, category_vectors, direction
+):
     """A listing created by a user I blocked (or who blocked me) is not recommended."""
+    headers, me = user(client, "deniz@example.com", interests=["hiking"])
+    other_headers, other = user(client, "other@example.com", name="Can Engelli")
+    control = add_listing(session_factory, organizer_id, days=1, embedding=axis("hiking"))
+    blocked = add_listing(session_factory, other, days=2, embedding=axis("hiking"))
+    assert ids(recommend(client, headers)) == [control, blocked]
+
+    blocker, target = (headers, other) if direction == "i_blocked" else (other_headers, me)
+    response = client.put(f"{API}/users/{target}/block", headers=blocker)
+    assert response.status_code == 204, response.text
+
+    assert ids(recommend(client, headers)) == [control]
 
 
 # --- UC-16 exceptions, ordering, limit --------------------------------------------------

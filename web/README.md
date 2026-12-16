@@ -4,7 +4,8 @@ Vite + React + TypeScript web istemcisi. Arayüz Tailwind CSS v4 ve shadcn/ui ta
 
 ## Gereksinimler
 
-- Node.js **22.12+** (Vite 8 ve Vitest 5 için)
+- Node.js **22.22.2+ ya da 24.15+**. Vite 8 22.12+ ister; testlerdeki jsdom 31 ve undici daha yenisini
+  ister, eski sürümde `npm test` başlamaz.
 
 ## Çalıştırma
 
@@ -89,6 +90,12 @@ src/
 - Şifre sıfırlama: `/forgot-password` adres kayıtlı olsun olmasın aynı onay mesajını gösterir. Başarılı
   `POST /auth/password-reset/confirm` sonrası bu cihazdaki oturum `useAuth().discardSession` ile temizlenir
   ve kullanıcı `/login`'e mesajla yönlendirilir; `RESET_TOKEN_INVALID` için yeni bağlantı istenir.
+- Okul e-postası doğrulama (US-07): `/profile/verify` (korumalı) adrese 24 saat geçerli link gönderir
+  (`POST /users/me/student-verification`); form, bekleyen link ve doğrulanmış durumlarını gösterir.
+  `/verify-student?token=…` e-postadaki linktir (backend `FRONTEND_URL` + bu yol), giriş yapmadan da açılır
+  ve `POST /student-verification/confirm` ile onaylar. Süresi dolmuş, kullanılmış ya da yenisi istendiği için
+  geçersiz olan link "Link invalid" gösterir. Rozet profilde ve herkese açık profilde görünür.
+- Moderatör bio'yu kaldırdıysa (`bioStatus: removed`) profilde ve düzenleme ekranında bilgi notu çıkar.
 - Hesap silme backend'de hazırdır (`DELETE /users/me`), web'de henüz yok; ayrı bir işte eklenecek.
 - Oturum, token'ın süresi dolduğu anda (istek beklemeden) kapanır. Ayrıca herhangi bir istek `401` ya da
   `403 ACCOUNT_SUSPENDED` alırsa, istekte token olsun olmasın, kullanıcı oturum açıkken çıkış yapmış
@@ -100,3 +107,67 @@ src/
 - İçe aktarmalarda `@/` takma adı `src/`'yi gösterir: `import { apiFetch } from '@/lib/api'`.
 - Testler test ettikleri dosyanın yanında durur: `api.ts` → `api.test.ts`.
 - Backend'e istekler `@/lib/api` içindeki `apiFetch` ile atılır; 2xx dışı yanıtlarda `ApiError` (status + body) fırlatır.
+
+## İlanlar (#30)
+
+- Rotalar: `/listings/new` (oluşturma) ve `/listings/:listingId/edit` (düzenleme) yalnızca girişliler için;
+  `/listings/:listingId` (ilan detayı) herkese açık. Menüde girişliler için "Create listing" düğmesi var.
+- Form (`ListingForm`) oluşturma ve düzenlemede ortaktır; doğrulama ve dönüşümler `@/lib/listing-form`'da,
+  uçlar `@/lib/listings-api`'de. Sınırlar backend'deki `app/schemas/listing.py` ile aynıdır.
+- Zaman her zaman İstanbul saatidir (sabit UTC+3): tarih ve saat ayrı alanlarda seçilir, `+03:00` ile
+  gönderilir ve gösterim `Europe/Istanbul` ile yapılır, tarayıcının saat dilimi önemsizdir.
+- Buluşma noktası Leaflet (react-leaflet) haritasına tıklanarak seçilir; harita OpenStreetMap
+  karolarını kullanır ve yalnızca formu açan sayfada yüklenir (`lazy`). Tam nokta API'den yalnızca
+  organizatöre ve onaylı katılımcılara döner; diğerleri ilçeyi görür (FR-13).
+- Düzenlemede `PATCH` ile yalnızca değişen alanlar gider; kitle değişirse `restrictedUniversityId` de gönderilir.
+  Organizatör ilanı detay sayfasından gerekçeyle iptal eder; son 24 saatteki iptalde güven puanı uyarısı gösterilir.
+- Testlerde harita `vi.mock('@/components/LocationPicker', …)` ile sabit nokta seçen bir düğmeyle değiştirilir;
+  ilan örnekleri `@/test/listings`'te.
+
+## Açıklamadan ilan oluşturma (#50)
+
+US-27, FR-41 – FR-43. Oluşturma sayfasının üstündeki "Describe your activity" kutusu (`ListingAutofill`)
+bir-iki cümlelik açıklamayı `POST /listings/parse-description`'a gönderir ve dönen taslakla formu doldurur.
+Hiçbir şey kendiliğinden yayımlanmaz; kullanıcı formu kontrol edip "Publish listing" ile kendisi yayımlar.
+Kutu yalnızca oluşturma sayfasında var, düzenleme sayfasında yok.
+
+- Metin 10–1000 karakter olmalı (baştaki ve sondaki boşluklar sayılmaz); sınır dışında istek gönderilmez.
+- Taslak `draftToFormValues` (`@/lib/listing-form`) ile formun üzerine yazılır; boş (null) alanlara dokunulmaz.
+  Kullanıcının elle yazdığı bir değer değişecekse önce onay istenir ("Replace" / "Keep my entries").
+- Doldurulamayan alanlar ve yarım kalan tarih/saat formda çerçeve ve uyarıyla gösterilir
+  (`draftNotes`); kullanıcı alanı değiştirince uyarı kalkar. "Saturday morning" gibi yalnızca tarihi belli
+  bir açıklamada tarih yazılır, saat kullanıcıya bırakılır.
+- Yer adı (`locationQuery`) koordinat değildir: buluşma noktası açıklamasına yazılır, nokta haritadan seçilir.
+- Hatalar formu kilitlemez: 422 metin uzunluğu, 429 günlük 20 istek sınırı, 503 ve ağ hatası "AI is
+  unavailable right now" mesajıyla gösterilir; form elle doldurulmaya devam eder.
+
+## Katılım ve bildirimler (#44)
+
+- İlan detayında katılımcı tarafı `JoinPanel`, organizatör tarafı `OrganizerPanel`'dir; uçlar `@/lib/participation-api`.
+  İstek mesajı isteğe bağlıdır (en fazla 300 karakter); sonuç ilanın katılım moduna göre `pending`, `approved`
+  ya da (doluysa) `waitlisted` olur. Her işlemden sonra ilan yeniden istenir: onaylanan kullanıcı tam buluşma
+  noktasını ancak yeni yanıtla görür (FR-13). Bekleme listesi sırası ve teklif süresi ilan yanıtında olmadığı
+  için `GET /users/me/join-requests`'ten bulunur.
+- İlan detayı oturum durumu ve kullanıcıya bağlıdır: oturum kapanınca (süre dolması, askıya alma) ya da hesap
+  değişince yeniden yüklenir; işlem sürerken oturum değişirse sonucu yok sayılır.
+- `/my-requests` (isteklerim; yaklaşan / tümü, sayfalı) ve `/notifications` (bildirimler; okunmamış filtresi,
+  tekil ve toplu okundu işaretleme, 20'şer sayfa) yalnızca girişliler içindir.
+- Navbar okunmamış bildirim sayısını `useUnreadCount` ile gösterir; bir sayfa okundu işaretleyince
+  `notifyNotificationsChanged()` çağırır, sayı yenilenir.
+- Testlerde katılım örnekleri `@/test/listings`'te (`joinRequest`, `viewerWith`). `stubApi` anahtarı sorgu
+  dizgisiyle tam eşleşmezse yolun kendisine bakar (`'GET /notifications'`).
+
+## Yoklama, puanlama ve engelleme (#47)
+
+- Etkinlik bittikten sonra (`status: completed`) ilan detayında `AfterActivityPanel` görünür; yalnızca
+  organizatör ve onaylı katılımcılar görür. Uçlar `@/lib/ratings-api`'de (backend #49).
+- **Yoklama** (US-39, yalnızca organizatör): bitişten sonraki 24 saat içinde katılımcılar "Attended" /
+  "No-show" işaretlenir; yalnızca değişenler `PUT /listings/{id}/attendance` ile gider. İşaretlenmeyenler
+  gelmiş sayılır. Süre dolunca liste salt okunur olur.
+- **Puanlama** (US-24): yoklama kesinleşince (bitiş + 24 sa) diğer katılımcılar 1-5 yıldızla bir kez
+  puanlanır; pencere bitiş + 72 saatte kapanır. Tek tek puanlar kimseye gösterilmez.
+- **No-show itirazı** (US-45): `ratings/mine` 403 `NOT_AN_ATTENDEE` dönerse katılımcı no-show
+  işaretlenmiştir ve itiraz formu doğrudan açılır. Yoklama kesinleşmeden de "Marked as a no-show by
+  mistake?" ile itiraz edilebilir (10–500 karakter, bir kez).
+- **Engelleme** (US-40): herkese açık profilde onaylı "Block" / "Unblock"; kendi profilinde "Blocked users"
+  ile engellenenler listelenir ve engel kaldırılır. Liste yalnızca istenince yüklenir.

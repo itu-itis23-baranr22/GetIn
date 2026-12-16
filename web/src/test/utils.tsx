@@ -62,7 +62,8 @@ export function stubApi(handlers: Record<string, Handler>) {
       throw new Error(`İstek ${API_PREFIX} önekini içermiyor: ${fullPath}`)
     }
     const key = `${init?.method ?? 'GET'} ${fullPath.slice(API_PREFIX.length)}`
-    const handler = handlers[key]
+    // Sorgu dizgisiyle tam eşleşme yoksa yolun kendisine bakılır: "GET /notifications".
+    const handler = handlers[key] ?? handlers[key.split('?')[0]]
     if (!handler) throw new Error(`Beklenmeyen istek: ${key}`)
     return typeof handler === 'function' ? handler(init) : handler.clone()
   })

@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 import { clearSession } from '@/lib/auth-storage'
+import { resetConfirmations } from '@/lib/student-verification-cache'
 
 // jsdom <dialog>'un showModal/close yöntemlerini içermez; tarayıcıdaki davranışın test için
 // yeterli kısmı: `open` özniteliği ve kapanınca `close` olayı.
@@ -23,6 +24,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks() // spyOn ile bozulan localStorage vb. geri gelsin
+  resetConfirmations() // onaylanmış token sonuçları testler arasında sızmasın
   clearSession() // bellekteki oturum testler arasında sızmasın
   localStorage.clear()
   document.documentElement.classList.remove('light')

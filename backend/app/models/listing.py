@@ -12,6 +12,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Enum,
     Float,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -172,6 +174,9 @@ class Listing(Base):
     schedule_changed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     cancel_reason: Mapped[str | None] = mapped_column(String(300))
     cancelled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # FR-37.2: organizatör, onaylı katılımcısı varken başlangıca 24 saatten az kala iptal etti;
+    # güven puanında ceza (#49).
+    late_cancellation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, default=lambda: clock.now(), server_default=func.now()
     )

@@ -86,6 +86,9 @@ def test_missing_and_unknown_keys_in_the_answer():
         ({"title": "x" * 101}, "title"),
         ({"title": "   "}, "title"),
         ({"title": 42}, "title"),
+        # The manual form refuses NUL characters (#88).
+        ({"title": "Belgrad\x00 yürüyüşü"}, "title"),
+        ({"location": "Belgrad\x00 Ormanı"}, "locationQuery"),
         ({"category": "admin"}, "categoryId"),
         ({"category": "Hiking"}, "categoryId"),
         ({"category": "camping"}, "categoryId"),  # a real key, but not in the categories table

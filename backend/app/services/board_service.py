@@ -113,6 +113,21 @@ def _next_time(db: Session, listing_id: uuid.UUID, now: datetime) -> datetime:
     return now
 
 
+def mark_under_review(
+    db: Session, listing: Listing, message: BoardMessage, now: datetime | None = None
+) -> None:
+    """FR-45: işaretlenen mesajı yalnızca yazarına görünür yapar ve yazara bildirim gönderir."""
+    if message.moderation_status == "visible":
+        message.moderation_status = "under_review"
+        if now is not None:
+            # changedSince yoklaması updated_at > created_at koşuluna bakar (FR-31).
+            message.updated_at = (
+                now if now > message.created_at else message.created_at + timedelta(microseconds=1)
+            )
+        if message.author_id is not None:
+            notices.message_under_review(db, listing, message.author_id)
+
+
 def post_message(
     db: Session, listing_id: uuid.UUID, user: User, body: str, moderation: ModerationService
 ) -> BoardMessage:
@@ -138,8 +153,7 @@ def post_message(
     )
     db.add(message)
     if result.visibility is not Visibility.PUBLIC:
-        message.moderation_status = "under_review"
-        notices.message_under_review(db, listing, user.id)
+        mark_under_review(db, listing, message)
     else:
         others = [m for m in members(listing) if m != user.id]
         notices.new_message(db, listing, others, user.id)

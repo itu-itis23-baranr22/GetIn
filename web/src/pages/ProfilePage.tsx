@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
+import BlockedUsers from '@/components/BlockedUsers'
 import { Button } from '@/components/ui/button'
 import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
 
@@ -42,11 +43,21 @@ export default function ProfilePage() {
       <dl className="rounded-card border bg-card px-6 text-card-foreground">
         <Row label="Member since">{formatDate(user.memberSince)}</Row>
         <Row label="Student status">
-          {user.verifiedStudent
-            ? `Verified at ${user.verifiedStudent.universityName}`
-            : user.pendingStudentVerification
-              ? `Verification link sent to ${user.pendingStudentVerification.email}. Check your inbox.`
-              : 'Not verified yet'}
+          {user.verifiedStudent ? (
+            `Verified at ${user.verifiedStudent.universityName}`
+          ) : (
+            <span className="grid justify-items-start gap-1">
+              {user.pendingStudentVerification
+                ? `Verification link sent to ${user.pendingStudentVerification.email}. Check your inbox.`
+                : 'Not verified yet'}
+              <Link
+                to="/profile/verify"
+                className="font-medium underline underline-offset-4 hover:text-primary"
+              >
+                {user.pendingStudentVerification ? 'Send a new link' : 'Verify your student status'}
+              </Link>
+            </span>
+          )}
         </Row>
         <Row label="Trust">{trustLabel(user.trust)}</Row>
         <Row label="About">
@@ -59,6 +70,8 @@ export default function ProfilePage() {
                 </p>
               )}
             </>
+          ) : user.bioStatus === 'removed' ? (
+            <span className="text-muted-foreground">Your bio was removed by a moderator.</span>
           ) : (
             <span className="text-muted-foreground">No bio yet.</span>
           )}
@@ -80,6 +93,8 @@ export default function ProfilePage() {
           )}
         </Row>
       </dl>
+
+      <BlockedUsers />
 
       <div className="flex flex-wrap gap-3">
         <Button asChild>

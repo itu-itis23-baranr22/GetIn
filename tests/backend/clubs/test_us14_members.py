@@ -5,6 +5,8 @@ import uuid
 
 import pytest
 
+from app.models.university import University
+
 from .conftest import (
     API,
     CLUBS,
@@ -64,8 +66,9 @@ def test_us14_reject_a_membership_request(client, people, ayse, club):
     assert asked(client, mert, club["id"])["status"] == "pending"
 
 
-def test_us14_s2_appointed_administrator_can_publish_and_manage(client, people, ayse, club):
+def test_us14_s2_appointed_administrator_can_publish_and_manage(client, people, ayse, itu, club):
     mert = add_member(client, people, ayse, club["id"], "Mert")
+    people.verify_student("Mert", itu)
 
     response = set_role(client, ayse, club["id"], user_id(client, mert), "admin")
 
@@ -316,11 +319,12 @@ def test_only_active_clubs_are_listed_by_name_and_search_ignores_turkish_letters
 
 
 def test_deleted_last_administrator_is_followed_by_the_oldest_member(
-    client, people, clock, ayse, club
+    client, people, clock, ayse, itu, club
 ):
     for name in ("Mert", "Deniz"):
         clock.advance(minutes=1)
         add_member(client, people, ayse, club["id"], name)
+        people.verify_student(name, itu)
 
     delete_account(client, ayse)
 
@@ -368,3 +372,89 @@ def test_deleted_users_requests_disappear(client, people, clock, ayse, club):
     # Yöneticinin bildirimi kalır, adı taşımaz (FR-06.1).
     [note, *_] = client.get(f"{API}/notifications", headers=ayse).json()["items"]
     assert note["body"].startswith("Deleted user ")
+
+
+# ───────── yönetici doğrulanmış öğrencidir (UT-05, FR-14.1; #110) ─────────
+
+
+@pytest.fixture
+def boun(session_factory) -> uuid.UUID:
+    university_id = uuid.uuid4()
+    with session_factory() as db:
+        db.add(University(id=university_id, name="Boğaziçi Üniversitesi"))
+        db.commit()
+    return university_id
+
+
+def test_only_a_verified_student_of_the_clubs_university_becomes_administrator(
+    client, people, ayse, itu, boun, club
+):
+    mert = add_member(client, people, ayse, club["id"], "Mert")
+    mert_id = user_id(client, mert)
+
+    # Doğrulanmamış üye yönetici yapılamaz.
+    problem = assert_problem(
+        set_role(client, ayse, club["id"], mert_id, "admin"), 409, "NOT_VERIFIED_STUDENT"
+    )
+    assert "verified students of the club's university" in problem["detail"]
+    # Başka üniversitede doğrulanmış olmak da yetmez.
+    people.verify_student("Mert", boun)
+    assert_problem(
+        set_role(client, ayse, club["id"], mert_id, "admin"), 409, "NOT_VERIFIED_STUDENT"
+    )
+    assert members_of(client, ayse, club["id"]) == [("Ayşe", "admin"), ("Mert", "member")]
+
+    people.verify_student("Mert", itu)
+    response = set_role(client, ayse, club["id"], mert_id, "admin")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["role"] == "admin"
+
+
+def test_unverified_member_can_still_be_set_to_member(client, people, ayse, club):
+    """Kural yalnızca yönetici yapmayı sınırlar; üye rolü değişmeden kalabilir."""
+    mert = add_member(client, people, ayse, club["id"], "Mert")
+
+    response = set_role(client, ayse, club["id"], user_id(client, mert), "member")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["role"] == "member"
+
+
+def test_deleted_last_administrator_is_followed_by_the_oldest_verified_member(
+    client, people, clock, ayse, itu, boun, club
+):
+    for name in ("Mert", "Veli", "Deniz", "Ece"):
+        clock.advance(minutes=1)
+        add_member(client, people, ayse, club["id"], name)
+    people.verify_student("Veli", boun)  # başka üniversite: sayılmaz
+    people.verify_student("Deniz", itu)
+    people.verify_student("Ece", itu)
+
+    delete_account(client, ayse)
+
+    assert members_of(client, people.h("Mert"), club["id"]) == [
+        ("Deniz", "admin"),
+        ("Mert", "member"),
+        ("Veli", "member"),
+        ("Ece", "member"),
+    ]
+
+
+def test_club_without_verified_members_closes_like_a_club_without_members(
+    client, people, clock, ayse, itu, boun, moderator, club
+):
+    for name in ("Mert", "Veli"):
+        clock.advance(minutes=1)
+        add_member(client, people, ayse, club["id"], name)
+    people.verify_student("Veli", boun)
+    asked(client, people.add("Deniz"), club["id"])
+
+    delete_account(client, ayse)
+
+    assert_problem(client.get(f"{CLUBS}/{club['id']}"), 404, "NOT_FOUND")
+    assert client.get(CLUBS).json()["items"] == []
+    # Adı yeniden kullanılabilir.
+    people.verify_student("Deniz", itu)
+    again = request_club(client, people.h("Deniz"), itu)
+    approve_club(client, moderator, again["id"])

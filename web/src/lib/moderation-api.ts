@@ -51,6 +51,7 @@ export function createReport(input: ReportInput): Promise<{ id: string; status: 
 export type QueueKind = 'report' | 'flagged_content' | 'club_request' | 'no_show_dispute'
 export type QueueStatus = 'open' | 'resolved'
 export type SubjectType = 'listing' | 'message' | 'bio' | 'user' | 'club' | 'no_show'
+export type FlagSource = 'gemini' | 'keyword_fallback' | 'gemini_recheck'
 export type ModerationAction =
   | 'restore'
   | 'remove'
@@ -77,6 +78,8 @@ export interface QueueItem {
   concernedUser: UserRef | null
   /** Şikayet nedeni, moderasyon sınıfı ya da itiraz metni. */
   reason: string
+  /** İçeriği işaretleyen kontrol (yalnızca `flagged_content`; diğerlerinde null, #112). */
+  source?: FlagSource | null
   reportCount: number
   /** Şikayetler, en eskiden yeniye; şikayet dışındaki türlerde boş. */
   reports: QueueReport[]
@@ -118,6 +121,16 @@ const REASON_LABEL: Record<string, string> = {
 
 export function reasonLabel(reason: string): string {
   return REASON_LABEL[reason] ?? reason
+}
+
+const SOURCE_LABEL: Record<FlagSource, string> = {
+  gemini: 'Gemini',
+  keyword_fallback: 'Keyword fallback',
+  gemini_recheck: 'Gemini recheck',
+}
+
+export function sourceLabel(source: FlagSource): string {
+  return SOURCE_LABEL[source]
 }
 
 export interface QueueQuery {
@@ -179,9 +192,9 @@ export function getSuspensions(page: number, pageSize = 20): Promise<Page<Suspen
   return apiFetch(`${API_PREFIX}/moderation/suspensions?page=${page}&pageSize=${pageSize}`)
 }
 
-/** FR-50.3: askıyı veya yasağı kaldırır. Backend gerekçe almaz. */
-export function reinstateUser(userId: string): Promise<void> {
-  return apiFetch(`${API_PREFIX}/moderation/users/${userId}/suspension`, { method: 'DELETE' })
+/** FR-50.3, NFR-20: askıyı veya yasağı gerekçeyle kaldırır. */
+export function reinstateUser(userId: string, reason: string): Promise<void> {
+  return post<void>(`/moderation/users/${userId}/reinstatement`, { reason })
 }
 
 // ───────── üniversite alan adları (US-41, FR-52) ─────────

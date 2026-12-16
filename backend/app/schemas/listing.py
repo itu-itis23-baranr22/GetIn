@@ -190,6 +190,13 @@ class UserSummary(CamelModel):
     trust: Trust = Trust()
 
 
+class UserSummaryPage(CamelModel):
+    page: int
+    page_size: int
+    total_items: int
+    items: list[UserSummary]
+
+
 class ViewerRelation(CamelModel):
     # participant ve applicant katılım akışıyla (#34) gelecek.
     role: Literal["organizer", "participant", "applicant", "none"]

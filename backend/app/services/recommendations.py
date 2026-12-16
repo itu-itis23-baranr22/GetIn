@@ -2,7 +2,7 @@
 
 Uygunluk (FR-39.2) SQL'de süzülür: participation_service.joinable_conditions (katılım isteğinin
 kuralları: görünür, başlamamış, kendi ilanı değil, aktif ya da reddedilmiş isteği yok, kitlesinde)
-ve yalnızca `open` durum, çünkü dolu ilan önerilmez. Engelleme (FR-38) henüz yok, bkz. TODO.
+ve yalnızca `open` durum, çünkü dolu ilan önerilmez. Engelleme (FR-38) de joinable_conditions'tadır.
 
 Kullanıcı vektörü app.recommendations.RecommendationService ile hesaplanır: ilgi alanı
 kategorilerinin vektörleri + HISTORY_WEIGHT × onaylı katıldığı ilanların embedding'leri.

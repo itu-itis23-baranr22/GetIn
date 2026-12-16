@@ -1,0 +1,21 @@
+{
+  "name": "getin-e2e-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Canlı web uygulamasına karşı uçtan uca testler (#54)",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report",
+    "typecheck": "tsc -p ."
+  },
+  "engines": {
+    "node": "^22.22.2 || >=24.15.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.20.7",
+    "typescript": "~6.0.3"
+  }
+}

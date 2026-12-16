@@ -13,6 +13,17 @@ export interface StoredSession {
  */
 let memorySession: StoredSession | null = null
 
+/**
+ * Oturum kimliği: her giriş (saveSession) ve her çıkış/silme (clearSession) değeri artırır. Bir istek
+ * başlarken bu değeri alır; yanıt geç dönerse hangi oturuma ait olduğu bununla anlaşılır
+ * (ör. A hesabının geç gelen 401'i, o arada giriş yapan B hesabının oturumunu kapatmasın).
+ */
+let generation = 0
+
+export function sessionGeneration(): number {
+  return generation
+}
+
 function isExpired(session: StoredSession): boolean {
   return !(Date.parse(session.expiresAt) > Date.now())
 }
@@ -56,6 +67,7 @@ export function loadSession(): StoredSession | null {
 
 /** Oturumu hem belleğe hem (mümkünse) localStorage'a yazar. */
 export function saveSession(session: StoredSession) {
+  generation += 1
   memorySession = session
   try {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session))
@@ -66,6 +78,7 @@ export function saveSession(session: StoredSession) {
 
 /** Oturumu hem bellekten hem localStorage'dan siler. */
 export function clearSession() {
+  generation += 1
   memorySession = null
   removeStored()
 }

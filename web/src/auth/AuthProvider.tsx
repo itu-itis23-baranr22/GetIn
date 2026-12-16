@@ -3,7 +3,7 @@ import { AuthContext, type AuthContextValue, type AuthStatus } from '@/auth/auth
 import { setUnauthorizedHandler } from '@/lib/api'
 import * as authApi from '@/lib/auth-api'
 import type { CurrentUser, LoginInput, RegisterInput } from '@/lib/auth-api'
-import { clearSession, loadSession, saveSession } from '@/lib/auth-storage'
+import { clearSession, loadSession, saveSession, sessionGeneration } from '@/lib/auth-storage'
 
 interface AuthState {
   status: AuthStatus
@@ -26,8 +26,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Güncel durum: işleyiciler (aşağıda) render'dan bağımsız olarak çağrıldığı için eski
   // bir state'i yakalamasınlar diye her güncelleme `commit` ile buraya da yazılır.
   const stateRef = useRef(state)
+  // Her durum değişikliğinde artar: başlangıçta atılan `GET /users/me` isteği, yanıtı geldiğinde
+  // bu arada durum değiştiyse (ör. doğrulama sonrası yenilenen profil) eski veriyi yazmasın.
+  const versionRef = useRef(0)
 
   const commit = useCallback((next: AuthState) => {
+    versionRef.current += 1
     stateRef.current = next
     setState(next)
   }, [])
@@ -37,7 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // açıkken (ya da doğrulanırken) kullanıcı çıkış yapmış olur; oturum yokken gelenler
     // (ör. giriş formundaki yanlış şifre) durumu değiştirmez. İstekte token olup olmaması
     // önemli değil, çünkü süresi sayfa açıkken dolan token isteğe hiç eklenmez.
-    setUnauthorizedHandler(() => {
+    setUnauthorizedHandler((requestGeneration) => {
+      // İstek başka bir oturumdayken atılmışsa (o arada çıkış/giriş yapıldı) bu oturumu ilgilendirmez.
+      if (requestGeneration !== sessionGeneration()) return
       if (stateRef.current.status === 'anonymous') return
       clearSession()
       commit(ANONYMOUS)
@@ -61,14 +67,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!loadSession()) return
     let active = true
+    const startedAt = versionRef.current
+    // Yanıt geldiğinde durum bu arada değiştiyse (giriş, çıkış, güncel profil) yanıt eskidir.
+    const isCurrent = () => active && versionRef.current === startedAt
     authApi
       .getMe()
       .then((user) => {
-        if (active) commit({ status: 'authenticated', user })
+        if (isCurrent()) commit({ status: 'authenticated', user })
       })
       .catch(() => {
         // 401'de token zaten temizlendi. Ağ hatasında token saklı kalır, yenileyince tekrar denenir.
-        if (active) commit(ANONYMOUS)
+        if (isCurrent()) commit(ANONYMOUS)
       })
     return () => {
       active = false
@@ -109,10 +118,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [commit])
 
   const updateUser = useCallback(
-    (user: authApi.CurrentUser) => {
+    (next: authApi.CurrentUser | ((current: authApi.CurrentUser) => authApi.CurrentUser)) => {
+      const current = stateRef.current
       // Oturum bu arada kapandıysa (ör. 401) eski yanıt kullanıcıyı geri getirmesin.
-      if (stateRef.current.status === 'anonymous') return
-      commit({ status: 'authenticated', user })
+      if (current.status === 'anonymous') return
+      if (typeof next === 'function') {
+        // Birleştirilecek bir kullanıcı yoksa (oturum hâlâ doğrulanıyor) yapılacak bir şey yok.
+        if (current.user) commit({ status: 'authenticated', user: next(current.user) })
+        return
+      }
+      // Başka hesabın geç gelen yanıtı, şimdiki hesabın profilini ezmesin.
+      if (current.user && current.user.id !== next.id) return
+      commit({ status: 'authenticated', user: next })
     },
     [commit],
   )

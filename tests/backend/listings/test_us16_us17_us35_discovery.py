@@ -481,10 +481,16 @@ def test_us35_s1_wildcards_are_plain_characters(client, add, keyword):
     assert titles(client, q=keyword) == [f"has {keyword} inside"]
 
 
-def test_us35_s1_null_character_does_not_break_the_search(client, add):
+def test_us35_s1_null_character_in_the_keyword_is_refused(client, add):
+    """NUL'lu `q` eskiden temizlenip aranıyordu; artık diğer parametreler gibi 422 (#109)."""
     add("hike")
 
-    assert titles(client, q="hi\x00ke") == ["hike"]
+    response = client.get(LISTINGS, params={"q": "hi\x00ke"})
+
+    body = assert_problem(response, 422, "VALIDATION_FAILED")
+    assert body["errors"] == [
+        {"field": "q", "code": "value_error", "message": "Text must not contain NUL characters."}
+    ]
 
 
 def test_us35_s2_keyword_with_filters(client, add):

@@ -75,6 +75,8 @@ export interface PublicProfile {
   verifiedStudent: { universityId: string; universityName: string } | null
   trust: CurrentUser['trust']
   memberSince: string
+  /** Bakan kullanıcı bu kişiyi engellemiş mi (US-40, FR-38). */
+  isBlockedByMe: boolean
 }
 
 export interface Category {
@@ -115,5 +117,31 @@ export function confirmPasswordReset(token: string, newPassword: string): Promis
   return apiFetch<void>(`${API_PREFIX}/auth/password-reset/confirm`, {
     method: 'POST',
     body: JSON.stringify({ token, newPassword }),
+  })
+}
+
+export interface StudentVerificationPending {
+  email: string
+  expiresAt: string
+}
+
+export interface StudentVerificationResult {
+  verifiedStudent: { universityId: string; universityName: string }
+  verifiedAt: string
+}
+
+/** Okul adresine 24 saat geçerli doğrulama linki gönderir (US-07). */
+export function requestStudentVerification(email: string): Promise<StudentVerificationPending> {
+  return apiFetch<StudentVerificationPending>(`${API_PREFIX}/users/me/student-verification`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+/** E-postadaki linkin token'ını onaylar; giriş gerektirmez. */
+export function confirmStudentVerification(token: string): Promise<StudentVerificationResult> {
+  return apiFetch<StudentVerificationResult>(`${API_PREFIX}/student-verification/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ token }),
   })
 }

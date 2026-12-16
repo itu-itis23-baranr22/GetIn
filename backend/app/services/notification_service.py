@@ -24,19 +24,20 @@ from app.models.notification import (
     DisabledPushType,
     Notification,
     NotificationType,
+    PushDelivery,
     PushStatus,
     PushToken,
 )
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.user import User
 from app.schemas.common import ISTANBUL
-from app.services.push import PushMessage, PushSender
+from app.services.expo_delivery import MAX_PUSH_ATTEMPTS, PUSH_RETRY_BASE, deliver_expo_pushes
+from app.services.push import ExpoPushSender, PushMessage, PushSender
 
 T = NotificationType
 
 # US-22-S4: başarısız push 5 kez, 1-2-4-8-16 dakika arayla yeniden denenir.
-MAX_PUSH_ATTEMPTS = 5
-PUSH_RETRY_BASE = timedelta(minutes=1)
+
 # FR-29: başlangıçtan 24 ve 2 saat önce hatırlatma. En kısa süre önce gelir: pencereler iç içe
 # olduğu için ilana yalnızca içinde bulunduğu en dar pencerenin hatırlatması gider.
 REMINDERS = ((timedelta(hours=2), "2h"), (timedelta(hours=24), "24h"))
@@ -326,14 +327,21 @@ def send_reminders(db: Session, now: datetime) -> int:
 
 def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit: int = 100) -> int:
     """Bekleyen bildirimleri push olarak gönderir; gönderilen sayıyı döner."""
+    if isinstance(sender, ExpoPushSender):
+        return deliver_expo_pushes(db, sender, now, limit)
+
     pending = db.scalars(
         select(Notification)
         .where(
             Notification.push_status == PushStatus.PENDING.value,
             Notification.push_next_attempt_at <= now,
+            ~select(PushDelivery.notification_id)
+            .where(PushDelivery.notification_id == Notification.id)
+            .exists(),
         )
         .order_by(Notification.created_at)
         .limit(limit)
+        .with_for_update(skip_locked=True)
     ).all()
     delivered = 0
     for notification in pending:
@@ -362,17 +370,21 @@ def deliver_pending_pushes(db: Session, sender: PushSender, now: datetime, limit
         try:
             sender.send(message)
         except Exception:
-            notification.push_attempts += 1
-            if notification.push_attempts >= MAX_PUSH_ATTEMPTS:
-                notification.push_status = PushStatus.FAILED.value
-            else:
-                delay = PUSH_RETRY_BASE * 2 ** (notification.push_attempts - 1)
-                notification.push_next_attempt_at = now + delay
+            _retry_push(notification, now)
             continue
         notification.push_status = PushStatus.SENT.value
         delivered += 1
     db.commit()
     return delivered
+
+
+def _retry_push(notification: Notification, now: datetime) -> None:
+    notification.push_attempts += 1
+    if notification.push_attempts >= MAX_PUSH_ATTEMPTS:
+        notification.push_status = PushStatus.FAILED.value
+    else:
+        delay = PUSH_RETRY_BASE * 2 ** (notification.push_attempts - 1)
+        notification.push_next_attempt_at = now + delay
 
 
 # ───────── kullanıcı uç noktaları ─────────
@@ -494,4 +506,15 @@ def message_under_review(db: Session, listing: Listing, author_id: uuid.UUID) ->
         f'"{listing.title}" panosuna yazdığın mesaj bir moderatör inceleyene kadar '
         "diğer üyelere gösterilmiyor.",
         listing_id=listing.id,
+    )
+
+
+def bio_under_review(db: Session, user_id: uuid.UUID) -> None:
+    """FR-45: işaretlenen bio'nun yazarına."""
+    notify(
+        db,
+        user_id,
+        T.CONTENT_UNDER_REVIEW,
+        "Bio'n incelemede",
+        "Profilindeki bio bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.",
     )

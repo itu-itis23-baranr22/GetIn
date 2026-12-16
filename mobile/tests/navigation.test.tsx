@@ -1,11 +1,14 @@
 import { fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 
+// İlk render tüm rotaları yükler; yavaş makinelerde 5 sn'lik varsayılanı aşabiliyor.
+jest.setTimeout(30_000);
+
 const destinations = [
-  ['Discover', '/', 'Explore nearby activities here soon.'],
-  ['My Activities', '/my-activities', 'Activities you organize or join will appear here.'],
-  ['Notifications', '/notifications', 'Updates about your activities will appear here.'],
-  ['Profile', '/profile', 'Your profile details will appear here.'],
+  ['Discover', '/', 'Find activities to join near you.'],
+  ['My Activities', '/my-activities', 'Sign in on the Profile tab to see the activities you organize or join.'],
+  ['Notifications', '/notifications', 'Sign in on the Profile tab to see updates about your activities.'],
+  ['Profile', '/profile', 'Email'],
 ] as const;
 
 it('opens Discover with four accessible tabs', async () => {

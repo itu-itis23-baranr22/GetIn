@@ -24,24 +24,34 @@ Silmede yapılanlar:
   üye yoksa kulüp kapanır (FR-15.5, #40). Onay bekleyen kulüp başvuruları reddedilmiş sayılır ve
   moderasyon kuyruğundan çıkar (#51).
 
-Henüz olmayan modüller geldiğinde eklenecek adımlar:
 - Puanlama (#49): aldığı puanlar silinir, verdiği puanlar isimsiz kalır (FR-06.5, FR-06.6).
+  Engellemeleri (iki yönde) silinir; bekleyen no-show itirazları kuyruktan çıkar. Yoklama kaydı
+  geçmiş olarak kalır.
 - Yasaklı adresler (FR-56.1) ayrı tabloda tutulduğu için silmeden etkilenmez.
 """
 
 import secrets
 
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from app.core import clock
 from app.core.errors import field_error, unauthenticated
 from app.core.security import TokenClaims, hash_password, verify_password
+from app.models.trust import Rating
 from app.models.user import BioStatus, User, UserRole
 from app.repositories import auth_records
 from app.repositories import listing_parse as listing_parse_repo
 from app.repositories import listings as listings_repo
 from app.repositories import verification as verification_repo
-from app.services import club_service, listing_service, participation_service, profile_service
+from app.services import (
+    club_service,
+    listing_service,
+    participation_service,
+    profile_service,
+    rating_service,
+    trust_service,
+)
 from app.services import notification_service as notices
 
 DELETED_USER_NAME = "Deleted user"
@@ -111,6 +121,12 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
 
     # FR-06.1: kulüp üyelikleri ve bekleyen kulüp başvuruları (#51).
     club_service.remove_user(db, user.id, now)
+
+    # FR-06.5, FR-06.6: aldığı puanlar silinir, verdiği puanlar isimsiz kalır (#49).
+    db.execute(delete(Rating).where(Rating.ratee_id == user.id))
+    db.execute(update(Rating).where(Rating.rater_id == user.id).values(rater_id=None))
+    trust_service.delete_blocks_of(db, user.id)
+    rating_service.close_disputes_of(db, user.id, now)
 
     auth_records.revoke_token(db, claims.jti, claims.user_id, claims.expires_at)
     db.commit()
