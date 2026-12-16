@@ -6,6 +6,7 @@ database repository with the same interface when the data model is implemented.
 """
 
 import itertools
+from datetime import UTC, datetime
 from typing import Protocol
 
 from .models import CaseStatus, CheckSource, ContentType, ModerationCase, ModerationCategory
@@ -61,3 +62,30 @@ class InMemoryModerationQueue:
 
     def open_cases(self) -> list[ModerationCase]:
         return [c for c in self._cases.values() if c.status is CaseStatus.OPEN]
+
+
+class PendingRecheckStore(Protocol):
+    """Tracks content published after a keyword-only check while Gemini was unavailable (#112)."""
+
+    def add(self, content_type: ContentType, content_id: str) -> None: ...
+
+    def remove(self, content_type: ContentType, content_id: str) -> None: ...
+
+
+class InMemoryPendingRecheckStore:
+    def __init__(self) -> None:
+        self._items: dict[tuple[ContentType, str], datetime] = {}
+
+    def add(self, content_type: ContentType, content_id: str) -> None:
+        key = (content_type, content_id)
+        if key not in self._items:
+            self._items[key] = datetime.now(UTC)
+
+    def remove(self, content_type: ContentType, content_id: str) -> None:
+        self._items.pop((content_type, content_id), None)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def all(self) -> list[tuple[ContentType, str]]:
+        return list(self._items)

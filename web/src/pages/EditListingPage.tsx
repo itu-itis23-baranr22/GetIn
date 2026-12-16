@@ -72,6 +72,8 @@ export default function EditListingPage() {
         submitLabel="Save changes"
         submittingLabel="Saving…"
         cancelTo={`/listings/${listing.id}`}
+        mode="edit"
+        club={listing.club}
         onSubmit={async (values) => {
           const patch = toUpdateInput(initial, values)
           if (Object.keys(patch).length > 0) await updateListing(listing.id, patch)

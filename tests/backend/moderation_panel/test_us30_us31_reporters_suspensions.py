@@ -1,10 +1,12 @@
 """US-30-S1 (FR-48) şikayet edenler ve US-31-S4 (FR-50.3) askıdaki kullanıcılar listesi
 (tests/features/t15_moderation_panel.feature). #52."""
 
+import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import event
 
+from app.models.user import User
 from app.schemas.common import ISTANBUL
 
 from .conftest import API, PASSWORD, assert_problem, decide, new_listing, queue, report
@@ -186,7 +188,11 @@ def test_expired_and_reinstated_users_are_not_listed(client, people, moderator, 
     suspend(client, moderator, mert_id, type="permanent")
     assert suspended(client, moderator)["totalItems"] == 2
 
-    response = client.delete(f"{API}/moderation/users/{mert_id}/suspension", headers=moderator)
+    response = client.post(
+        f"{API}/moderation/users/{mert_id}/reinstatement",
+        json={"reason": "Hatalı yasaklama."},
+        headers=moderator,
+    )
     assert response.status_code == 204
     clock.advance(hours=1, seconds=1)  # askının süresi doldu
 
@@ -215,3 +221,32 @@ def test_suspensions_are_paginated(client, people, moderator, clock):
 def test_only_moderators_see_suspensions(client, people):
     assert_problem(client.get(SUSPENSIONS, headers=people.add("Ali")), 403, "FORBIDDEN")
     assert_problem(client.get(SUSPENSIONS), 401, "UNAUTHENTICATED")
+
+
+def test_suspensions_orders_user_without_audit_row_last(
+    client, people, moderator, clock, session_factory
+):
+    """İşlem kaydı olmayan askıdaki hesap NULLS LAST ile en sona düşer (SQLite = PostgreSQL)."""
+    ali_id = user_id(client, people.add("Ali"))
+    kaan_id = user_id(client, people.add("Kaan"))
+    with session_factory() as db:
+        ali = db.get(User, uuid.UUID(ali_id))
+        ali.suspended_until = clock.current + timedelta(days=5)
+        db.commit()
+    suspend(client, moderator, kaan_id, type="temporary", until=in_days(clock, 7), reason="Spam.")
+
+    statements: list[str] = []
+    engine = session_factory.kw["bind"]
+
+    def capture(_c, _cur, stmt, *_a):
+        statements.append(stmt)
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        items = suspended(client, moderator)["items"]
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+
+    assert [item["user"]["id"] for item in items] == [kaan_id, ali_id]
+    assert items[1]["decidedBy"] is None and items[1]["decidedAt"] is None
+    assert any("NULLS LAST" in stmt.upper() for stmt in statements)

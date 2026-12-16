@@ -34,6 +34,14 @@ export interface ListingPage {
   items: ListingSummary[]
 }
 
+export type RecommendationBasis = 'interests' | 'interests_and_history'
+
+/** `GET /recommendations` yanıtı (US-26; FR-39, FR-40). */
+export interface Recommendations {
+  basis: RecommendationBasis
+  items: ListingSummary[]
+}
+
 export const DIFFICULTIES: { value: Difficulty; label: string }[] = [
   { value: 'beginner', label: 'Beginner' },
   { value: 'intermediate', label: 'Intermediate' },
@@ -166,6 +174,11 @@ export function getMyListings(
   query.set('page', String(page))
   query.set('pageSize', String(pageSize))
   return apiFetch<ListingPage>(`${API_PREFIX}/listings?${query}`, { signal })
+}
+
+/** Oturum açmış kullanıcı için en fazla 10 önerilen ilan (US-26; FR-39, FR-40). */
+export function getRecommendations(signal?: AbortSignal): Promise<Recommendations> {
+  return apiFetch<Recommendations>(`${API_PREFIX}/recommendations`, { signal })
 }
 
 /** "Sat 12 Dec, 09:00" (İstanbul saati). */

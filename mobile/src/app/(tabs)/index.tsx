@@ -6,6 +6,7 @@ import { getCategories, searchListings } from '../../api/endpoints';
 import type { Category, ListingSummary } from '../../api/types';
 import { DiscoverMap } from '../../components/DiscoverMap';
 import { ListingCard } from '../../components/ListingCard';
+import { RecommendationsSection } from '../../components/RecommendationsSection';
 import { Alert, Body, Button, Heading, Loading, Screen, Section, styles as ui } from '../../components/ui';
 import {
   DIFFICULTIES,
@@ -19,6 +20,8 @@ import {
   type View as DiscoverView,
 } from '../../discover';
 import { theme } from '../../theme';
+
+const STABLE_NOW = new Date(0);
 
 type Results =
   | { key: string; kind: 'ok'; items: ListingSummary[]; totalItems: number; page: number }
@@ -46,7 +49,8 @@ export default function Discover() {
   const [results, setResults] = useState<Results | null>(null);
   const locationRequest = useRef(0);
 
-  const key = searchQuery(filters, { point, view, page: 1 });
+  // Anahtar sabit bir zamanla kurulur; tarih aralığı seçiliyken her render'da değişip döngüye girmesin.
+  const key = searchQuery(filters, { point, view, page: 1, now: STABLE_NOW });
 
   useEffect(() => {
     let active = true;
@@ -223,6 +227,8 @@ export default function Discover() {
           )}
         </Section>
       )}
+
+      {view === 'list' && !hasFilters(filters) && <RecommendationsSection />}
 
       {!current ? (
         <Loading label="Loading activities…" />

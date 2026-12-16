@@ -38,7 +38,8 @@ describe('EditListingPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Edit listing' })).toBeInTheDocument()
     expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest walk')
-    expect(screen.getByLabelText('Start (Istanbul time)')).toHaveValue('2027-01-10T09:00')
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-01-10')
+    expect(screen.getByLabelText('Start time (Istanbul)')).toHaveValue('09:00')
     expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(150)
     expect(screen.getByLabelText('Meeting point description')).toHaveValue('Neşet Suyu entrance')
   })
@@ -51,9 +52,8 @@ describe('EditListingPage', () => {
     const capacity = screen.getByLabelText('Capacity')
     await userEvent.clear(capacity)
     await userEvent.type(capacity, '10')
-    fireEvent.change(screen.getByLabelText('Start (Istanbul time)'), {
-      target: { value: '2027-01-11T10:30' },
-    })
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-01-11' } })
+    fireEvent.change(screen.getByLabelText('Start time (Istanbul)'), { target: { value: '10:30' } })
     await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
     await save()
 
@@ -75,6 +75,44 @@ describe('EditListingPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Belgrad Forest walk' })).toBeInTheDocument()
     expect(patchBodies(fetchMock)).toEqual([])
+  })
+
+  describe('regresyon: yalnızca kulüp üyelerine açık ilan (club_members)', () => {
+    const CLUB = { id: '33333333-3333-4333-8333-333333333333', name: 'ITU Outdoor Club', logoUrl: null }
+    const membersOnly = () => listing({ club: CLUB, audience: 'club_members' })
+
+    it('form kitleyi "Members of this club" olarak gösterir; değiştirilemez', async () => {
+      setup(membersOnly())
+      renderApp(`/listings/${LISTING_ID}/edit`)
+      await screen.findByRole('heading', { name: 'Edit listing' })
+
+      const audience = screen.getByLabelText('Who can join')
+      expect(audience).toHaveDisplayValue('Members of this club')
+      expect(audience).toBeDisabled()
+    })
+
+    it('başka bir alan değişince PATCH audience içermez', async () => {
+      const fetchMock = setup(membersOnly())
+      renderApp(`/listings/${LISTING_ID}/edit`)
+      await screen.findByRole('heading', { name: 'Edit listing' })
+
+      await userEvent.clear(screen.getByLabelText('Title'))
+      await userEvent.type(screen.getByLabelText('Title'), 'Members walk')
+      await save()
+
+      await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+      expect(patchBodies(fetchMock)).toEqual([{ title: 'Members walk' }])
+    })
+
+    it('kulüp ilanı herkese açıksa sonradan yalnızca üyelere kısıtlanamaz', async () => {
+      setup(listing({ club: CLUB, audience: 'everyone' }))
+      renderApp(`/listings/${LISTING_ID}/edit`)
+      await screen.findByRole('heading', { name: 'Edit listing' })
+
+      const audience = screen.getByLabelText('Who can join')
+      expect(audience).toBeEnabled()
+      expect(screen.queryByRole('option', { name: 'Members of this club' })).not.toBeInTheDocument()
+    })
   })
 
   it('başkasının ilanında formu göstermez', async () => {

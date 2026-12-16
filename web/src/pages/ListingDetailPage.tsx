@@ -218,6 +218,22 @@ export default function ListingDetailPage() {
           {listing.category.name} · {LISTING_STATUS_LABEL[listing.status]}
         </p>
         <h1 className="font-display text-4xl font-bold tracking-tight">{listing.title}</h1>
+        {listing.club && (
+          <p className="text-sm">
+            Official event of{' '}
+            <Link
+              to={`/clubs/${listing.club.id}`}
+              className="font-semibold text-secondary underline-offset-4 hover:underline"
+            >
+              {listing.club.name}
+            </Link>
+            {listing.audience === 'club_members' && (
+              <span className="ml-2 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                Club members only
+              </span>
+            )}
+          </p>
+        )}
         <p className="text-muted-foreground">
           {formatStart(listing.startTime)} · {formatDuration(listing.durationMinutes)}
         </p>

@@ -19,6 +19,7 @@ import type {
   PublicProfile,
   Rating,
   RatingTasks,
+  Recommendations,
   RegisterRequest,
   TokenResponse,
   UpdateProfileRequest,
@@ -130,6 +131,11 @@ export function getUniversities(): Promise<{ items: { id: string; name: string; 
 /** Keşif ve arama (US-16, US-17, US-35); sorgu `discover.ts` içindeki `searchQuery` ile kurulur. */
 export function searchListings(query: string): Promise<ListingPage> {
   return apiFetch<ListingPage>(`/listings?${query}`);
+}
+
+/** Oturum açmış kullanıcı için en fazla 10 önerilen ilan (US-26; FR-39, FR-40). */
+export function getRecommendations(): Promise<Recommendations> {
+  return apiFetch<Recommendations>('/recommendations');
 }
 
 /** Düzenlediğim tüm ilanlar (her durumda), en yenisi önce. */

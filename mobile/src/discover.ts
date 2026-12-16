@@ -48,12 +48,13 @@ export function hasFilters(filters: DiscoverFilters): boolean {
   );
 }
 
-/** Tarih aralığının üst sınırı; `now` testte sabitlenebilsin diye parametre. */
+/** Tarih aralığının üst sınırı (gün sonu); `now` testte sabitlenebilsin diye parametre. */
 function rangeEnd(range: DateRange, now: Date): Date | null {
   if (range === 'any') return null;
   const end = new Date(now);
-  if (range === 'today') end.setHours(23, 59, 59, 0);
-  else end.setDate(end.getDate() + (range === 'week' ? 7 : 30));
+  if (range === 'week') end.setDate(end.getDate() + 7);
+  else if (range === 'month') end.setDate(end.getDate() + 30);
+  end.setHours(23, 59, 59, 0);
   return end;
 }
 
