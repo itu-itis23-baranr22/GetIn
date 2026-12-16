@@ -192,9 +192,9 @@ export function getSuspensions(page: number, pageSize = 20): Promise<Page<Suspen
   return apiFetch(`${API_PREFIX}/moderation/suspensions?page=${page}&pageSize=${pageSize}`)
 }
 
-/** FR-50.3: askıyı veya yasağı kaldırır. Backend gerekçe almaz. */
-export function reinstateUser(userId: string): Promise<void> {
-  return apiFetch(`${API_PREFIX}/moderation/users/${userId}/suspension`, { method: 'DELETE' })
+/** FR-50.3, NFR-20: askıyı veya yasağı gerekçeyle kaldırır. */
+export function reinstateUser(userId: string, reason: string): Promise<void> {
+  return post<void>(`/moderation/users/${userId}/reinstatement`, { reason })
 }
 
 // ───────── üniversite alan adları (US-41, FR-52) ─────────
