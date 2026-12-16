@@ -1,0 +1,25 @@
+stateDiagram-v2
+    direction LR
+    state publish <<choice>>
+    [*] --> draft : saved without publishing
+    [*] --> publish : publish (FR-10.1)
+    draft --> publish : publish
+    publish --> open : text safe
+    publish --> under_review : text flagged (FR-45.1)
+    open --> under_review : edit flagged (FR-45.1)
+    full --> under_review : edit flagged (FR-45.1)
+    under_review --> open : restored, places free (FR-49.1)
+    under_review --> full : restored, no free place
+    under_review --> [*] : removed and hidden (FR-49.2)
+    open --> full : last place taken or offered (FR-24.1)
+    full --> open : place freed (FR-25.1)
+    open --> started : start time (FR-22.4)
+    full --> started : start time
+    started --> completed : end time (FR-33.1)
+    draft --> cancelled : organizer cancels
+    under_review --> cancelled : organizer cancels (FR-12.1)
+    open --> cancelled : cancelled (FR-12.1, FR-06.2, FR-50.2)
+    full --> cancelled : cancelled (FR-12.1, FR-06.2, FR-50.2)
+    completed --> [*]
+    cancelled --> [*]
+    under_review : under review

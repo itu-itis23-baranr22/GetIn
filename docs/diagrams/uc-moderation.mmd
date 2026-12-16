@@ -1,0 +1,14 @@
+flowchart LR
+    UT02["UT-02<br/>Participant"]
+    UT06["UT-06<br/>Moderator"]
+    subgraph S["Moderation & administration"]
+        UC17(["UC-17: Check Content Automatically"])
+        UC18(["UC-18: Report Content or User"])
+        UC19(["UC-19: Review Reports and Flagged Content"])
+        UC12(["UC-12: Receive Notifications"])
+    end
+    UT09["UT-09<br/>AI Language Service"]
+    UT02 --- UC18
+    UT06 --- UC19
+    UC17 --- UT09
+    UC19 -.->|«include»| UC12

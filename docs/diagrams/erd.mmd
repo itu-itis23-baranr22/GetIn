@@ -1,0 +1,115 @@
+erDiagram
+    UNIVERSITY |o--o{ USER : "verifies"
+    USER ||--o{ INTEREST : has
+    CATEGORY ||--o{ INTEREST : "chosen as"
+    UNIVERSITY ||--o{ CLUB : hosts
+    USER ||--o{ MEMBERSHIP : holds
+    CLUB ||--o{ MEMBERSHIP : has
+    USER ||--o{ LISTING : organises
+    CATEGORY ||--o{ LISTING : classifies
+    CLUB |o--o{ LISTING : "publishes officially"
+    UNIVERSITY |o--o{ LISTING : "restricts"
+    LISTING ||--o{ JOIN_REQUEST : receives
+    USER ||--o{ JOIN_REQUEST : sends
+    LISTING ||--o{ MESSAGE : "board of"
+    USER |o--o{ MESSAGE : writes
+    LISTING ||--o{ RATING : "rated in"
+    USER |o--o{ RATING : gives
+    USER ||--o{ RATING : receives
+    USER ||--o{ NOTIFICATION : receives
+    USER |o--o{ REPORT : files
+    MODERATION_CASE ||--o{ REPORT : groups
+    USER ||--o{ BLOCK : blocks
+    USER ||--o{ BLOCK : "is blocked"
+
+    USER {
+        uuid id PK
+        string email
+        string name
+        string role
+        uuid university FK
+    }
+    LISTING {
+        uuid id PK
+        uuid organizer FK
+        uuid category FK
+        uuid club FK
+        datetime start
+        int capacity
+        string join_mode
+        string audience
+        string status
+        string point
+        string area
+    }
+    JOIN_REQUEST {
+        uuid id PK
+        uuid listing FK
+        uuid user FK
+        string status
+        datetime requested_at
+        datetime offer_deadline
+    }
+    RATING {
+        uuid listing FK
+        uuid rater FK "optional"
+        uuid rated FK
+        int stars
+    }
+    MEMBERSHIP {
+        uuid user FK
+        uuid club FK
+        bool admin
+        string status
+    }
+    UNIVERSITY {
+        uuid id PK
+        string name
+        string domains
+    }
+    CATEGORY {
+        uuid id PK
+        string key
+        string name
+    }
+    INTEREST {
+        uuid user FK
+        uuid category FK
+        string level
+    }
+    CLUB {
+        uuid id PK
+        uuid university FK
+        string name
+        string status
+    }
+    MESSAGE {
+        uuid id PK
+        uuid listing FK
+        uuid author FK "optional"
+        string text
+        string status
+    }
+    NOTIFICATION {
+        uuid id PK
+        uuid user FK
+        string type
+        string target
+        datetime read_at
+    }
+    REPORT {
+        uuid id PK
+        uuid case FK
+        uuid reporter FK
+        string reason
+    }
+    MODERATION_CASE {
+        uuid id PK
+        string item
+        string status
+        string decision
+    }
+    BLOCK {
+        uuid blocker FK
+        uuid blocked FK
+    }
