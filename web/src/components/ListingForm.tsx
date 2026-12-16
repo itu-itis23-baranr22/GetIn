@@ -168,7 +168,20 @@ export default function ListingForm({
   // Yöneticisi olunan kulüpler (FR-16). Yüklenemezse kişisel ilan açmak engellenmez: alan
   // gizlenir; yalnızca kulüp sayfasından (?clubId=) gelinmişse kullanıcıya söylenir.
   const [adminClubs, setAdminClubs] = useState<Club[]>([])
+  const [clubError, setClubError] = useState<string | null>(null)
   const preselectedClub = initial.clubId
+  // Bağlantıdaki kulüp değişirse (ör. başka kulübün sayfasından gelinirse) form yeniden kurulmaz:
+  // yalnızca kulüp seçimi güncellenir, diğer alanlar ve yüklü kategoriler/harita kalır.
+  const [shownClub, setShownClub] = useState(preselectedClub)
+  if (preselectedClub !== shownClub) {
+    setShownClub(preselectedClub)
+    setClubError(null)
+    setValues((current) => ({
+      ...current,
+      clubId: preselectedClub,
+      ...(!preselectedClub && current.audience === 'club_members' && { audience: 'everyone' }),
+    }))
+  }
   useEffect(() => {
     if (mode !== 'create') return
     let active = true
@@ -179,14 +192,14 @@ export default function ListingForm({
         // Bağlantıdaki kulübün yöneticisi değilse (ya da kulüp aktif değilse) seçim kaldırılır.
         if (preselectedClub && !page.items.some((item) => item.id === preselectedClub)) {
           setValues((current) => ({ ...current, clubId: '' }))
-          setLoadError('You can post official events only for active clubs you manage.')
+          setClubError('You can post official events only for active clubs you manage.')
         }
       })
       .catch((error: unknown) => {
         if (!active) return
         if (preselectedClub) {
           setValues((current) => ({ ...current, clubId: '' }))
-          setLoadError(errorMessage(error))
+          setClubError(errorMessage(error))
         }
       })
     return () => {
@@ -278,6 +291,7 @@ export default function ListingForm({
     <form onSubmit={handleSubmit} noValidate className="grid gap-5">
       {formError && <Alert>{formError}</Alert>}
       {loadError && <Alert>{loadError}</Alert>}
+      {clubError && <Alert>{clubError}</Alert>}
       {notice}
 
       {mode === 'edit' && club && (

@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import ListingCard from '@/components/discover/ListingCard'
 import type { Club } from '@/lib/club-api'
+import type { ListingDraft } from '@/lib/listings-api'
 import type { ListingSummary } from '@/lib/discover'
 import { CATEGORIES, HIKING, LISTING_ID, listing, othersListing } from '@/test/listings'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
@@ -63,6 +64,39 @@ async function fillValidForm() {
   fireEvent.change(screen.getByLabelText('Start time (Istanbul)'), { target: { value: '09:00' } })
   await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
   await userEvent.type(screen.getByLabelText('Meeting point description'), 'Neşet Suyu entrance')
+}
+
+const PARSE = 'POST /listings/parse-description'
+
+/** Açıklamadan doldurmanın yanıtı (US-27-S1); süre ve zorluk bulunamadı. */
+function hikeDraft(): ListingDraft {
+  return {
+    title: 'Belgrad Forest hike',
+    categoryId: HIKING,
+    description: 'Saturday 9am hike in Belgrad Forest, 6 people, free',
+    startDate: '2027-01-09',
+    startTimeOfDay: '09:00',
+    startTime: '2027-01-09T09:00:00+03:00',
+    durationMinutes: null,
+    locationQuery: 'Belgrad Forest',
+    capacity: 6,
+    difficulty: null,
+    cost: { type: 'free', amountPerPerson: null, currency: null },
+    unfilledFields: ['durationMinutes', 'difficulty'],
+  }
+}
+
+async function describeActivity() {
+  await userEvent.type(
+    screen.getByLabelText('Describe your activity'),
+    'Saturday 9am hike in Belgrad Forest, 6 people, free',
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Fill the form' }))
+}
+
+/** Doldurmanın bırakmadığı zorunlu alanlar: buluşma noktası (harita). */
+async function completeAfterFill() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Pick test point' }))
 }
 
 const publish = () => userEvent.click(screen.getByRole('button', { name: 'Publish listing' }))
@@ -214,6 +248,82 @@ describe('İlan formu: "Post as official club event"', () => {
 
     expect(audience).toHaveValue('club_members')
     expect(screen.queryByText(/set back to Everyone/)).not.toBeInTheDocument()
+  })
+
+  it('?clubId ile gelinip form değişmeden açıklamadan doldurulunca kulüp kalır', async () => {
+    const fetchMock = await openCreate(`/listings/new?clubId=${OUTDOOR_ID}`, {
+      [MY_ADMIN_CLUBS]: ADMIN_OF_TWO,
+      [PARSE]: jsonResponse(hikeDraft()),
+      'POST /listings': jsonResponse(listing({ club: BADGE }), 201),
+    })
+    const clubSelect = await screen.findByLabelText('Post as official club event')
+    expect(clubSelect).toHaveValue(OUTDOOR_ID)
+
+    await describeActivity()
+    await screen.findByText(/We filled 7 fields/)
+
+    // Kulüp alanı yazılan bir değer sayılmaz: üzerine yazma onayı istenmez.
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(clubSelect).toHaveValue(OUTDOOR_ID)
+    await completeAfterFill()
+    await publish()
+    await screen.findByText('Your listing is published.')
+    expect(postBodies(fetchMock)[0].clubId).toBe(OUTDOOR_ID)
+  })
+
+  it('kulüp sayfasından gelinip doldurulunca kulüp ve "Members of this club" korunur', async () => {
+    const fetchMock = await openCreate(`/listings/new?clubId=${OUTDOOR_ID}`, {
+      [MY_ADMIN_CLUBS]: ADMIN_OF_TWO,
+      [PARSE]: jsonResponse(hikeDraft()),
+      'POST /listings': jsonResponse(listing({ club: BADGE, audience: 'club_members' }), 201),
+    })
+    const categoryCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/categories')).length
+    const clubSelect = await screen.findByLabelText('Post as official club event')
+    const audience = screen.getByLabelText('Who can join')
+    await userEvent.selectOptions(audience, 'club_members')
+
+    await describeActivity()
+    await screen.findByText(/We filled 7 fields/)
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    // Form yeniden kurulmadı (#137): aynı alanlar, kategoriler bir kez istendi.
+    expect(screen.getByLabelText('Post as official club event')).toBe(clubSelect)
+    expect(categoryCalls()).toBe(1)
+    expect(clubSelect).toHaveValue(OUTDOOR_ID)
+    expect(audience).toHaveValue('club_members')
+    expect(screen.getByLabelText('Title')).toHaveValue('Belgrad Forest hike')
+
+    await completeAfterFill()
+    await publish()
+    await screen.findByText('Your listing is published.')
+    expect(postBodies(fetchMock)[0]).toMatchObject({ clubId: OUTDOOR_ID, audience: 'club_members' })
+  })
+
+  it('bağlantıdaki kulüp değişince form yeniden kurulmadan o kulüp seçilir', async () => {
+    startSignedIn()
+    const fetchMock = stubApi({
+      'GET /users/me': jsonResponse(USER),
+      'GET /categories': jsonResponse(CATEGORIES),
+      [MY_ADMIN_CLUBS]: ADMIN_OF_TWO,
+    })
+    const router = renderApp(`/listings/new?clubId=${OUTDOOR_ID}`)
+    const clubSelect = await screen.findByLabelText('Post as official club event')
+    await screen.findByRole('option', { name: 'Hiking' })
+    expect(clubSelect).toHaveValue(OUTDOOR_ID)
+    await userEvent.type(screen.getByLabelText('Title'), 'Chess night')
+
+    await router.navigate(`/listings/new?clubId=${CHESS_ID}`)
+    await waitFor(() => expect(clubSelect).toHaveValue(CHESS_ID))
+    expect(screen.getByLabelText('Post as official club event')).toBe(clubSelect)
+    expect(screen.getByLabelText('Title')).toHaveValue('Chess night')
+
+    await router.navigate('/listings/new')
+    await waitFor(() => expect(clubSelect).toHaveValue(''))
+    const categoryCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/categories'),
+    ).length
+    expect(categoryCalls).toBe(1)
   })
 
   it('düzenlemede kulüp değiştirilemez: yalnızca rozet görünür, PATCH clubId içermez', async () => {
