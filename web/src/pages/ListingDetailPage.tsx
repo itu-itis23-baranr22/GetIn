@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
+import MessageBoard from '@/components/MessageBoard'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
@@ -206,6 +207,9 @@ export default function ListingDetailPage() {
     isOrganizer &&
     (listing.status === 'open' || listing.status === 'full') &&
     listing.moderationStatus !== 'removed'
+  // Panoyu yalnızca organizatör ve onaylı katılımcılar görür; iptal edilen etkinlikte pano yoktur.
+  const showBoard =
+    (isOrganizer || listing.viewer.role === 'participant') && listing.status !== 'cancelled'
   const { organizer } = listing
 
   return (
@@ -249,6 +253,7 @@ export default function ListingDetailPage() {
       ) : (
         <JoinPanel key={`join|${key}`} listing={listing} onChanged={handleChanged} />
       )}
+      {showBoard && <MessageBoard key={`board|${key}`} listingId={listing.id} listing={listing} />}
       <AfterActivityPanel key={`after|${key}`} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>
