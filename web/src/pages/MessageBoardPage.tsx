@@ -2,8 +2,8 @@ import { useParams } from 'react-router'
 import MessageBoard from '@/components/MessageBoard'
 
 /**
- * `/listings/:listingId/board` (#105'teki ilan rotalarıyla aynı parametre adı). İlan detay sayfası
- * gelince MessageBoard oraya da gömülebilir.
+ * `/listings/:listingId/board` (#105'teki ilan rotalarıyla aynı parametre adı). Pano ilan detay
+ * sayfasına gömülüdür (bkz. ListingDetailPage); bu sayfa eski bağlantılar için durur.
  */
 export default function MessageBoardPage() {
   const { listingId } = useParams()

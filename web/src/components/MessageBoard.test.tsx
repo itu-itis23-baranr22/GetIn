@@ -1,6 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthProvider } from '@/auth/AuthProvider'
+import MessageBoard from '@/components/MessageBoard'
 import { POLL_INTERVAL_MS } from '@/hooks/useMessageBoard'
 import type { BoardMessage } from '@/lib/board-api'
 import { API_PREFIX, API_URL } from '@/lib/env'
@@ -10,7 +13,7 @@ import { jsonResponse, problem, renderApp, startSignedIn, USER } from '@/test/ut
 
 const LISTING_ID = '5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d'
 const BOARD = `/listings/${LISTING_ID}/board`
-const DENIED = 'Only approved participants can see this message board.'
+const DENIED = 'Only the organizer and approved participants can see the message board.'
 
 const ME = { id: USER.id, displayName: USER.displayName }
 const ECE = { id: 'ece', displayName: 'Ece Organizer' }
@@ -542,6 +545,69 @@ describe('moderasyon', () => {
     expect(rows()).toHaveLength(2)
     expect(rows()[0]).toHaveTextContent('restored')
     expect(rows()[1]).toHaveTextContent('Removed by a moderator')
+  })
+})
+
+describe('ilan detayına gömülü pano', () => {
+  function renderEmbedded() {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MessageBoard
+            listingId={LISTING_ID}
+            listing={{
+              id: LISTING_ID,
+              title: 'Forest hike',
+              organizer: ECE,
+              viewer: { role: 'participant' },
+            }}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+  }
+
+  it('ilan başlığını h1 olarak çizmez, "Message board" başlığını gösterir', async () => {
+    board.add('Please bring water.', ECE)
+    renderEmbedded()
+
+    expect(await screen.findByText('Please bring water.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Message board' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByText('Forest hike')).not.toBeInTheDocument()
+    expect(row('Please bring water.')).toHaveTextContent('Ece Organizer · Organizer')
+  })
+
+  it('yüklenirken bölüm içinde gösterge çizer ve ilanı yeniden istemez', async () => {
+    renderEmbedded()
+
+    const section = screen.getByRole('region', { name: 'Message board' })
+    expect(within(section).getByRole('status')).toHaveTextContent('Loading messages…')
+    expect(await screen.findByText('No messages yet.')).toBeInTheDocument()
+    expect(board.calls.some((call) => call.path === `/listings/${LISTING_ID}`)).toBe(false)
+  })
+
+  it('erişim yoksa açıklamayı bölüm içinde gösterir', async () => {
+    board.intercept = (_method, path) =>
+      path.endsWith('/messages') ? problem(403, 'BOARD_ACCESS_DENIED', 'x') : undefined
+    renderEmbedded()
+
+    expect(await screen.findByText(DENIED)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Message board' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Write a message')).not.toBeInTheDocument()
+  })
+
+  it('yükleme hatasında "Try again" panoyu yeniden yükler', async () => {
+    board.add('first')
+    board.intercept = (_method, path) =>
+      path.endsWith('/messages') ? problem(500, 'INTERNAL_ERROR', 'x') : undefined
+    renderEmbedded()
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    board.intercept = () => undefined
+
+    await user.click(retry)
+
+    expect(await screen.findByText('first')).toBeInTheDocument()
   })
 })
 
