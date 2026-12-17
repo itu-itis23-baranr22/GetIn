@@ -70,6 +70,29 @@ describe('ilan detayında organizatör paneli (US-19)', () => {
     expect(screen.queryByRole('region', { name: 'Participation' })).not.toBeInTheDocument()
   })
 
+  it('US-42: sık iptal edenlerin isteğinde, bekleme listesinde ve katılımcılarda uyarı rozeti vardır', async () => {
+    const often = (user: typeof BOB) => ({ ...user, trust: { ...user.trust, oftenCancels: true } })
+    const DAN = { ...BOB, id: '99999999-9999-4999-8999-999999999999', displayName: 'Dan Brown' }
+    await open([
+      {
+        requests: [
+          joinRequest({ id: 'r1', applicant: often(BOB) }),
+          joinRequest({ id: 'r2', applicant: CAROL }),
+          joinRequest({ id: 'r3', applicant: often(CAROL), status: 'waitlisted', waitlistPosition: 1 }),
+        ],
+        participants: [participant(often(DAN), 'r4')],
+      },
+    ])
+
+    const rows = within(panel()).getAllByRole('listitem')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toHaveTextContent('Bob BuilderOften cancels')
+    expect(rows[1]).toHaveTextContent('Carol Shaw')
+    expect(rows[1]).not.toHaveTextContent('Often cancels')
+    expect(rows[2]).toHaveTextContent('Carol ShawOften cancels')
+    expect(rows[3]).toHaveTextContent('Dan BrownOften cancels')
+  })
+
   it('US-19-S1: isteği onaylar; kişi katılımcılara geçer', async () => {
     const fetchMock = await open(
       [
