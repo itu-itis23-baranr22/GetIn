@@ -11,13 +11,14 @@
 | **Group members** | Elif Işıl Özhan — 150230035, Aleyna Polat — 150220058, Elif Züleyha Taçyıldız — 150220074, Hakan Taha Işık — 150220047, Rojhat Baran — 150220048, AI Agent |
 | **Instructor** | Muhammet Alpaslan Tavukçu |
 | **Submission date** | 2026-12-12 |
-| **Document version** | 1.0 |
+| **Document version** | 1.1 |
 
 **Revision history**
 
 | Version | Date | Changes |
 |---|---|---|
 | 1.0 | 2026-12-12 | First release. |
+| 1.1 | 2026-12-17 | Section 7 brought up to date: CI runs on every pull request, the EAS Android build is not set up yet, e-mail (Brevo) and Expo push are enabled on production. |
 
 ---
 
@@ -1870,8 +1871,8 @@ flowchart LR
 | Environment | How it runs | Database | Purpose |
 |---|---|---|---|
 | Local development | `docker compose up` starts `db` (postgres:16-alpine), `backend` (port 8000, hot reload) and `web` (port 5173, Node 22). The mobile app runs with `npx expo start` against the computer's LAN address. | Local container; migrations run when the backend container starts. | Daily development. |
-| CI | GitHub Actions on every pull request to `develop`/`main` and every push to them: backend (ruff + pytest), web (ESLint, Vitest, build), mobile (lint + tests once the Expo project exists). | Tests use in-memory SQLite; no secrets needed. | Keep `develop` working (R-01, R-09). |
-| Production | Render (API), Vercel (web), Neon (DB), EAS (Android build). Deployed from `main`. | Neon | Target environment for demo and end-to-end testing (WBS-3.3). The configuration was added in [PR #74](https://github.com/itu-itis23-baranr22/GetIn/pull/74); the setup steps are in `docs/deployment.md` on `develop`. |
+| CI | GitHub Actions on every pull request, including pull requests into another feature branch ([PR #134](https://github.com/itu-itis23-baranr22/GetIn/pull/134)), and on every push to `develop` and `main`: backend (ruff + pytest), web (ESLint, Vitest, build), mobile (ESLint, Jest). | Tests use in-memory SQLite; no secrets needed. | Keep `develop` working (R-01, R-09). |
+| Production | Render (API), Vercel (web), Neon (DB). Deployed from `main`. Android builds with EAS are planned; the EAS project was not set up yet on 17 December 2026 (#37). | Neon | Target environment for demo and end-to-end testing (WBS-3.3). The configuration was added in [PR #74](https://github.com/itu-itis23-baranr22/GetIn/pull/74); the setup steps are in `docs/deployment.md` on `develop`. |
 
 #### Release flow
 
@@ -1883,11 +1884,12 @@ flowchart LR
 4. The backend container runs `alembic upgrade head` before it starts serving, so the
    database schema always matches the deployed code. Migrations are additive where possible,
    so the previous version keeps working during the switch.
-5. Android builds are produced with EAS from `main` and installed on the demo devices.
+5. Android builds are to be produced with EAS from `main` and installed on the demo devices.
+   The EAS project and the Firebase (FCM) credentials for push are not set up yet (#37, #42).
 
 ### 7.3 Configuration and secrets
 
-Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend secrets are set in the Render dashboard. Web and mobile build settings are configured in Vercel and EAS. `.env.example` lists the variables for local development.
+Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend secrets are set in the Render dashboard. Web build settings are configured in Vercel; mobile build settings will be configured in EAS once the project exists. `.env.example` lists the variables for local development.
 
 | Variable | Used by | Notes |
 |---|---|---|
@@ -1899,8 +1901,8 @@ Render generates `JWT_SECRET` and `EMAIL_HASH_KEY` on first setup. Other backend
 | `FRONTEND_URL` | API | Base URL of the links in emails (`/verify-student`, `/reset-password`). |
 | `BACKGROUND_JOBS_ENABLED`, `BACKGROUND_JOBS_INTERVAL_SECONDS` | API | Background task (timeouts, reminders, push); enabled by default, every 30 seconds. Tests disable it. |
 | `GEMINI_API_KEY` and model settings | API | Without a key, moderation uses the keyword list, recommendations the category fallback, and filling the form from a description answers 503, so the form is filled in manually. |
-| `BREVO_API_KEY`, `EMAIL_FROM` | API | Brevo transactional email credentials and verified sender address ([PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)). |
-| `PUSH_SENDER`, `EXPO_PUSH_ACCESS_TOKEN` | API | Push transport (`logging` or `expo`) and optional Expo access token ([PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86)). |
+| `BREVO_API_KEY`, `EMAIL_FROM` | API | Brevo transactional email credentials and verified sender address ([PR #96](https://github.com/itu-itis23-baranr22/GetIn/pull/96)). Both must be set together: with a key but no sender the API refuses to start. Set on production since 16 December 2026; before that, emails were only logged. |
+| `PUSH_SENDER`, `EXPO_PUSH_ACCESS_TOKEN` | API | Push transport (`logging` or `expo`; the default `logging` only writes pushes to the log) and optional Expo access token ([PR #86](https://github.com/itu-itis23-baranr22/GetIn/pull/86)). `expo` on production since 16 December 2026. |
 | `VITE_API_URL` | Web (build time) | Public URL of the API. |
 | `EXPO_PUBLIC_API_URL` | Mobile (build time) | Public URL of the API. |
 
