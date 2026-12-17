@@ -164,6 +164,26 @@ describe('create', () => {
     expect(await screen.findByText('Address is too long.')).toBeVisible();
     expect(screen.getByText('Check the highlighted fields.')).toBeVisible();
   });
+
+  it('shows server field errors on audience selection', async () => {
+    fakeApi({
+      ...base,
+      [`POST ${api}/listings`]: validationProblem(`${api}/listings`, {
+        field: 'body.audience', code: 'value_error', message: 'Verify your student status first.',
+      }),
+    });
+    await renderRouter('./src/app', { initialUrl: '/listings/new' });
+    await fireEvent.changeText(await screen.findByLabelText('Title'), 'Morning hike');
+    await fireEvent.press(await screen.findByRole('button', { name: 'Hiking' }));
+    await fireEvent.changeText(screen.getByLabelText('Description'), 'Easy forest loop.');
+    await fireEvent.changeText(screen.getByLabelText('Date'), '2099-01-04');
+    await fireEvent.changeText(screen.getByLabelText('Start time'), '09:00');
+    await fireEvent.press(screen.getByRole('button', { name: 'Use my location' }));
+    expect(await screen.findByText('41.01510, 28.97950')).toBeVisible();
+    await fireEvent.changeText(screen.getByLabelText('Meeting point description'), 'Main gate');
+    await fireEvent.press(screen.getByRole('button', { name: 'Publish activity' }));
+    expect(await screen.findByText('Verify your student status first.')).toBeVisible();
+  });
 });
 
 describe('organizer', () => {

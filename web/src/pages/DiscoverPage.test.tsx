@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ListingSummary } from '@/lib/discover'
+import type { CurrentUser } from '@/lib/auth-api'
+import type { ListingSummary, Recommendations } from '@/lib/discover'
 import { API_PREFIX, API_URL } from '@/lib/env'
 import { CATEGORIES, CHESS, HIKING, othersListing } from '@/test/listings'
-import { jsonResponse, problem, renderApp } from '@/test/utils'
+import { jsonResponse, problem, renderApp, startSignedIn, USER } from '@/test/utils'
 
 // Kabul senaryoları: tests/features/t08_discovery.feature (US-16, US-17, US-35) ve
 // t06_activity_listings.feature (US-12-S3, US-12-S4).
@@ -164,7 +165,7 @@ describe('US-16: keşif listesi', () => {
     expect(item).toHaveTextContent('Mon 11 Jan, 19:00 · Kadıköy · 3 km away')
     expect(item).toHaveTextContent('Chess · Advanced · ₺150 est.')
     expect(item).toHaveTextContent('by Grace Hopper · 4.6 / 5')
-    for (const badge of ['Verified student', 'Often cancels', 'ITU Outdoor Club', 'Members only']) {
+    for (const badge of ['Verified student', 'Often cancels', 'ITU Outdoor Club', 'Club members only']) {
       expect(within(item).getByText(badge)).toBeInTheDocument()
     }
   })
@@ -394,5 +395,101 @@ describe('navbar', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
 
     expect(await screen.findByRole('heading', { name: 'Find your next activity' })).toBeInTheDocument()
+  })
+})
+
+describe('US-26: önerilen etkinlikler', () => {
+  const withInterests = {
+    ...USER,
+    interests: [{ categoryId: HIKING, categoryName: 'Hiking', experienceLevel: 'beginner' as const }],
+  }
+
+  function stubSignedInApi(
+    user: CurrentUser = withInterests,
+    recommendations: Response | (() => Response) = () =>
+      jsonResponse({ basis: 'interests_and_history', items: [FOREST] } satisfies Recommendations),
+  ) {
+    let recCalls = 0
+    startSignedIn()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input).replace(API_URL, 'http://api'))
+        const path = url.pathname.replace(API_PREFIX, '')
+        if (path === '/users/me') return jsonResponse(user)
+        if (path === '/notifications') return jsonResponse({ page: 1, pageSize: 1, totalItems: 0, unreadCount: 0, items: [] })
+        if (path === '/categories') return jsonResponse(CATEGORIES)
+        if (path === '/listings') return page([FOREST, FULL])
+        if (path === '/recommendations') {
+          recCalls += 1
+          return typeof recommendations === 'function' ? recommendations() : recommendations.clone()
+        }
+        throw new Error(`Beklenmeyen istek: ${path}`)
+      }),
+    )
+    return () => recCalls
+  }
+
+  it('oturumsuz ziyaretçiye öneri bölümü gösterilmez ve /recommendations çağrılmaz', async () => {
+    fakeApi()
+    await openDiscover()
+    await activities()
+    expect(screen.queryByRole('heading', { name: 'Recommended for you' })).not.toBeInTheDocument()
+  })
+
+  it('US-26-S1: geçmişi olan oturumlu kullanıcıya önerileri ve gerekçesini gösterir', async () => {
+    stubSignedInApi()
+    await openDiscover()
+
+    const list = await screen.findByRole('list', { name: 'Recommended activities' })
+    expect(screen.getByText('Based on your interests and past activities')).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: 'Belgrad Forest walk' })).toHaveAttribute('href', '/listings/l-forest')
+  })
+
+  it('US-26-S2: katılımı olmayan yeni kullanıcıya ilgi alanına dayalı öneri gösterir', async () => {
+    stubSignedInApi(withInterests, () =>
+      jsonResponse({ basis: 'interests', items: [FOREST] } satisfies Recommendations),
+    )
+    await openDiscover()
+
+    expect(await screen.findByText('Based on your interests')).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Recommended activities' })).toBeInTheDocument()
+  })
+
+  it('UC-16 E1: ilgi alanı olmayan kullanıcıda boş öneride profil düzenleme bağlantısı sunar', async () => {
+    stubSignedInApi(USER, () => jsonResponse({ basis: 'interests', items: [] } satisfies Recommendations))
+    await openDiscover()
+
+    expect(await screen.findByText(/Add interests to your profile/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Add interests' })).toHaveAttribute('href', '/profile/edit')
+  })
+
+  it('UC-16 E2: ilgi alanı olup uygun öneri yoksa boş durum mesajı gösterir', async () => {
+    stubSignedInApi(withInterests, () => jsonResponse({ basis: 'interests', items: [] } satisfies Recommendations))
+    await openDiscover()
+
+    expect(await screen.findByText(/No recommended activities right now/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Add interests' })).not.toBeInTheDocument()
+  })
+
+  it('filtre uygulandığında öneri bölümü gizlenir, temizlenince geri döner', async () => {
+    const recCalls = stubSignedInApi()
+    await openDiscover()
+    await screen.findByRole('list', { name: 'Recommended activities' })
+    expect(recCalls()).toBe(1)
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Free only' }))
+    expect(screen.queryByRole('heading', { name: 'Recommended for you' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Free only' }))
+    expect(await screen.findByRole('list', { name: 'Recommended activities' })).toBeInTheDocument()
+  })
+
+  it('NFR-11: öneri servisi hata verirse keşif listesi çalışmaya devam eder', async () => {
+    stubSignedInApi(withInterests, () => problem(503, 'SERVICE_UNAVAILABLE', 'AI unavailable'))
+    await openDiscover()
+
+    expect(await screen.findByText(/Recommendations could not be loaded right now/)).toBeInTheDocument()
+    expect(await activities()).toBeInTheDocument()
   })
 })

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
+import MessageBoard from '@/components/MessageBoard'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
@@ -206,6 +207,9 @@ export default function ListingDetailPage() {
     isOrganizer &&
     (listing.status === 'open' || listing.status === 'full') &&
     listing.moderationStatus !== 'removed'
+  // Panoyu yalnızca organizatör ve onaylı katılımcılar görür; iptal edilen etkinlikte pano yoktur.
+  const showBoard =
+    (isOrganizer || listing.viewer.role === 'participant') && listing.status !== 'cancelled'
   const { organizer } = listing
 
   return (
@@ -223,6 +227,22 @@ export default function ListingDetailPage() {
           {listing.category.name} · {STATUS_LABEL[listing.status]}
         </p>
         <h1 className="font-display text-4xl font-bold tracking-tight">{listing.title}</h1>
+        {listing.club && (
+          <p className="text-sm">
+            Official event of{' '}
+            <Link
+              to={`/clubs/${listing.club.id}`}
+              className="font-semibold text-secondary underline-offset-4 hover:underline"
+            >
+              {listing.club.name}
+            </Link>
+            {listing.audience === 'club_members' && (
+              <span className="ml-2 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                Club members only
+              </span>
+            )}
+          </p>
+        )}
         <p className="text-muted-foreground">
           {formatStart(listing.startTime)} · {formatDuration(listing.durationMinutes)}
         </p>
@@ -249,6 +269,7 @@ export default function ListingDetailPage() {
       ) : (
         <JoinPanel key={`join|${key}`} listing={listing} onChanged={handleChanged} />
       )}
+      {showBoard && <MessageBoard key={`board|${key}`} listingId={listing.id} listing={listing} />}
       <AfterActivityPanel key={`after|${key}`} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>

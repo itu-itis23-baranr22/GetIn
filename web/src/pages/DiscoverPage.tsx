@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import Filters from '@/components/discover/Filters'
 import ListingCard from '@/components/discover/ListingCard'
+import RecommendationsSection from '@/components/discover/RecommendationsSection'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { getCategories, type Category } from '@/lib/auth-api'
@@ -187,6 +188,8 @@ export default function DiscoverPage() {
           the distance filter becomes available.
         </p>
       )}
+
+      {filters.view === 'list' && !hasFilters(filters) && filters.page === 1 && <RecommendationsSection />}
 
       {!current && <p className="text-sm text-muted-foreground">Loading activities…</p>}
       {current?.kind === 'error' && <Alert>{current.message}</Alert>}

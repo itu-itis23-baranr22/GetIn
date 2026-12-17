@@ -23,6 +23,7 @@ function caseItem(overrides: Partial<QueueItem>): QueueItem {
     subject: { type: 'listing', id: LISTING_ID, preview: 'Forest hike\nBring water.' },
     concernedUser: MERT,
     reason: 'spam',
+    source: null,
     reportCount: 1,
     reports: [],
     availableActions: ['restore', 'remove', 'suspend', 'ban'],
@@ -38,6 +39,7 @@ const AI_FLAG = caseItem({
   kind: 'flagged_content',
   subject: { type: 'listing', id: LISTING_ID, preview: 'Cheap phones\nDM me for prices' },
   reason: 'spam',
+  source: 'gemini',
   reportCount: 0,
 })
 const MESSAGE_REPORT = caseItem({
@@ -162,8 +164,53 @@ describe('US-30: moderasyon kuyruğu', () => {
     expect(detail()).not.toHaveTextContent(/does not send/)
 
     await pick(/AI flag · Listing/)
-    expect(detail()).toHaveTextContent('AI flag: hidden automatically as “Spam”')
+    expect(detail()).toHaveTextContent('AI flag: hidden automatically as “Spam” (Gemini).')
     expect(within(detail()).getByText(/Cheap phones/)).toBeInTheDocument()
+  })
+
+  it('AI işareti satırı kaynağı gösterir: Gemini, Keyword fallback, Gemini recheck (#112)', async () => {
+    const keywordFlag = caseItem({
+      id: 'case-kw',
+      kind: 'flagged_content',
+      subject: { type: 'message', id: MESSAGE_ID, preview: 'Salak olan gelmesin.' },
+      reason: 'harassment_or_hate',
+      source: 'keyword_fallback',
+      reportCount: 0,
+    })
+    const recheckFlag = caseItem({
+      id: 'case-recheck',
+      kind: 'flagged_content',
+      subject: { type: 'bio', id: MERT.id, preview: 'Suspicious bio' },
+      reason: 'sexual',
+      source: 'gemini_recheck',
+      reportCount: 0,
+    })
+    const unknownSourceFlag = caseItem({
+      id: 'case-legacy',
+      kind: 'flagged_content',
+      subject: { type: 'listing', id: LISTING_ID, preview: 'Legacy flagged listing' },
+      reason: 'dangerous',
+      source: null,
+      reportCount: 0,
+    })
+    setup([AI_FLAG, keywordFlag, recheckFlag, unknownSourceFlag])
+    await openQueue()
+
+    await pick(/AI flag · Listing.*Spam/)
+    expect(detail()).toHaveTextContent('AI flag: hidden automatically as “Spam” (Gemini).')
+
+    await pick(/AI flag · Message/)
+    expect(detail()).toHaveTextContent(
+      'Keyword flag: hidden automatically as “Harassment or hate” (Keyword fallback).',
+    )
+
+    await pick(/AI flag · Profile bio/)
+    expect(detail()).toHaveTextContent(
+      'AI flag: hidden automatically as “Sexual content” (Gemini recheck).',
+    )
+
+    await pick(/AI flag · Listing.*Dangerous/)
+    expect(detail()).toHaveTextContent('AI flag: hidden automatically as “Dangerous content”.')
   })
 
   it('US-30-S2: gizlenen ilanı geri getirir; öğe kuyruktan çıkar', async () => {
@@ -296,11 +343,11 @@ describe('US-31: içerik kaldırma, askıya alma ve yasaklama', () => {
     expect(bodies[0]!.body).toEqual({ type: 'permanent', reason: 'Threatened other users.' })
   })
 
-  it('US-31-S4: askıya alınan kullanıcıyı onay adımından sonra geri açar', async () => {
+  it('US-31-S4: askıya alınan kullanıcıyı onay ve gerekçe adımından sonra geri açar', async () => {
     const resolved = { ...USER_REPORT, status: 'resolved' as const, decision: 'suspend' as const, decisionReason: 'Spam.', availableActions: [] }
     const { bodies } = setup([], {
       [queueKey('resolved')]: pageOf([resolved]),
-      [`DELETE /moderation/users/${MERT.id}/suspension`]: new Response(null, { status: 204 }),
+      [`POST /moderation/users/${MERT.id}/reinstatement`]: new Response(null, { status: 204 }),
     })
     await openQueue()
 
@@ -311,15 +358,16 @@ describe('US-31: içerik kaldırma, askıya alma ve yasaklama', () => {
     await user().click(screen.getByRole('button', { name: 'Reinstate Mert Participant' }))
     expect(bodies).toEqual([]) // onaydan önce istek yok
     expect(detail()).toHaveTextContent('Reinstate Mert Participant? They can sign in again right away.')
+    await user().type(screen.getByLabelText('Reinstatement reason'), 'Appeal accepted.')
     await user().click(screen.getByRole('button', { name: 'Confirm reinstatement' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Mert Participant’s account was reinstated. They can sign in again.',
     )
     expect(document.body).not.toHaveTextContent('There is no list of suspended accounts')
-    expect(bodies.map((entry) => entry.key)).toEqual([`DELETE /moderation/users/${MERT.id}/suspension`])
-    // Reinstate'in gerekçe alanı yok (backend almıyor).
-    expect(screen.queryByLabelText('Decision reason')).not.toBeInTheDocument()
+    expect(bodies).toEqual([
+      { key: `POST /moderation/users/${MERT.id}/reinstatement`, body: { reason: 'Appeal accepted.' } },
+    ])
   })
 })
 

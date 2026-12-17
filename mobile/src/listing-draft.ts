@@ -72,6 +72,16 @@ export function unfilledSummary(draft: ListingDraft): string | null {
   const labels = draft.unfilledFields
     .map((field) => FIELD_LABEL[field])
     .filter((label): label is string => Boolean(label));
+  // Tarih ve saat dolu ama başlangıç geçmişte kaldığı için `startTime` reddedildiyse kullanıcıyı uyar.
+  if (
+    draft.unfilledFields.includes('startTime')
+    && draft.startDate !== null
+    && draft.startTimeOfDay !== null
+    && !draft.unfilledFields.includes('startDate')
+    && !draft.unfilledFields.includes('startTimeOfDay')
+  ) {
+    labels.push('future start time');
+  }
   const unique = [...new Set(labels)];
   return unique.length > 0 ? unique.join(', ') : null;
 }
