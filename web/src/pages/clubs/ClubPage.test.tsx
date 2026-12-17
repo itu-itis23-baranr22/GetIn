@@ -108,7 +108,7 @@ describe('US-34: kulüp sayfası', () => {
     expect(item).toHaveTextContent('Sat 12 Dec, 09:00')
     expect(item).toHaveTextContent('Sarıyer')
     expect(item).toHaveTextContent('4 places left')
-    expect(item).toHaveTextContent('Members only')
+    expect(item).toHaveTextContent('Club members only')
   })
 
   it('etkinlik yoksa bunu söyler', async () => {

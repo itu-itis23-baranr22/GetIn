@@ -78,6 +78,16 @@ export function getClub(clubId: string): Promise<Club> {
   return apiFetch(clubPath(clubId))
 }
 
+/**
+ * Üyesi ya da yöneticisi olduğum aktif kulüpler, ada göre (`GET /users/me/clubs`, #32).
+ * `role: 'admin'` resmi etkinlik açabileceğim kulüpleri verir (FR-16).
+ */
+export function getMyClubs(role: ClubRole | null, page = 1, pageSize = 100): Promise<Page<Club>> {
+  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
+  if (role) query.set('role', role)
+  return apiFetch(`${API_PREFIX}/users/me/clubs?${query}`)
+}
+
 export function requestClub(input: { name: string; universityId: string; description: string }): Promise<Club> {
   return apiFetch(`${API_PREFIX}/clubs`, { method: 'POST', body: JSON.stringify(input) })
 }

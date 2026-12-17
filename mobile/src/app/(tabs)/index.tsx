@@ -6,6 +6,7 @@ import { getCategories, searchListings } from '../../api/endpoints';
 import type { Category, ListingSummary } from '../../api/types';
 import { DiscoverMap } from '../../components/DiscoverMap';
 import { ListingCard } from '../../components/ListingCard';
+import { RecommendationsSection } from '../../components/RecommendationsSection';
 import { Alert, Body, Button, Heading, Loading, Screen, Section, styles as ui } from '../../components/ui';
 import {
   DIFFICULTIES,
@@ -226,6 +227,8 @@ export default function Discover() {
           )}
         </Section>
       )}
+
+      {view === 'list' && !hasFilters(filters) && <RecommendationsSection />}
 
       {!current ? (
         <Loading label="Loading activities…" />

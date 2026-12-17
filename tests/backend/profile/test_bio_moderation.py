@@ -35,7 +35,7 @@ def test_flagged_bio_is_under_review_and_queued(client, moderation):
     [case] = moderation.cases()
     assert (case.kind, case.content_type) == ("flagged_content", "bio")
     assert case.content_id == uuid.UUID(my_id(client, headers))
-    assert (case.reason, case.source) == ("spam", "ai_classification")
+    assert (case.reason, case.source) == ("spam", "gemini")
 
 
 def test_author_is_notified_when_the_bio_goes_under_review(client):
