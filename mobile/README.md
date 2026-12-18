@@ -42,16 +42,46 @@ $env:EXPO_PUBLIC_API_URL = 'http://192.168.1.20:8000'
 npm start -- --go
 ```
 
-### Push bildirimleri
+### Android development ve preview build (EAS, #37 / #42)
 
-Expo Go, SDK 53'ten beri Android'de push desteklemiyor. Push'u denemek için
-Android development build gerekiyor:
+Expo Go, SDK 53'ten beri Android'de push desteklemiyor; push ve Google haritası için
+GetIn'e ait native build gerekiyor. Proje `getin-itu` Expo organizasyonuna aittir,
+Android paket adı `edu.itu.getin`.
 
-1. `npx eas init` ile EAS projesi oluştur. Komut `app.json`'a
-   `extra.eas.projectId` ekler.
-2. Firebase projesindeki `google-services.json` dosyasını EAS'e yükle. Bu,
-   FCM kimlik bilgisi içindir.
-3. `npx eas build --profile development --platform android` ile build al.
+| Dosya | Görevi |
+|---|---|
+| `app.json` | Temel ayarlar: `owner`, `android.package`, `extra.eas.projectId` (`eas init` yazar) |
+| `app.config.js` | `GOOGLE_SERVICES_JSON` ve `GOOGLE_MAPS_API_KEY` ortam değişkenlerini ekler |
+| `eas.json` | `development` (dev client + Metro) ve `preview` (Metro'suz) APK profilleri, ikisinde de API adresi `https://getin-api.onrender.com` |
+
+Kimlik bilgileri Git'e girmez:
+
+- **`google-services.json`** (Firebase Android uygulama ayarı): Expo panelinde
+  Project → Environment variables altında, `development` ve `preview` ortamlarına
+  `GOOGLE_SERVICES_JSON` adıyla **file** türünde yüklenir. Yerelde denemek için
+  `mobile/google-services.json` olarak durabilir; `.gitignore` onu dışarıda tutar.
+- **FCM v1 service account JSON** (sunucu yetkisi taşır): Firebase Console →
+  Project settings → Service accounts'tan üretilir ve `npx eas-cli credentials`
+  → Android → *Google Service Account* → *Push Notifications (FCM V1)* ile EAS'e
+  yüklenir. Backend'in Firebase anahtarına ihtiyacı yok: backend Expo Push servisine
+  yazar, FCM'e Expo iletir.
+- **`GOOGLE_MAPS_API_KEY`**: Maps SDK for Android anahtarı. Google Cloud'da paket adı
+  ve imzalayan sertifikanın SHA-1'iyle kısıtlanır (`npx eas-cli credentials` →
+  Android → keystore bilgisi SHA-1'i gösterir). Expo panelinde `development` ve
+  `preview` ortamlarına *sensitive* değişken olarak girilir. Anahtar yoksa build
+  alınır ama Android'de harita açılmaz.
+
+Build ve kurulum:
+
+```sh
+npx eas-cli build --platform android --profile development   # dev client, Metro ile
+npx eas-cli build --platform android --profile preview       # Metro'suz, demo için
+```
+
+Build bitince EAS sayfasındaki QR kod veya bağlantıyla APK telefona kurulur.
+Development build'e bağlanmak için `EXPO_PUBLIC_API_URL=https://getin-api.onrender.com npx expo start --dev-client`
+çalıştırılır. Preview APK doğrudan bulut API'ye bağlanır. Cihaz testinden önce
+`https://getin-api.onrender.com/health` açılarak Render örneği uyandırılmalı.
 
 Uygulama giriş yapınca bildirim izni ister ve cihazın Expo push token'ını
 `POST /users/me/push-tokens` ile kaydeder; çıkışta token silinir.
