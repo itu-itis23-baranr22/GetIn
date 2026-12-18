@@ -14,8 +14,9 @@ export default function Navbar() {
     navigate('/', { replace: true })
   }
 
+  // Dar ekranda bağlantılar birkaç satıra yayılır: yapışık kalırsa ekranın büyük kısmını kaplar.
   return (
-    <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
+    <header className="top-0 z-10 border-b bg-background/85 backdrop-blur md:sticky">
       <nav
         aria-label="Main navigation"
         className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-6 py-3"
@@ -52,6 +53,9 @@ export default function Navbar() {
             )}
             <Button asChild size="sm">
               <Link to="/listings/new">Create listing</Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/my-listings">My listings</Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
               <Link to="/my-requests">My requests</Link>
