@@ -36,3 +36,6 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      # Push bildirimleri Expo Push servisiyle gönderilir (#42). 16 Aralık'tan beri panelde de açık.
+      - key: PUSH_SENDER
+        value: expo
