@@ -54,7 +54,9 @@ export default function ListingCard({ listing, compact = false }: { listing: Lis
             by <span className="font-semibold">{organizer.displayName}</span> ·{' '}
             {trustLabel(organizer.trust)}
           </span>
-          {organizer.verifiedStudent && <Pill>Verified student</Pill>}
+          {organizer.verifiedStudent && (
+            <Pill>Verified student · {organizer.verifiedStudent.universityName}</Pill>
+          )}
           {organizer.trust.oftenCancels && <Pill tone="warn">Often cancels</Pill>}
           {listing.club && (
             <Link to={`/clubs/${listing.club.id}`} className="hover:underline">
