@@ -4,12 +4,13 @@ import { errorMessage } from '../../api/client';
 import { getMyBlocks, unblockUser } from '../../api/endpoints';
 import type { UserSummary } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
+import { DeleteAccount } from '../../components/DeleteAccount';
 import { LoginForm } from '../../components/LoginForm';
 import { Person, TrustBadge } from '../../components/Person';
 import { StudentVerification } from '../../components/StudentVerification';
 import { ProfileEditor } from '../../components/ProfileEditor';
 import { RegisterForm } from '../../components/RegisterForm';
-import { Alert, Body, Button, Heading, Loading, Screen, Section, styles as ui } from '../../components/ui';
+import { Alert, Body, Button, Heading, Loading, Screen, Section, Status, styles as ui } from '../../components/ui';
 import { useLoad } from '../../components/useLoad';
 
 /** Engellediğim kullanıcılar ve engeli kaldırma (US-40). */
@@ -69,11 +70,16 @@ export default function Profile() {
   const [registering, setRegistering] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sessionError, setSessionError] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+
+  // Yeniden giriş yapılınca "hesap silindi" bildirimi kalkar (render sırasında durum ayarı).
+  if (user && deleted) setDeleted(false);
 
   if (!user) {
     return (
       <Screen>
         <Heading>Profile</Heading>
+        {deleted && <Status>Your account has been deleted.</Status>}
         {sessionError && <Alert>Could not remove the saved session from this device.</Alert>}
         {registering
           ? <RegisterForm openSignIn={() => setRegistering(false)} />
@@ -101,6 +107,12 @@ export default function Profile() {
         setRegistering(false);
         setSessionError(false);
         void signOut().catch(() => setSessionError(true));
+      }} />
+      <DeleteAccount onDeleted={() => {
+        setEditing(false);
+        setRegistering(false);
+        setSessionError(false);
+        setDeleted(true);
       }} />
     </Screen>
   );
