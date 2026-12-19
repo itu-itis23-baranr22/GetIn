@@ -4546,10 +4546,10 @@ components:
           $ref: '#/components/schemas/NotificationType'
         title:
           type: string
-          examples: [İsteğin onaylandı]
+          examples: [Request approved]
         body:
           type: string
-          examples: [Belgrad Ormanı sabah yürüyüşü etkinliğine katılımın onaylandı.]
+          examples: ['Your request to join "Belgrad Ormanı sabah yürüyüşü" was approved (21 Nov 2026, 09:00).']
         target:
           type: object
           description: What the client opens when the notification is tapped.

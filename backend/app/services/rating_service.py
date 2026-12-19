@@ -38,7 +38,6 @@ from app.models.notification import Notification, NotificationType
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.trust import Attendance, AttendanceStatus, DisputeStatus, NoShowDispute, Rating
 from app.models.user import User
-from app.schemas.common import ISTANBUL
 from app.services import notification_service as notices
 from app.services import participation_service
 from app.services.trust_service import (
@@ -87,7 +86,7 @@ def _rating_closed(detail: str) -> ApiError:
 
 
 def _when(moment: datetime) -> str:
-    return moment.astimezone(ISTANBUL).strftime("%d.%m.%Y %H:%M")
+    return notices.format_time(moment)
 
 
 # ───────── durum ─────────
@@ -275,9 +274,9 @@ def _notify_no_show(db: Session, listing: Listing, request: JoinRequest) -> None
         db,
         request.applicant_id,
         T.MARKED_NO_SHOW,
-        "Gelmedi olarak işaretlendin",
-        f'"{listing.title}" etkinliğinin organizatörü seni gelmedi olarak işaretledi. Yanlışsa '
-        f"{_when(rating_window_closes_at(listing))} tarihine kadar itiraz edebilirsin.",
+        "Marked as a no-show",
+        f'The organizer of "{listing.title}" marked you as a no-show. If this is wrong, you can '
+        f"dispute it until {_when(rating_window_closes_at(listing))}.",
         listing_id=listing.id,
         join_request_id=request.id,
     )
@@ -557,17 +556,17 @@ def apply_dispute_decision(
         if mark is not None and mark.status == AttendanceStatus.NO_SHOW:
             mark.status = AttendanceStatus.ATTENDED.value
             mark.marked_at = now
-        title = "İtirazın kabul edildi"
+        title = "Dispute accepted"
         body = (
-            f'"{listing.title}" etkinliğindeki no-show itirazın kabul edildi; işaretleme '
-            "kaldırıldı ve güven puanın yeniden hesaplandı."
+            f'Your no-show dispute for "{listing.title}" was accepted. The mark was removed '
+            "and your trust score was recalculated."
         )
     else:
         dispute.status = DisputeStatus.REJECTED.value
-        title = "İtirazın reddedildi"
-        body = f'"{listing.title}" etkinliğindeki no-show itirazın reddedildi.'
+        title = "Dispute rejected"
+        body = f'Your no-show dispute for "{listing.title}" was rejected.'
         if reason:
-            body += f" Gerekçe: {reason}"
+            body += f" Reason: {reason}"
     dispute.decided_at = now
     dispute.decided_by_id = moderator.id
     dispute.decision_reason = reason
@@ -627,10 +626,10 @@ def process_due(db: Session, now: datetime) -> int:
                     db,
                     listing.organizer_id,
                     T.ACTIVITY_REMINDER,
-                    "Yoklamayı işaretle",
-                    f'"{listing.title}" bitti. Kimin geldiğini '
-                    f"{_when(attendance_closes_at(listing))} tarihine kadar işaretleyebilirsin; "
-                    "işaretlemediklerin gelmiş sayılır.",
+                    "Mark attendance",
+                    f'"{listing.title}" has ended. You can mark who came until '
+                    f"{_when(attendance_closes_at(listing))}. Participants you do not mark "
+                    "count as attended.",
                     listing_id=listing.id,
                     dedup_key=key,
                 )
@@ -656,9 +655,9 @@ def process_due(db: Session, now: datetime) -> int:
                 db,
                 user_id,
                 T.RATING_WINDOW_OPENED,
-                "Katılımcıları puanla",
-                f'"{listing.title}" için diğer katılımcıları '
-                f"{_when(rating_window_closes_at(listing))} tarihine kadar puanlayabilirsin.",
+                "Rate the participants",
+                f'You can rate the other participants of "{listing.title}" until '
+                f"{_when(rating_window_closes_at(listing))}.",
                 listing_id=listing.id,
                 dedup_key=key,
             )

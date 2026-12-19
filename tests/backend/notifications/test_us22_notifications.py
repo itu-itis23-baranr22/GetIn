@@ -28,7 +28,7 @@ def test_us22_s1_in_app_notification_about_the_approval(client, people):
     approval = page["items"][0]
     assert approval["type"] == "join_request_approved"
     assert approval["readAt"] is None
-    assert approval["title"] == "İsteğin onaylandı"
+    assert approval["title"] == "Request approved"
     assert item["title"] in approval["body"]
     assert approval["target"] == {
         "listingId": item["id"],
@@ -48,8 +48,8 @@ def test_organizer_is_notified_of_requests_and_new_participants(client, people, 
     items = notifications(client, organizer)["items"]
 
     assert [(n["type"], n["title"]) for n in items] == [
-        ("join_request_received", "Yeni katılımcı"),
-        ("join_request_received", "Yeni katılım isteği"),
+        ("join_request_received", "New participant"),
+        ("join_request_received", "New join request"),
     ]
     assert "Veli" in items[0]["body"] and "Ali" in items[1]["body"]
 
@@ -170,7 +170,7 @@ def test_us22_s3_activity_reminders(client, people, clock, session_factory):
 
     reminders = notifications(client, people.h("Ali"))["items"]
     assert [n["type"] for n in reminders] == ["activity_reminder", "activity_reminder"]
-    assert "2 saat" in reminders[0]["body"] and "24 saat" in reminders[1]["body"]
+    assert "2 hours" in reminders[0]["body"] and "24 hours" in reminders[1]["body"]
     assert types(client, people.h("Veli")) == []
 
 
@@ -185,7 +185,7 @@ def test_fr29_late_joiner_gets_the_24h_reminder_with_the_real_remaining_time(
     assert remind(session_factory) == 1
 
     body = notifications(client, people.h("Ali"))["items"][0]["body"]
-    assert "yaklaşık 5 saat sonra" in body
+    assert "starts in about 5 hours" in body
     clock.advance(hours=3, minutes=30)  # 2 saat hatırlatması yine gider
     assert remind(session_factory) == 1
     assert remind(session_factory) == 0
@@ -202,7 +202,7 @@ def test_fr29_no_24h_reminder_in_the_last_two_hours(client, people, clock, sessi
     assert remind(session_factory) == 0
 
     reminders = notifications(client, people.h("Ali"))["items"]
-    assert len(reminders) == 1 and "yaklaşık 45 dakika sonra" in reminders[0]["body"]
+    assert len(reminders) == 1 and "starts in about 45 minutes" in reminders[0]["body"]
 
 
 def test_mark_read_and_read_all(client, people):
