@@ -23,6 +23,7 @@
 | 0.1 | 2026-12-16 | Hakan Taha Işık recorded both local iOS acceptance sessions, the cross-client outcomes, and three provisional UI defects. |
 | 0.1 | 2026-12-18 | Hakan Taha Işık recorded the QA08 integration regression, PostgreSQL 16 migration verification, deployment smoke observations, and remaining acceptance work. |
 | 0.1 | 2026-12-19 | Hakan Taha Işık recorded the live E2E and live email verification status, the post-QA08 `develop` changes, and the prepared mobile UI fixes. |
+| 0.1 | 2026-12-19 | Hakan Taha Işık recorded the iPhone retest of the two mobile UI fixes (PR #155) and the first Android EAS development build (PR #154). |
 
 > **Team working notes (delete this block and all `<!-- Owner: ... -->` comments before v1.0 release on 2026-12-21):**
 > - Every member edits their assigned sections directly on branch `docs/test-report` from their own GitHub account (`#55`).
@@ -278,6 +279,8 @@ On **16 December 2026**, **Hakan Taha Işık** manually tested source `b45c447` 
 
 In the second session, the tester used the same iPhone and a Mac web client for `M-03`, `M-04`, `M-06`, and `M-07`. The cross-client results apply to this iPhone/Mac pairing on the local stack. Android EAS acceptance (`M-01`–`M-08`, `#37` and `#42`), mobile cloud integration, and flows between two physical mobile devices remain pending. `M-05` is N/A for the required iOS scope.
 
+**Android build status (19 December 2026).** The EAS configuration in [#154](https://github.com/itu-itis23-baranr22/GetIn/pull/154) (Expo project `@getin-itu/getin`, Android application ID `edu.itu.getin`, FCM V1 credentials and Firebase app config stored in EAS) produced Android development build `2b9ed2fc-540f-4670-b426-5a5958831fb4` from commit `a4c2c83`. The build completed. It has not yet been installed on an emulator or a physical Android device, so no Android result is recorded in the table below. The Google Maps Android key is not configured in this build.
+
 | ID | Acceptance scenario(s) | Steps | Android (EAS APK) | iOS (Expo Go) | Tester & Date |
 |---|---|---|---|---|---|
 | `M-01` | `US-01-S1`, `US-02-S1` | Register, sign out, and sign in again | Pending | **PASS (5/5)**. Registration screen, registration, authenticated session, sign-out, and sign-in. | Hakan Taha Işık, 2026-12-16 |
@@ -438,14 +441,14 @@ The open defect inventory above contains one high and two medium entries. A pass
 
 **18 December status update.** The table above records the 15 December snapshot. The moderation recheck fix in [#124](https://github.com/itu-itis23-baranr22/GetIn/pull/124) merged, [#112](https://github.com/itu-itis23-baranr22/GetIn/issues/112) closed, and QA08 verified its migration locally. The board navigation status is updated in §6.5. The open #139 report-action and response-mock work remains subject to review.
 
-**19 December status update.** After the QA08 source snapshot, [#151](https://github.com/itu-itis23-baranr22/GetIn/pull/151) (web account deletion, US-06) merged to `develop@3cb9f00` on 18 December. QA08 does not cover that change. GitHub CI on the `develop` push for `3cb9f00` passed. [#150](https://github.com/itu-itis23-baranr22/GetIn/pull/150) (English notification texts, NFR-10.2) remains open and is not part of any result in this report.
+**19 December status update.** After the QA08 source snapshot, [#151](https://github.com/itu-itis23-baranr22/GetIn/pull/151) (web account deletion, US-06) merged to `develop@3cb9f00` on 18 December. QA08 does not cover that change. GitHub CI on the `develop` push for `3cb9f00` passed. [#150](https://github.com/itu-itis23-baranr22/GetIn/pull/150) (English notification texts, NFR-10.2) remains open and is not part of any result in this report. [#154](https://github.com/itu-itis23-baranr22/GetIn/pull/154) (Android EAS build configuration) and [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (mobile UI fixes for DEF-MOB-01 and DEF-MOB-02) are open against `develop` with passing CI.
 
 ### 6.3 Pending Feature and Verification Evidence
 
 | Item | Evidence still needed |
 |---|---|
 | [US-26 / #141](https://github.com/itu-itis23-baranr22/GetIn/pull/141) | Recommendations UI merged and was included in #149. The API was evaluated separately (93.3% precision@5 and local E2E A-41). Deployed client acceptance remains pending. |
-| [#37](https://github.com/itu-itis23-baranr22/GetIn/issues/37) / [#42](https://github.com/itu-itis23-baranr22/GetIn/issues/42) | Android EAS build identification and physical-device evidence for M-01–M-08, including actual push delivery. |
+| [#37](https://github.com/itu-itis23-baranr22/GetIn/issues/37) / [#42](https://github.com/itu-itis23-baranr22/GetIn/issues/42) | Android development build `2b9ed2fc` completed on 19 December (§4.4). Physical-device evidence for M-01–M-08, including actual push delivery, and the Google Maps Android key remain pending. |
 | [#54](https://github.com/itu-itis23-baranr22/GetIn/issues/54) | Full authenticated live E2E and acceptance evidence. Render health returned HTTP 502 in QA08. Verify service health, deployment revisions and the #139 merge before starting authenticated acceptance (§4.3). |
 | [#20 / #62](https://github.com/itu-itis23-baranr22/GetIn/pull/62) | OpenAPI 3.1 contract merged and was included in #149. Keep deployed behavior checks in the remaining integration scope. |
 | Discovery distance UX (#54) | FR-13.2 measures distance from the public district centre. The proposed UI explanation is a design follow-up. |
@@ -472,8 +475,8 @@ These are tester-reported observations from source `b45c447`. IDs are provisiona
 
 | Local ID | Component | Provisional severity / suggested priority | Observed behavior | Expected behavior | Status and investigation |
 |---|---|---|---|---|---|
-| `DEF-MOB-01` | Mobile navigation | Low / P3 | After navigating to another screen, the top-left back arrow displays `(tabs)`. | A user-friendly back label or icon without internal route names. | Open. A candidate fix exists on the local branch `fix/mobile-acceptance-stabilization` (base `develop@dff88a3`): the hidden tab group receives a `GetIn` title and the stack back button uses the minimal display mode. A new regression test failed before the change and passed after it. The fix is not yet in a pull request. Physical-device retest is pending. |
-| `DEF-MOB-02` | Mobile message board | Medium / P2 | On iPhone, open My Activities, select an upcoming activity, scroll to Message board, and tap the input. The keyboard obscures the message-board area. | The input and Send action remain visible and accessible with the keyboard open. | Open. A candidate fix exists on the local branch `fix/mobile-acceptance-stabilization` (base `develop@dff88a3`): automatic keyboard insets on the listing detail scroll view and an inline input and Send row. The two new regression tests failed before the change and the mobile suite passed 108/108 after it, with lint and typecheck passing. The fix is not yet in a pull request. Physical-device retest is pending. |
+| `DEF-MOB-01` | Mobile navigation | Low / P3 | After navigating to another screen, the top-left back arrow displays `(tabs)`. | A user-friendly back label or icon without internal route names. | Fix in [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (open, CI passing). Retested on 19 December 2026 by Hakan Taha Işık on the iPhone 16 Pro Max (iOS 18.7.8, Expo Go) against the isolated local backend: no `(tabs)` label appeared next to the back arrow, and back returned to the originating tab from both My Activities and Discover. **Fixed, verified on iOS.** Android retest pending. |
+| `DEF-MOB-02` | Mobile message board | Medium / P2 | On iPhone, open My Activities, select an upcoming activity, scroll to Message board, and tap the input. The keyboard obscures the message-board area. | The input and Send action remain visible and accessible with the keyboard open. | Fix in [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (open, CI passing). Retested on 19 December 2026 by Hakan Taha Işık on the iPhone 16 Pro Max (iOS 18.7.8, Expo Go) against the isolated local backend: with the keyboard open, the input and Send remained reachable, the first tap sent the message, and scrolling recovered after the keyboard closed. **Fixed, verified on iOS.** Android retest pending. |
 | `DEF-WEB-01` | Web navigation / message board | Medium / P2 | From the tested Activities flow, the tester reached the message board by manually opening the `/board` URL. | An authorized organizer or participant can reach the message board through the UI. | Fixed in develop by [#147](https://github.com/itu-itis23-baranr22/GetIn/pull/147). Browser regression pending for the original Activities path. QA08 passed the component tests. The fix embeds the board on the listing detail page. |
 
 ---
@@ -506,7 +509,8 @@ These are tester-reported observations from source `b45c447`. IDs are provisiona
 - [x] Run the full backend suite with PostgreSQL 16 enabled, including the 125 cases skipped in QA04, and record backend, web, and mobile coverage in Section 3 (`@itu-itis23-isikha22`).
 - [ ] Execute live `E2E (canlı)` workflow with configured `SMOKE_EMAIL*` secrets and record results in Section 4.3 (`@itu-itis23-isikha22`, `@aleyna-polat`).
 - [x] Record the local iOS Expo Go results for `M-01`, `M-02`, and `M-08` (12/12 checks, §4.4, `@itu-itis23-isikha22`).
-- [ ] Build the Android EAS APK and complete the Android physical-device checklist `M-01`–`M-08`, including the Android acceptance criterion for [#27](https://github.com/itu-itis23-baranr22/GetIn/issues/27) (§4.4, `@itu-itis23-isikha22`).
+- [x] Build the Android EAS development APK (build `2b9ed2fc`, 19 December, §4.4).
+- [ ] Complete the Android physical-device checklist `M-01`–`M-08`, including the Android acceptance criterion for [#27](https://github.com/itu-itis23-baranr22/GetIn/issues/27) (§4.4, `@itu-itis23-isikha22`).
 - [x] Record the second local iPhone/Mac acceptance session (29 passed, one blocked) and the three UI observations (§4.4 and §6.5, `@itu-itis23-isikha22`).
 - [ ] Verify live Gemini extraction for `M-03` in a suitably configured acceptance environment and record mobile cloud integration evidence (§4.4, `@itu-itis23-isikha22`).
 - [ ] Complete the approved deployed `NFR-06` performance test and `NFR-16` uptime checks (§4.5, `@itu-itis23-isikha22`).
