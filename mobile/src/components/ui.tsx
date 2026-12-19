@@ -3,9 +3,17 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type 
 import { theme } from '../theme';
 
 /** Ekranların kaydırılabilir gövdesi. */
-export function Screen({ children }: { children: ReactNode }) {
+export function Screen({ children, automaticallyAdjustKeyboardInsets }: {
+  children: ReactNode;
+  automaticallyAdjustKeyboardInsets?: boolean;
+}) {
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      automaticallyAdjustKeyboardInsets={automaticallyAdjustKeyboardInsets}
+      keyboardShouldPersistTaps="handled"
+    >
       {children}
     </ScrollView>
   );

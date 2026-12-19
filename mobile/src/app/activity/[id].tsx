@@ -63,6 +63,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
 
   const data = listing.value.data;
   const isOrganizer = data.viewer.role === 'organizer';
+  const showMessageBoard = (isOrganizer || data.viewer.role === 'participant') && data.status !== 'cancelled';
   const changed = (message: string) => {
     setFlash(message);
     listing.reload();
@@ -72,7 +73,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
     : `${data.placesLeft} of ${data.capacity} places left`;
 
   return (
-    <Screen>
+    <Screen automaticallyAdjustKeyboardInsets={showMessageBoard}>
       <Heading>{data.title}</Heading>
       <Body muted>{`${data.category.name} · ${formatDateTime(data.startTime)} · ${formatDuration(data.durationMinutes)}`}</Body>
       {STATUS_NOTE[data.status] && <Body>{STATUS_NOTE[data.status]}</Body>}
@@ -106,7 +107,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
 
       {isOrganizer && <OrganizerActions listing={data} onChanged={changed} />}
       {isOrganizer ? <OrganizerPanel listing={data} onChanged={changed} /> : <JoinPanel listing={data} onChanged={changed} />}
-      {(isOrganizer || data.viewer.role === 'participant') && data.status !== 'cancelled' && (
+      {showMessageBoard && (
         <MessageBoard listingId={data.id} myId={myId} isOrganizer={isOrganizer} />
       )}
       <AfterActivity listing={data} />

@@ -56,6 +56,22 @@ function setup(role: 'organizer' | 'participant', items: BoardMessage[], extra: 
 const meAuthor = { id: me.id, displayName: me.displayName };
 const mertAuthor = { id: mert.id, displayName: mert.displayName };
 
+it('puts the message composer inside a scroll view with keyboard insets and handled taps', async () => {
+  setup('participant', []);
+  await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+
+  const input = await screen.findByLabelText('New message');
+  const send = screen.getByRole('button', { name: 'Send' });
+  let scrollView = input.parent;
+  while (scrollView && scrollView.type !== 'RCTScrollView') scrollView = scrollView.parent;
+
+  expect(scrollView?.props).toMatchObject({
+    automaticallyAdjustKeyboardInsets: true,
+    keyboardShouldPersistTaps: 'handled',
+  });
+  expect(input.parent?.queryAll((node) => node === send)).toHaveLength(1);
+});
+
 it('shows messages, sends a new one and deletes my own (US-23, US-37)', async () => {
   const backend = setup('participant', [
     message('m1', mertAuthor, 'Meet at the gate?'),
