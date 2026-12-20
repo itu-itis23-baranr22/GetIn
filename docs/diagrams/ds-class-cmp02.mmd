@@ -1,0 +1,40 @@
+classDiagram
+    direction TB
+    class User {
+        +str photo_url
+        +str bio
+        +BioStatus bio_status
+    }
+    class UserInterest {
+        +ExperienceLevel experience_level
+    }
+    class Category {
+        +UUID id
+        +str key
+        +str name
+        +str description
+    }
+    class ExperienceLevel {
+        <<enumeration>>
+        BEGINNER
+        INTERMEDIATE
+        ADVANCED
+    }
+    class BioStatus {
+        <<enumeration>>
+        VISIBLE
+        UNDER_REVIEW
+        REMOVED
+    }
+    class ProfileService {
+        <<module>>
+        +update_profile(db, user, data, moderation)
+        +get_public_profile(db, user_id)
+    }
+    User "1" *-- "0..*" UserInterest : interests
+    UserInterest "0..*" --> "1" Category
+    UserInterest --> ExperienceLevel
+    User --> BioStatus
+    ProfileService ..> User : updates
+    ProfileService ..> UserInterest : replaces the list
+    ProfileService ..> ModerationService : checks the bio

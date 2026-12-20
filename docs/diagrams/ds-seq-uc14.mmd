@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    actor P as Attendee
+    participant UI as Web / mobile client
+    participant R as Ratings router
+    participant RS as RatingService
+    participant T as TrustService
+    participant DB as Database
+
+    P->>UI: opens the rating notification
+    UI->>R: GET /listings/{id}/ratings/mine
+    R->>RS: rating_tasks(db, listing_id, user)
+    alt not an attendee or window closed
+        RS-->>UI: 403 NOT_AN_ATTENDEE / 409 RATING_WINDOW_CLOSED
+    end
+    RS-->>UI: 200 attendees still to rate
+    loop each attendee
+        P->>UI: gives 1–5 stars
+        UI->>R: POST /listings/{id}/ratings (rateeId, stars)
+        R->>RS: rate(db, listing_id, user, ratee_id, stars)
+        alt second rating for the same person
+            RS-->>UI: 409 ALREADY_RATED
+        end
+        RS->>DB: insert Rating (hidden from the ratee), commit
+        R-->>UI: 201
+    end
+    opt block an attendee
+        UI->>R: PUT /users/{id}/block
+        R->>T: block(db, user, target_id)
+    end
+    alt the user was marked as no-show
+        UI->>R: POST /listings/{id}/no-show-dispute (explanation)
+        R->>RS: dispute_no_show(db, listing_id, user, explanation)
+        RS->>DB: dispute and moderation case (open), commit
+    end
+    Note over T: trust_of(db, user, now) computes the score when read, no stored score

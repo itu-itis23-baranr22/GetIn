@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    actor P as Participant
+    participant UI as Web / mobile client
+    participant R as RecommendationsRouter
+    participant Rec as recommendations.recommend_for
+    participant RS as RecommendationService
+    participant PS as ParticipationService
+    participant DB as Database
+
+    P->>UI: opens home
+    UI->>R: GET /recommendations
+    R->>Rec: recommend_for(db, user, now)
+    alt user has no interests
+        Rec-->>UI: 200 empty list, client asks to choose interests
+    end
+    Rec->>DB: joined history and its stored embeddings
+    Rec->>RS: user_vector(context): interests and history
+    Rec->>PS: joinable_conditions(user, now, club_ids)
+    Note over Rec: only open, not started, visible, allowed audience, not own, not joined
+    alt PostgreSQL
+        Rec->>DB: ORDER BY embedding <=> user vector LIMIT 10 (pgvector)
+    else other database
+        Rec->>RS: rank(user, eligible) in Python
+    end
+    Rec->>DB: load listings and club badges
+    Rec-->>UI: 200 basis (interests / interests_and_history), up to 10 items
+    UI-->>P: recommendation cards
+    Note over Rec: no Gemini call at request time, embeddings are computed by the background job (NFR-11)

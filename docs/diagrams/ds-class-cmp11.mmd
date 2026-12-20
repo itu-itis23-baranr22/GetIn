@@ -1,0 +1,45 @@
+classDiagram
+    direction TB
+    class AuthProvider {
+        <<React context>>
+        +user: CurrentUser | null
+        +status: AuthStatus
+        +signIn(input) Promise~void~
+        +signUp(input) Promise~void~
+        +signOut() Promise~void~
+        +discardSession() void
+        +updateUser(next) void
+    }
+    class ApiClient {
+        <<module lib/api.ts>>
+        +apiFetch~T~(path, init) Promise~T~
+        +setUnauthorizedHandler(handler) void
+    }
+    class Problem {
+        <<module lib/problem.ts>>
+        +toProblem(error) Problem | null
+        +fieldErrorMap(problem) Record
+        +errorMessage(error) string
+    }
+    class FeatureApis {
+        <<modules lib/*-api.ts>>
+        +auth-api, listings-api, participation-api
+        +board-api, club-api, notifications-api
+        +ratings-api, moderation-api, discover
+    }
+    class Pages {
+        <<React Router pages>>
+        +DiscoverPage, ListingDetailPage, CreateListingPage
+        +MyRequestsPage, MessageBoardPage, ClubsPage, ClubPage
+        +NotificationsPage, ProfilePage, moderation/*
+    }
+    class ProtectedRoute {
+        <<route guard>>
+        +ModeratorRoute
+    }
+    Pages ..> AuthProvider : useAuth()
+    Pages ..> FeatureApis : calls
+    Pages ..> Problem : shows errors
+    ProtectedRoute ..> AuthProvider : checks session and role
+    FeatureApis ..> ApiClient : apiFetch()
+    AuthProvider ..> ApiClient : token, 401 handler

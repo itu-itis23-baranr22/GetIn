@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    actor P as Participant or visitor
+    participant UI as Web / mobile client
+    participant R as Listings router
+    participant S as listing_search
+    participant G as geo
+    participant L as ListingService
+    participant DB as Database
+
+    P->>UI: opens Discover, sets filters or a centre point
+    UI->>R: GET /listings?q, category, from, to, difficulty, freeOnly, maxCost, lat, lng, radiusKm
+    R->>S: search(db, viewer, filters, page, page_size)
+    alt invalid filters (e.g. radius without a point)
+        S-->>UI: 422 field errors
+    end
+    S->>S: _discoverable: open or full, not started, visible, organizer not blocked
+    opt keyword
+        S->>S: _contains(keyword) on folded title and description
+    end
+    opt point and radius
+        S->>G: bounding_box(lat, lng, radius_km)
+        S->>S: _within: box pre-filter, then haversine on the area centre
+    end
+    S->>DB: query ordered by start time, id, count
+    S-->>R: listings, total
+    R-->>UI: 200 page with district, area centre, distance in whole km
+    UI-->>P: list and map circles around district centres
+
+    P->>UI: opens a listing
+    UI->>R: GET /listings/{id}
+    R->>L: get_visible_listing(db, listing_id, viewer)
+    L-->>UI: 200 listing, exact point only for organizer and approved participants (FR-13)
+    alt visitor not signed in
+        UI-->>P: "Request to join" asks to sign in
+    end

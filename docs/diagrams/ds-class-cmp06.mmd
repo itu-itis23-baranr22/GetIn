@@ -1,0 +1,94 @@
+classDiagram
+    direction LR
+    class ModerationService {
+        +check(ref) ModerationResult
+    }
+    class ContentRef {
+        +ContentType content_type
+        +str content_id
+        +str text
+        +bool is_edit
+        +bool has_approved_participants
+    }
+    class ModerationResult {
+        +ModerationCategory category
+        +CheckSource source
+        +Visibility visibility
+        +str case_id
+    }
+    class TextClassifier {
+        <<interface>>
+        +classify(text) ModerationCategory
+    }
+    class GeminiClassifier
+    class KeywordStore {
+        <<interface>>
+        +all() list
+    }
+    class DbKeywordStore
+    class InMemoryKeywordStore
+    class ModerationQueue {
+        <<interface>>
+        +flag(content_type, content_id, category, source)
+        +get(case_id)
+        +open_cases()
+    }
+    class DbModerationQueue
+    class InMemoryModerationQueue
+    class ModerationCaseRecord {
+        +UUID id
+        +str kind
+        +str content_type
+        +UUID content_id
+        +str status
+        +str decision
+    }
+    class Report {
+        +str target_type
+        +UUID target_id
+        +str reason
+    }
+    class ModerationKeyword {
+        +str keyword
+        +str normalized
+        +str category
+    }
+    class ModeratorAction {
+        +str action
+        +str target_type
+        +UUID target_id
+        +str reason
+    }
+    class ModerationAdmin {
+        <<module>>
+        +create_report(db, reporter, target_type, target_id, reason, comment)
+        +queue(db, kinds, status, page, page_size)
+        +decide(db, moderator, case_id, action, reason)
+        +decide_club_request(db, moderator, club_id, decision, reason)
+        +decide_dispute(db, moderator, dispute_id, decision, reason)
+        +suspend(db, moderator, user_id, permanent, until, reason)
+        +reinstate(db, moderator, user_id, reason)
+        +add_keyword(db, moderator, keyword, category)
+        +audit_log(db, page, page_size)
+    }
+    class User
+    ModerationService ..> ContentRef : reads
+    ModerationService ..> ModerationResult : returns
+    ModerationService o-- TextClassifier : optional
+    ModerationService o-- KeywordStore : fallback
+    ModerationService o-- ModerationQueue
+    TextClassifier <|.. GeminiClassifier
+    KeywordStore <|.. DbKeywordStore
+    KeywordStore <|.. InMemoryKeywordStore
+    ModerationQueue <|.. DbModerationQueue
+    ModerationQueue <|.. InMemoryModerationQueue
+    DbModerationQueue ..> ModerationCaseRecord
+    DbKeywordStore ..> ModerationKeyword
+    Report "0..*" --> "1" ModerationCaseRecord : case
+    Report "0..*" --> "0..1" User : reporter
+    ModerationCaseRecord "0..*" --> "0..1" User : decided_by
+    ModeratorAction "0..*" --> "0..1" User : moderator
+    ModerationAdmin ..> ModerationCaseRecord : decides
+    ModerationAdmin ..> Report : creates
+    ModerationAdmin ..> ModeratorAction : audit entry per action
+    ModerationAdmin ..> ParticipationService : suspend applies FR-50 to the user's listings

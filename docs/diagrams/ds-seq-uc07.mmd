@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    actor S as Verified student
+    actor Mod as Moderator
+    participant UI as Web / mobile client
+    participant CR as Clubs router
+    participant C as ClubService
+    participant A as ModerationAdmin
+    participant L as ListingService
+    participant N as NotificationService
+    participant DB as Database
+
+    S->>UI: requests a new club
+    UI->>CR: POST /clubs (name, universityId, description)
+    CR->>C: request_club(db, user, name, university_id, description)
+    alt not a verified student of that university
+        C-->>UI: 403 NOT_VERIFIED_STUDENT
+    end
+    C->>DB: club with status pending, club-request case for the queue, commit
+    CR-->>UI: 201 club (pending)
+
+    Mod->>A: POST /moderation/club-requests/{id}/decision (approve)
+    A->>DB: club status active, requester becomes first admin, audit entry
+    A->>N: club_approved (or club_rejected with reason)
+
+    S->>UI: accepts a membership request
+    UI->>CR: POST /clubs/{id}/membership-requests/{requestId}/accept
+    CR->>C: decide_membership(db, club_id, request_id, user, accept)
+    C->>DB: lock club row, only admins, add ClubMember, commit
+    C->>N: membership decision to the applicant
+
+    S->>UI: publishes an official event (members only optional)
+    UI->>L: POST /listings (clubId, audience club_members)
+    L->>C: check_can_publish(db, club_id, user, lock=True)
+    alt not an admin or club not active
+        C-->>UI: 403 FORBIDDEN
+    end
+    L->>DB: listing linked to the club, commit (then as UC-04)
+    L-->>UI: 201 listing with club badge

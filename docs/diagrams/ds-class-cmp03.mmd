@@ -1,0 +1,100 @@
+classDiagram
+    direction TB
+    class Listing {
+        +UUID id
+        +str title
+        +datetime start_time
+        +int capacity
+        +JoinMode join_mode
+        +Audience audience
+        +ListingStatus status
+        +ModerationStatus moderation_status
+    }
+    class JoinRequest {
+        +JoinRequestStatus status
+        +datetime requested_at
+        +datetime offer_expires_at
+        +bool promoted_from_waitlist
+        +bool last_minute_cancellation
+    }
+    class JoinRequestStatus {
+        <<enumeration>>
+        PENDING
+        APPROVED
+        WAITLISTED
+        OFFERED
+        REJECTED
+        EXPIRED
+        WITHDRAWN
+        REMOVED
+    }
+    class ListingStatus {
+        <<enumeration>>
+        DRAFT
+        UNDER_REVIEW
+        OPEN
+        FULL
+        STARTED
+        COMPLETED
+        CANCELLED
+    }
+    class JoinMode {
+        <<enumeration>>
+        OPEN
+        APPROVAL_REQUIRED
+    }
+    class Audience {
+        <<enumeration>>
+        EVERYONE
+        VERIFIED_STUDENTS
+        ONE_UNIVERSITY
+        CLUB_MEMBERS
+    }
+    class Category
+    class University
+    class ListingService {
+        <<module>>
+        +create_listing(db, organizer, data, moderation)
+        +update_listing(db, listing_id, user, data, moderation)
+        +cancel_listing(db, listing_id, user, reason)
+        +get_visible_listing(db, listing_id, viewer)
+        +effective_status(listing, now)
+    }
+    class ParticipationService {
+        <<module>>
+        +create_request(db, listing_id, user, message)
+        +approve(db, request_id, user)
+        +reject(db, request_id, user, reason)
+        +remove(db, request_id, user, reason)
+        +withdraw(db, request_id, user)
+        +accept_offer(db, request_id, user)
+        +decline_offer(db, request_id, user)
+        +refresh(listing, now)
+        +refresh_due_listings(db, now)
+        +refresh_listings_of(db, user_id, now)
+        +withdraw_all_for_user(db, user_id, now)
+    }
+    class NotificationService {
+        <<module>>
+    }
+    class User {
+        +datetime suspended_until
+        +datetime banned_at
+        +is_suspended_at(moment) bool
+    }
+    Listing "0..*" --> "1" User : organizer
+    Listing "0..*" --> "1" Category
+    Listing "0..*" --> "0..1" University : restricted_university
+    Listing "1" *-- "0..*" JoinRequest : join_requests
+    JoinRequest "0..*" --> "1" User : applicant
+    Listing --> ListingStatus
+    Listing --> JoinMode
+    Listing --> Audience
+    JoinRequest --> JoinRequestStatus
+    ListingService ..> Listing
+    ListingService ..> ModerationService : checks title and description
+    ListingService ..> NotificationService : change, cancel, review
+    ParticipationService ..> JoinRequest
+    ParticipationService ..> Listing : locks and syncs status
+    ParticipationService ..> NotificationService : one notice per transition
+    ParticipationService ..> User : is_suspended_at

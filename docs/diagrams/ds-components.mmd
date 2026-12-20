@@ -1,0 +1,41 @@
+flowchart TB
+    Clients["CMP-11 Web client · CMP-12 Mobile client"]
+
+    subgraph Backend["Backend API (FastAPI routers → services)"]
+        direction TB
+        C1["CMP-01 Accounts and<br/>verification"]
+        C2["CMP-02 Profiles"]
+        C3["CMP-03 Listings and<br/>participation"]
+        C4["CMP-04 Discovery<br/>and search"]
+        C5["CMP-05 Notifications,<br/>message board, jobs"]
+        C6["CMP-06 Content<br/>moderation"]
+        C7["CMP-07 Recommendations"]
+        C8["CMP-08 Clubs"]
+        C9["CMP-09 Ratings, trust<br/>and blocking"]
+        C10["CMP-10 Listing<br/>extraction"]
+    end
+
+    DB[("Database")]
+    Gemini["Gemini API"]
+    Mail["Brevo"]
+    Push["Expo Push"]
+
+    Clients -->|"REST /api/v1"| Backend
+    C2 -->|"check(bio)"| C6
+    C3 -->|"check(listing text)"| C6
+    C5 -->|"check(message)"| C6
+    C3 -->|"notify()"| C5
+    C8 -->|"notify()"| C5
+    C9 -->|"notify()"| C5
+    C3 -->|"check_can_publish()"| C8
+    C4 -->|"effective_status, visibility"| C3
+    C7 -->|"joinable_conditions()"| C3
+    C9 -->|"blocked_between()"| C3
+    C5 -->|"refresh_due_listings()"| C3
+    C5 -->|"process_due()"| C9
+    C1 -.->|"email"| Mail
+    C5 -.->|"push"| Push
+    C6 -.->|"classify"| Gemini
+    C7 -.->|"embed"| Gemini
+    C10 -.->|"extract"| Gemini
+    Backend -->|"SQLAlchemy"| DB

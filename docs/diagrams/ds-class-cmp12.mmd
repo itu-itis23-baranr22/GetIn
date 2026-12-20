@@ -1,0 +1,44 @@
+classDiagram
+    direction TB
+    class AuthProvider {
+        <<React context>>
+        +user: CurrentUser | null
+        +signIn(email, password) Promise~void~
+        +signUp(data) Promise~void~
+        +signOut() Promise~void~
+        +refreshUser() Promise~void~
+    }
+    class ApiClient {
+        <<module api/client.ts>>
+        +setAccessToken(token) void
+        +setUnauthorizedHandler(handler) void
+        +apiFetch~T~(path, init) Promise~T~
+        +errorMessage(error) string
+        +problemCode(error) string
+    }
+    class Endpoints {
+        <<module api/endpoints.ts>>
+        +listings, joinRequests, messages
+        +notifications, ratings, users, pushTokens
+    }
+    class Screens {
+        <<Expo Router screens>>
+        +(tabs)/index, my-activities, notifications, profile
+        +activity/[id], listings/new, listings/[id]/edit
+        +verify-student, notification-settings
+    }
+    class Hooks {
+        <<hooks>>
+        +useLoad, useMessageBoard, useRefreshOnFocus
+    }
+    class Push {
+        <<module push.ts>>
+        +registerForPush() Promise~PushSetup~
+        +forgetPushToken() Promise~void~
+    }
+    Screens ..> AuthProvider : session
+    Screens ..> Hooks : data loading
+    Hooks ..> Endpoints : calls
+    Endpoints ..> ApiClient : apiFetch()
+    Push ..> Endpoints : POST /users/me/push-tokens
+    AuthProvider ..> ApiClient : token

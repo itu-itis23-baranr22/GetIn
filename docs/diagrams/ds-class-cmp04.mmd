@@ -1,0 +1,64 @@
+classDiagram
+    direction TB
+    class ListingsRouter {
+        +list_listings(q, category, from, to, difficulty, freeOnly, maxCost, lat, lng, radiusKm, clubId, organizer, status, page, pageSize) ListingPage
+        +get_listing(listing_id) ListingOut
+    }
+    class ListingFilters {
+        +q: str | None
+        +categories: list~UUID~
+        +start_from: datetime | None
+        +start_to: datetime | None
+        +difficulties: list~Difficulty~
+        +free_only: bool
+        +max_cost: float | None
+        +lat: float | None
+        +lng: float | None
+        +radius_km: float | None
+        +club_id: UUID | None
+        +own_only: bool
+        +statuses: list~ListingStatus~
+        +point() tuple | None
+    }
+    class ListingSearch {
+        <<module listing_search>>
+        +search(db, viewer, filters, page, page_size) tuple~list~Listing~, int~
+        -_discoverable(now, viewer) list
+        -_filter_conditions(filters) list
+        -_contains(keyword) Condition
+        -_within(lat, lng, radius_km) list
+    }
+    class Geo {
+        <<module geo>>
+        +resolve_public_area(lat, lng) PublicArea
+        +bounding_box(lat, lng, radius_km) BoundingBox
+        +distance_km(lat1, lng1, lat2, lng2) float
+    }
+    class PublicArea {
+        +district: str
+        +city: str
+        +center_lat: float
+        +center_lng: float
+    }
+    class BoundingBox {
+        +min_lat: float
+        +max_lat: float
+        +lng_range: tuple | None
+    }
+    class ListingService {
+        +effective_status_sql(now) Expression
+        +get_visible_listing(db, listing_id, viewer) Listing
+    }
+    class TrustService {
+        +blocked_between(db, first, second) bool
+    }
+    class Listing
+    ListingsRouter ..> ListingFilters : builds
+    ListingsRouter ..> ListingSearch : calls
+    ListingSearch ..> ListingFilters : reads
+    ListingSearch ..> Geo : area centre distance
+    ListingSearch ..> ListingService : status, visibility
+    ListingSearch ..> TrustService : hides blocked organizers
+    ListingSearch ..> Listing : queries
+    Geo ..> PublicArea : returns
+    Geo ..> BoundingBox : returns

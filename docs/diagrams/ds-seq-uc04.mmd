@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    actor O as Organizer
+    participant R as Listings router
+    participant L as ListingService
+    participant M as ModerationService
+    participant N as NotificationService
+    participant DB as Database
+
+    O->>R: POST /listings (listing fields), Bearer token
+    Note over R: ListingCreateRequest validates every field
+    R->>L: create_listing(db, organizer, data, moderation)
+    L->>L: start time lies in the future
+    L->>DB: daily limit of 5 listings not reached
+    L->>DB: category exists, audience and university rules hold
+    L->>DB: add listing with status open and moderation_status visible
+    L->>M: check(ContentRef of title, description and requirements)
+    Note over M: classification and flagging as in 5.2.8
+    M-->>L: ModerationResult with visibility
+    alt flagged, visibility is not public
+        L->>N: content_under_review(listing)
+        L->>L: moderation_status = under_review
+    end
+    L->>DB: commit
+    R-->>O: 201 listing

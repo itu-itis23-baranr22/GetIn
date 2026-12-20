@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    actor A as Applicant
+    participant UI as Web / mobile client
+    participant R as Participation router
+    participant P as ParticipationService
+    participant T as TrustService
+    participant N as NotificationService
+    participant DB as Database
+
+    A->>UI: Request to join (optional message)
+    UI->>R: POST /listings/{id}/join-requests (message)
+    R->>P: create_request(db, listing_id, user, message)
+    P->>DB: lock_listing (SELECT … FOR UPDATE)
+    P->>P: refresh(listing, now)
+    alt OWN_LISTING, LISTING_NOT_JOINABLE, ALREADY_REQUESTED, PREVIOUSLY_REJECTED, RESTRICTED_LISTING
+        P-->>UI: 403 / 409 with code and reason
+    end
+    P->>T: blocked_between(user, organizer)
+    alt one blocked the other
+        P-->>UI: 403 BLOCKED
+    end
+    P->>DB: daily limit 30, pending limit 10 (else 429 RATE_LIMITED)
+    alt join mode open and a free place
+        P->>DB: request approved
+        P->>N: request_approved
+    else join mode approval required
+        P->>DB: request pending
+        P->>N: request_received (to the organizer)
+    else listing full
+        P->>DB: request waitlisted with position
+        P->>N: request_waitlisted
+    end
+    P->>DB: sync listing status (open / full), commit
+    R-->>UI: 201 request with status and position

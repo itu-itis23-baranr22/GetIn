@@ -1,0 +1,113 @@
+classDiagram
+    direction TB
+    class Attendance {
+        +AttendanceStatus status
+        +datetime marked_at
+    }
+    class AttendanceStatus {
+        <<enumeration>>
+        ATTENDED
+        NO_SHOW
+    }
+    class Rating {
+        +UUID id
+        +int stars
+        +datetime created_at
+    }
+    class Block {
+        +datetime created_at
+    }
+    class NoShowDispute {
+        +UUID id
+        +str explanation
+        +DisputeStatus status
+        +datetime decided_at
+        +str decision_reason
+    }
+    class DisputeStatus {
+        <<enumeration>>
+        PENDING
+        ACCEPTED
+        REJECTED
+    }
+    class Listing {
+        +datetime start_time
+        +int duration_minutes
+        +bool late_cancellation
+        +datetime cancelled_at
+    }
+    class JoinRequest {
+        +JoinRequestStatus status
+        +bool last_minute_cancellation
+        +datetime last_minute_cancelled_at
+    }
+    class User
+    class ModerationCaseRecord {
+        +str kind
+    }
+    class Trust {
+        +float score
+        +int rating_count
+        +bool is_new_member
+        +bool often_cancels
+    }
+    class RatingService {
+        <<module>>
+        +mark_attendance(db, listing_id, user, entries)
+        +rating_tasks(db, listing_id, user)
+        +rate(db, listing_id, user, ratee_id, stars)
+        +dispute_no_show(db, listing_id, user, explanation)
+        +apply_dispute_decision(db, moderator, dispute, listing, decision, reason, now)
+        +process_due(db, now)
+    }
+    class TrustService {
+        <<module>>
+        +trust_of(db, user, now) Trust
+        +score_from(ratings, penalty) float
+        +block(db, user, target_id)
+        +unblock(db, user, target_id)
+        +blocked_between(db, first, second) bool
+    }
+    class ModerationAdmin {
+        <<module>>
+        +decide_dispute(db, moderator, dispute_id, decision, reason)
+    }
+    class ParticipationService {
+        <<module>>
+    }
+    class NotificationService {
+        <<module>>
+    }
+    class Jobs {
+        <<module>>
+    }
+    Listing "1" *-- "0..*" JoinRequest : join_requests
+    JoinRequest "0..*" --> "1" User : applicant
+    Attendance "0..*" --> "1" Listing
+    Attendance "0..*" --> "1" User : participant
+    Attendance --> AttendanceStatus
+    Rating "0..*" --> "1" Listing
+    Rating "0..*" --> "0..1" User : rater
+    Rating "0..*" --> "1" User : ratee
+    Block "0..*" --> "1" User : blocker
+    Block "0..*" --> "1" User : blocked
+    NoShowDispute "0..*" --> "1" Listing
+    NoShowDispute "0..*" --> "1" User : participant
+    NoShowDispute "0..*" --> "0..1" User : decided_by
+    NoShowDispute --> DisputeStatus
+    ModerationCaseRecord ..> NoShowDispute : no_show_dispute case
+    RatingService ..> JoinRequest : approved participants
+    RatingService ..> Attendance : marks
+    RatingService ..> Rating
+    RatingService ..> NoShowDispute
+    RatingService ..> ModerationCaseRecord : opens and resolves the case
+    RatingService ..> NotificationService : marked_no_show, rating_window_opened, dispute_decided
+    TrustService ..> Rating : closed rating windows only
+    TrustService ..> Attendance : no-shows
+    TrustService ..> JoinRequest : last-minute cancellations
+    TrustService ..> Listing : late cancellations
+    TrustService ..> Block
+    TrustService ..> Trust : computes
+    ModerationAdmin ..> RatingService : lock_dispute, apply_dispute_decision
+    ParticipationService ..> TrustService : blocked_between, no_block_with_organizer
+    Jobs ..> RatingService : process_due

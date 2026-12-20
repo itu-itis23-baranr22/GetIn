@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant R as Users router
+    participant V as VerificationService
+    participant DB as Database
+    participant E as EmailSender
+    actor M as School mailbox
+
+    C->>R: POST /users/me/student-verification (email), Bearer token
+    R->>V: request_verification(db, user, email)
+    alt account already verified
+        V-->>C: 409 ALREADY_EXISTS
+    end
+    V->>DB: find university domain for the address
+    alt domain not recognised
+        V-->>C: 422 UNRECOGNISED_DOMAIN
+    end
+    V->>DB: address banned or verified on another account?
+    V->>DB: delete the user's earlier open requests
+    V->>V: new_link_token (token and its SHA-256 hash)
+    V->>DB: insert request, expires in 24 hours, commit
+    V-->>R: request and e-mail message
+    R-->>C: 202 email and expiresAt
+    R--)E: send_safely(message) as background task
+    E--)M: e-mail with the link to /verify-student?token=...
+    M->>C: user opens the link in the web client
+    C->>R: POST /student-verification/confirm (token)
+    R->>V: confirm_verification(db, token)
+    V->>DB: find request by hash_link_token(token)
+    alt unknown, used or expired
+        V-->>C: 400 invalid link
+    end
+    V->>DB: address still free? (banned or used elsewhere meanwhile)
+    V->>DB: set verified university, address hash and verified_at, mark request used, clear stored address, commit
+    R-->>C: 200 verified-student badge

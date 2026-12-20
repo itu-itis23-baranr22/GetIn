@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    participant J as Jobs.run_once
+    participant RS as RatingService
+    participant N as NotificationService
+    actor O as Organizer
+    participant UI as Web / mobile client
+    participant R as Ratings router
+    participant DB as Database
+
+    J->>RS: process_due(db, now)
+    RS->>DB: lock_listing, ended listing becomes completed
+    RS->>N: attendance reminder to the organizer (once, dedup_key)
+    O->>UI: opens attendance
+    UI->>R: GET /listings/{id}/attendance
+    O->>UI: marks attended / no-show
+    UI->>R: PUT /listings/{id}/attendance (entries)
+    R->>RS: mark_attendance(db, listing_id, user, entries)
+    alt not ended, not organizer or later than 24 h
+        RS-->>UI: 403 FORBIDDEN / 409 ATTENDANCE_WINDOW_CLOSED
+    end
+    RS->>DB: save Attendance rows, commit
+    RS->>N: no_show notice to each new no-show (FR-57.1)
+    R-->>UI: 200 attendance
+    J->>RS: process_due(db, now) after 24 h
+    RS->>DB: unmarked participants count as attended, attendance final
+    RS->>N: rating window open (24 h → 72 h) to attendees
+    Note over RS: no-shows lower the computed trust score (−0.5 each)

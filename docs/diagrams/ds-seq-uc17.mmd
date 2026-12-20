@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    participant C as Calling module
+    participant M as ModerationService
+    participant G as TextClassifier
+    participant K as KeywordStore
+    participant Q as ModerationQueue
+    participant DB as Database
+
+    C->>M: check(ContentRef)
+    alt empty text
+        M-->>C: safe, source empty_text
+    end
+    opt a classifier is configured
+        M->>G: classify(text)
+        G-->>M: one of safe, spam, harassment_or_hate, sexual, dangerous
+    end
+    Note over M,K: when there is no classifier or it is unavailable, the keyword list decides
+    M->>K: all()
+    K-->>M: keywords maintained by moderators
+    M->>M: looks_like_manipulation(text) is only logged, the result never changes
+    alt category is not safe
+        M->>Q: flag(content_type, content_id, category, source)
+        Q->>DB: insert moderation case with status open
+    end
+    M->>M: visibility_for(ref, flagged)
+    M-->>C: ModerationResult with visibility and case id
+    C->>C: apply the visibility to its own record and tell the author
+
