@@ -97,6 +97,11 @@ export function updateMe(input: UpdateProfileInput): Promise<CurrentUser> {
   return apiFetch<CurrentUser>(`${API_PREFIX}/users/me`, { method: 'PATCH', body: JSON.stringify(input) })
 }
 
+/** Hesabı siler (FR-06); onay için şu anki şifre gerekir. Başarılı olunca token geçersizdir. */
+export function deleteMe(password: string): Promise<void> {
+  return apiFetch<void>(`${API_PREFIX}/users/me`, { method: 'DELETE', body: JSON.stringify({ password }) })
+}
+
 export function getPublicProfile(userId: string): Promise<PublicProfile> {
   return apiFetch<PublicProfile>(`${API_PREFIX}/users/${encodeURIComponent(userId)}`)
 }

@@ -117,6 +117,12 @@ export default function ClubPage() {
               <h2 id="manage-club" className="font-display text-2xl font-bold">
                 Manage club
               </h2>
+              {/* FR-16: resmi etkinlik yalnızca aktif kulübün yöneticisi tarafından açılır. */}
+              <Button asChild className="justify-self-start">
+                <Link to={`/listings/new?clubId=${encodeURIComponent(club.id)}`}>
+                  Create official event
+                </Link>
+              </Button>
               <PendingRequests clubId={club.id} version={version} onChanged={changed} />
             </section>
           )}

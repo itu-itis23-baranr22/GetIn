@@ -63,7 +63,15 @@ _BLOCKING_FINISH_REASONS = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"}
 
 
 class ClassifierUnavailable(Exception):
-    """The AI service could not give a valid answer (error, timeout, quota, bad output)."""
+    """The AI service could not give a valid answer (error, timeout, quota, bad output).
+
+    `status` is the HTTP status of an API error (e.g. 429 when quota is exceeded), or None for
+    other failures. The background recheck step uses it for longer backoff after a 429.
+    """
+
+    def __init__(self, message: str = "", *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class TextClassifier(Protocol):
@@ -81,7 +89,7 @@ def parse_response(raw: str | None) -> ModerationCategory:
         raise ClassifierUnavailable("empty answer")
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise ClassifierUnavailable("answer is not JSON") from exc
     if not isinstance(data, dict) or set(data) != {"category"}:
         raise ClassifierUnavailable("answer does not match the schema")
@@ -139,13 +147,14 @@ class GeminiClassifier:
             )
         except Exception as exc:  # network error, timeout, quota (429), server error
             # The error message is not logged: it may repeat parts of the request.
-            status = getattr(exc, "code", None)  # HTTP status of google.genai.errors.APIError
+            status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+            http_status = status if isinstance(status, int) else None
             log.warning(
                 "AI classification unavailable: %s%s",
                 type(exc).__name__,
-                f" (HTTP {status})" if isinstance(status, int) else "",
+                f" (HTTP {http_status})" if http_status is not None else "",
             )
-            raise ClassifierUnavailable(str(exc)) from exc
+            raise ClassifierUnavailable(str(exc), status=http_status) from exc
 
         blocked = _blocked_category(response)
         if blocked is not None:

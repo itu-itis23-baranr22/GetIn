@@ -69,7 +69,7 @@ def test_restore_shows_the_bio_again(client, people, moderator):
     assert response.status_code == 200, response.text
     assert public_bio(client, viewer, ali_id) == FLAGGED_BIO
     assert client.get(ME, headers=ali).json()["bioStatus"] == "visible"
-    assert notice(client, ali, "content_restored")["title"] == "Bio'n yeniden görünüyor"
+    assert notice(client, ali, "content_restored")["title"] == "Your bio is visible again"
     assert queue(client, moderator) == []
 
 
@@ -84,7 +84,7 @@ def test_remove_deletes_the_bio_and_tells_the_author_why(client, people, moderat
     assert (me["bio"], me["bioStatus"]) == (None, "removed")
     assert public_bio(client, people.add("Veli"), ali_id) is None
     removed = notice(client, ali, "content_removed")
-    assert removed["title"] == "Bio'n kaldırıldı"
+    assert removed["title"] == "Your bio was removed"
     # FR-49.2: the author learns the reason.
     assert "Hakaret içeriyor." in removed["body"]
 

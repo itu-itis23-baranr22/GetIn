@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.api.club_views import club_out
 from app.api.deps import (
     CurrentSession,
     get_current_session,
@@ -16,8 +17,10 @@ from app.api.deps import (
 )
 from app.api.user_views import user_summary
 from app.core.database import get_db
+from app.models.club import ClubRole
 from app.models.user import User
 from app.moderation import ModerationService
+from app.schemas.club import ClubPage
 from app.schemas.listing import UserSummaryPage
 from app.schemas.user import (
     CurrentUser,
@@ -27,7 +30,13 @@ from app.schemas.user import (
     UpdateProfileRequest,
 )
 from app.schemas.verification import StudentVerificationRequest
-from app.services import account_service, profile_service, trust_service, verification_service
+from app.services import (
+    account_service,
+    club_service,
+    profile_service,
+    trust_service,
+    verification_service,
+)
 from app.services.email import EmailSender, send_safely
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -103,6 +112,25 @@ def list_blocked_users(
         page_size=page_size,
         total_items=total,
         items=[user_summary(person) for person in blocked],
+    )
+
+
+@router.get("/me/clubs", response_model=ClubPage)
+def list_my_clubs(
+    role: ClubRole | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ClubPage:
+    """Üyesi ya da yöneticisi olduğum aktif kulüpler, ada göre; `role=admin` resmi etkinlik
+    açabileceklerimi verir (FR-16, #32)."""
+    clubs, total = club_service.clubs_of(db, user, role, page, page_size)
+    return ClubPage(
+        page=page,
+        page_size=page_size,
+        total_items=total,
+        items=[club_out(db, club, user) for club in clubs],
     )
 
 

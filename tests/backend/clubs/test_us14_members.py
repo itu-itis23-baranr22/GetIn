@@ -233,7 +233,7 @@ def test_us34_s2_request_reaches_the_administrators(client, people, clock, ayse,
     for admin in (ayse, deniz):
         [note, *_] = client.get(f"{API}/notifications", headers=admin).json()["items"]
         assert note["type"] == "membership_request_received"
-        assert note["body"] == 'Mert "İTÜ Dağcılık Kulübü" kulübüne üye olmak istiyor.'
+        assert note["body"] == 'Mert wants to join the club "İTÜ Dağcılık Kulübü".'
         assert note["target"]["clubId"] == club["id"]
     assert "membership_request_received" not in notification_types(client, member)
     assert get_club(client, club["id"], mert)["viewer"]["membershipRequestStatus"] == "pending"

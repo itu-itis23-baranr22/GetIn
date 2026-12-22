@@ -121,6 +121,10 @@ export type ListingSummary = {
 
 export type ListingPage = { page: number; pageSize: number; totalItems: number; items: ListingSummary[] };
 
+export type RecommendationBasis = 'interests' | 'interests_and_history';
+/** `GET /recommendations` yanıtı (US-26; FR-39, FR-40). */
+export type Recommendations = { basis: RecommendationBasis; items: ListingSummary[] };
+
 export type ListingDetail = ListingSummary & {
   description: string;
   /** Yalnızca organizatöre ve onaylı katılımcılara döner (FR-13). */

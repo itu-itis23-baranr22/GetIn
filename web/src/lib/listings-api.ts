@@ -52,10 +52,12 @@ export interface ListingCreateInput {
   joinMode: JoinMode
   audience: Audience
   restrictedUniversityId: string | null
+  /** Resmi kulüp etkinliği (FR-16): yalnızca kulübün yöneticisi; sonradan değiştirilemez. */
+  clubId?: string | null
 }
 
 /** Yalnızca gönderilen alanlar değişir (`PATCH /listings/{id}`). */
-export type ListingUpdateInput = Partial<ListingCreateInput>
+export type ListingUpdateInput = Partial<Omit<ListingCreateInput, 'clubId'>>
 
 export interface ListingDetail {
   id: string
