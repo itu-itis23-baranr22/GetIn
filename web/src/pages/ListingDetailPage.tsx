@@ -15,7 +15,12 @@ import {
   formatStart,
   REASON_MAX,
 } from '@/lib/listing-form'
-import { cancelListing, getListing, type ListingDetail, type ListingStatus } from '@/lib/listings-api'
+import {
+  cancelListing,
+  getListing,
+  LISTING_STATUS_LABEL,
+  type ListingDetail,
+} from '@/lib/listings-api'
 import { errorMessage, toProblem } from '@/lib/problem'
 import { trustLabel } from '@/lib/profile'
 
@@ -29,16 +34,6 @@ type Result =
   | { key: string; kind: 'error'; message: string }
 
 const DAY_MS = 24 * 60 * 60 * 1000
-
-const STATUS_LABEL: Record<ListingStatus, string> = {
-  draft: 'Draft',
-  under_review: 'Under review',
-  open: 'Open',
-  full: 'Full · waitlist',
-  started: 'Started',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -224,7 +219,7 @@ export default function ListingDetailPage() {
 
       <div className="grid gap-2">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
-          {listing.category.name} · {STATUS_LABEL[listing.status]}
+          {listing.category.name} · {LISTING_STATUS_LABEL[listing.status]}
         </p>
         <h1 className="font-display text-4xl font-bold tracking-tight">{listing.title}</h1>
         {listing.club && (
