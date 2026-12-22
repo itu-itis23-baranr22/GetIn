@@ -57,7 +57,11 @@ export async function whoIs(request: APIRequestContext, who: Account) {
   }
 }
 
-/** API üzerinden geçici oturumla temizlik işlemi çalıştırır ve çıkış yapar. */
+/**
+ * API üzerinden geçici oturumla temizlik işlemi çalıştırır ve çıkış yapar. Giriş başarısızsa test
+ * düşer: temizlenmeyen veri sonraki çalıştırmayı bozar. `finally` içinde çağrıldığı için kontroller
+ * `expect.soft` ile yapılır; testin asıl hatası gizlenmez, ikisi de raporda görünür.
+ */
 export async function withApiToken(
   request: APIRequestContext,
   who: Account,
@@ -66,6 +70,7 @@ export async function withApiToken(
   const response = await request.post(`${API_URL}/api/v1/auth/login`, {
     data: { email: who.email, password: who.password },
   })
+  expect.soft(response.status(), 'temizlik için giriş yapılamadı').toBe(200)
   if (response.status() !== 200) return
   const body = await response.json()
   const headers = { Authorization: `Bearer ${body.accessToken}` }

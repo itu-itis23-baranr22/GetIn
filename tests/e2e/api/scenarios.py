@@ -784,7 +784,13 @@ def block_and_unblock(ctx: Context) -> None:
 def list_clubs(ctx: Context) -> str:
     page = ctx.ok("GET", f"{API}/clubs?pageSize=20")
     expect(isinstance(page.get("items"), list), "items liste değil")
-    ctx.ok("GET", f"{API}/clubs?q=e2e-nonexistent-{ctx.tag}")
+    missing = ctx.ok("GET", f"{API}/clubs?q=e2e-nonexistent-{ctx.tag}")
+    expect(missing["items"] == [], "eşleşmeyen arama kulüp döndürdü")
+    expect(missing["totalItems"] == 0, "eşleşmeyen aramada totalItems 0 değil")
+    if page["items"]:
+        club = page["items"][0]
+        found = ctx.ok("GET", f"{API}/clubs?q={quote(club['name'])}&pageSize=100")
+        expect(any(c["id"] == club["id"] for c in found["items"]), "adıyla aranan kulüp bulunamadı")
     return f"{page.get('totalItems', 0)} kulüp"
 
 

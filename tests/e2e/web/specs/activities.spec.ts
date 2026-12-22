@@ -73,24 +73,24 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
     page,
     request,
   }) => {
+    // Ön koşul: hesap moderatör ya da doğrulanmış öğrenciyse erişim engelleri denenemez.
     const me = await whoIs(request, organizer!)
+    expect(me.isModerator, 'SMOKE_EMAIL hesabı moderatör olmamalı').toBe(false)
+    expect(me.verifiedStudent, 'SMOKE_EMAIL hesabı doğrulanmış öğrenci olmamalı').toBeNull()
+
     await page.goto('/login')
     await signIn(page, organizer!)
     await expect(navLink(page, 'Profile')).toBeVisible()
 
-    if (!me.isModerator) {
-      await page.goto('/moderation')
-      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
-      await expect(page.getByText('Only moderators can open this page.')).toBeVisible()
-    }
+    await page.goto('/moderation')
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+    await expect(page.getByText('Only moderators can open this page.')).toBeVisible()
 
-    if (!me.verifiedStudent) {
-      await page.goto('/clubs/new')
-      await expect(page.getByRole('heading', { name: 'Verification required' })).toBeVisible()
-      await page.getByRole('link', { name: 'Verify your school email' }).click()
-      await expect(page).toHaveURL(/\/profile\/verify$/)
-      await expect(page.getByRole('heading', { name: 'Verify your student status' })).toBeVisible()
-    }
+    await page.goto('/clubs/new')
+    await expect(page.getByRole('heading', { name: 'Verification required' })).toBeVisible()
+    await page.getByRole('link', { name: 'Verify your school email' }).click()
+    await expect(page).toHaveURL(/\/profile\/verify$/)
+    await expect(page.getByRole('heading', { name: 'Verify your student status' })).toBeVisible()
 
     await signOut(page)
   })
@@ -131,7 +131,8 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       await expect(section.getByRole('link', { name: other.name })).not.toBeVisible()
     } finally {
       await withApiToken(request, organizer!, async (headers) => {
-        await request.delete(`${API_URL}/api/v1/users/${other.id}/block`, { headers })
+        const unblock = await request.delete(`${API_URL}/api/v1/users/${other.id}/block`, { headers })
+        expect.soft(unblock.status(), 'temizlik: engel kaldırılamadı').toBe(204)
       })
     }
 
@@ -197,8 +198,11 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       )
       await page.getByRole('button', { name: 'Publish listing' }).click()
       const createResponse = await createResponsePromise
-      if (createResponse.status() === 429) {
-        test.skip(true, 'Organizatör hesabının günlük 5 ilan sınırı doldu')
+      // Yalnızca günlük ilan sınırı atlama nedenidir; başka bir 429 (ör. istek sınırı) hatadır.
+      // Tekrar denemede atlanmaz: ilk denemenin hatası "flaky" sayılıp gizlenirdi.
+      if (createResponse.status() === 429 && testInfo.retry === 0) {
+        const { code } = await createResponse.json()
+        test.skip(code === 'DAILY_LIMIT_REACHED', 'Organizatör hesabının günlük 5 ilan sınırı doldu')
       }
       expect(createResponse.status()).toBe(201)
       const created = await createResponse.json()
@@ -315,10 +319,11 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
       await participantContext.close()
       if (listingId && !cancelledInUi) {
         await withApiToken(request, organizer!, async (headers) => {
-          await request.post(`${API_URL}/api/v1/listings/${listingId}/cancel`, {
+          const cancel = await request.post(`${API_URL}/api/v1/listings/${listingId}/cancel`, {
             headers,
             data: { reason: 'E2E cleanup' },
           })
+          expect.soft(cancel.status(), `temizlik: ${listingId} iptal edilemedi`).toBe(200)
         })
       }
     }

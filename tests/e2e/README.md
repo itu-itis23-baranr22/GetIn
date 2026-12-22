@@ -69,8 +69,12 @@ görülür.
 ### GitHub Actions
 
 `.github/workflows/e2e-live.yml`, Actions sekmesinden **E2E (canlı)** > **Run workflow** ile elle
-başlatılır. Smoke, API senaryoları ve Playwright ayrı job'lardır. Playwright raporu artifact olarak
-yüklenir. Hesap bilgileri repo secret'larından okunur: `SMOKE_EMAIL`, `SMOKE_PASSWORD`,
+başlatılır. Smoke, API senaryoları ve Playwright ayrı job'lardır ve sırayla çalışır: API ile web aynı
+hesaplarla engelleme yapar (A-43, W-18). Ayrı çalıştırmalar da birbirini bekler. Playwright raporu artifact
+olarak yüklenir. Job özetinde atlanan senaryolar geçenlerden ayrı sayılır ve nedenleriyle listelenir;
+atlanan bir senaryo kabul edilmiş sayılmaz.
+
+Hesap bilgileri repo secret'larından okunur: `SMOKE_EMAIL`, `SMOKE_PASSWORD`,
 `SMOKE_EMAIL_2`, `SMOKE_PASSWORD_2`, `SMOKE_EMAIL_3`, `SMOKE_PASSWORD_3`. Workflow ancak
 varsayılan branch'e merge edildikten sonra Actions sekmesinde görünür.
 
@@ -81,6 +85,9 @@ Bunlar bir kez açılır; betikler hesap açmaz. `example.com` gibi e-posta alma
 kullanılabilir (kayıt e-posta göndermez). Şifre sıfırlama gerekirse ekibin erişebildiği adresler
 seçilmeli. Bu hesaplarla gerçek ilan açılmamalı.
 
+Organizatör hesabı (`SMOKE_EMAIL`) moderatör ya da doğrulanmış öğrenci **olmamalı**: W-17 erişim
+engellerini bu hesapla dener ve ön koşul sağlanmazsa düşer.
+
 Kurallar:
 
 - **Günde 5 ilan:** Kullanıcı başına günde en fazla 5 ilan açılabilir. Bu yüzden API senaryoları
@@ -89,19 +96,21 @@ Kurallar:
   - B: açık ilan ve bekleme listesi
 
   Tam bir çalıştırma organizatörden smoke için 1, API için 2, Web (masaüstü + telefon) için 2
-  olmak üzere tam 5 ilan harcar. Sınır dolarsa ilgili adımlar başarısız değil, atlandı sayılır.
+  olmak üzere tam 5 ilan harcar. Sınır dolarsa (`DAILY_LIMIT_REACHED`) ilgili adımlar
+  başarısız değil, atlandı sayılır. W-19'da başka bir 429 yanıtı hatadır.
 - **Temizlik:**
   - Açılan ilanlar sonunda iptal edilir. İptal edilenler aramada çıkmaz ama veritabanında kalır;
     başlıklarındaki `[smoke]` ön ekinden tanınır.
   - Değiştirilen profil ve bildirim tercihleri eski hâline döndürülür.
+  - Web testlerinde temizlik isteği (giriş, ilan iptali, engel kaldırma) başarısız olursa test düşer.
 - **Başarısız giriş sayacı:** Yanlış şifre denemeleri var olmayan adreslerle yapılır; test
   hesabının sayacı (US-02-S5) artmaz.
 
 ## Senaryo kataloğu ve sonuçlar
 
-Sonuçlar **12 Aralık 2026** tarihli yerel çalıştırmadan (`feature/54-e2e-sprint4`, `develop` + web
-entegrasyon düzeltmeleri). "Canlı" sütunu 4 Aralık çalıştırmasından kalmadır; `#136` ile `develop` →
-`main` sürümü çıktıktan sonra repo secret'larına test hesapları eklendiğinde `E2E (canlı)` workflow'u
+Sonuçlar **22 Aralık 2026** tarihli yerel çalıştırmadan (`feature/54-e2e-sprint4`, `develop`
+`391ab78` ile birleştirilmiş hâli). "Canlı" sütunu 4 Aralık çalıştırmasından kalmadır; `#136` ile
+`develop` → `main` sürümü çıktıktan sonra repo secret'larına test hesapları eklendiğinde `E2E (canlı)` workflow'u
 yeniden çalıştırılıp güncellenmelidir.
 
 ### API (44 senaryo)
@@ -178,7 +187,7 @@ atlanır.
 | W-16 | FR-17 | Kulüpler dizini araması ve olmayan ilan 404 ekranı | 0 | geçti | bekleniyor |
 | W-17 | US-03-S2, US-13-S3 | Moderatör olmayan kullanıcıya erişim engeli ve doğrulanmamış kulüp başvurusu uyarısı | 1 | geçti | hesap bekliyor |
 | W-18 | US-40 | Herkese açık profilden kullanıcı engelleme ve profildeki listeden engeli kaldırma | 2 | geçti | hesap bekliyor |
-| W-19 | US-09..12, US-16, US-18..19, US-22..23, US-29, US-35, US-37 | İki kullanıcıyla tam ilan yaşam döngüsü (haritada nokta seçerek ilan açma, keşif araması, gizli konum, katılma isteği, isteklerim, pano erişim engeli, bildirimden onay, tam konumun açılması, mesaj panosu yazma/silme/şikayet düğmesi, düzenleme, iptal ve bildirim okundu) | 2 | geçti | hesap bekliyor |
+| W-19 | US-09..12, US-16, US-18..19, US-22..23, US-29, US-35, US-37 | İki kullanıcıyla tam ilan yaşam döngüsü (haritada nokta seçerek ilan açma, keşif araması, gizli konum, katılma isteği, isteklerim, pano erişim engeli, bildirimden onay, tam konumun açılması, mesaj panosu yazma/silme, düzenleme, iptal ve bildirim okundu). **US-29 kısmi:** yalnızca ilan ve mesajdaki şikayet düğmesinin göründüğü doğrulanır, şikayet gönderilmez | 2 | geçti | hesap bekliyor |
 
 (1) 4 Aralık'taki eski canlı sürümden; `#136` release'i ile `develop` `main`'e alındı.
 
@@ -213,12 +222,12 @@ denenmeli.
 | US-18-S4, US-18-S5 | Eşzamanlı istekler; PostgreSQL testleri | `tests/backend/participation` |
 | US-18-S7, US-20-S3, US-20-S5, FR-29 | Süre dolması ve hatırlatmalar zamanı bekler | `tests/backend/participation`, `notifications` |
 | US-24, US-25, US-39, US-42 | Etkinliğin bitmesi gerekir (`US-40` engelleme A-43 ve W-18'de deneniyor) | `tests/backend/ratings` |
-| US-28-S1, US-28-S3…S9, US-29, US-30, US-31 | Uygunsuz içerik ve şikâyet canlı moderasyon kuyruğuna düşer | `tests/backend/moderation`, `moderation_panel` |
+| US-28-S1, US-28-S3…S9, US-29, US-30, US-31 | Uygunsuz içerik ve şikâyet canlı moderasyon kuyruğuna düşer. W-19 şikâyet düğmelerinin göründüğünü doğrular; gönderim (US-29-S1) ve tekrar şikâyet (US-29-S2) burada denenmez | `tests/backend/moderation`, `moderation_panel`; web formu `ReportDialog.test.tsx` |
 | US-26-S1, US-26-S3 | Gerçek öneri için embedding ve geçmiş gerekir | `tests/backend/recommendations*` |
 | US-27-S2, US-27-S3, US-27-S5, US-27-S6 | Gemini çağrısı; günlük sınır ve maliyet | `tests/backend/listing_ai` |
 | US-32 (e-posta) | Şifre sıfırlama e-postasının gelmesi | elle; `tests/backend/auth` |
 
-## Bulgular (12 Aralık 2026)
+## Bulgular (12 Aralık 2026, 22 Aralık'ta güncellendi)
 
 Yerel yığında 23 smoke kontrolü, 44 API senaryosu (+ temizlik) ve 19×2 = 38 Playwright web testi
 geçiyor. 12 Aralık entegrasyon taramasında bulunan ve çözülen / açık kalan noktalar:
@@ -232,9 +241,8 @@ geçiyor. 12 Aralık entegrasyon taramasında bulunan ve çözülen / açık kal
    tek `Response` nesnelerinin testler arasında tekrar tekrar `.clone()` edilmesi paralel Vitest
    koşularında `Body has already been consumed` hatası veriyordu; her çağrıda taze `Response`
    üretilecek şekilde düzeltildi (390/390 test kararlı).
-3. **Açık — Kişiselleştirilmiş öneri arayüzü (`US-26`):** `GET /api/v1/recommendations` backend'de
-   ve API E2E testinde (A-41) çalışıyor, ancak web ve mobil arayüzde henüz "Recommended for you"
-   bölümü gösterilmiyor.
+3. **Çözüldü — Kişiselleştirilmiş öneri arayüzü (`US-26`):** "Recommended for you" bölümü web ve
+   mobile `#141` ile eklendi.
 4. **Açık — Mobil cihaz testi (`M-01`..`M-08`, `#37`, `#42`):** Tüm mobil ekranlar `develop`'a merge
    edildi; gerçek cihaz ve push doğrulaması EAS Android development build'ini bekliyor.
 5. **Açık — Canlı `E2E (canlı)` test hesapları:** `#136` ile `develop` → `main` release'i çıktı.
