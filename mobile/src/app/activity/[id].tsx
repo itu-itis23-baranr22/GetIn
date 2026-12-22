@@ -10,6 +10,7 @@ import { MessageBoard } from '../../components/MessageBoard';
 import { OrganizerActions } from '../../components/OrganizerActions';
 import { OrganizerPanel } from '../../components/OrganizerPanel';
 import { Person } from '../../components/Person';
+import { ReportButton } from '../../components/ReportButton';
 import { Alert, Body, Heading, Loading, Screen, Section, Status } from '../../components/ui';
 import { useLoad } from '../../components/useLoad';
 import { useRefreshOnFocus } from '../../components/useRefreshOnFocus';
@@ -73,7 +74,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
     : `${data.placesLeft} of ${data.capacity} places left`;
 
   return (
-    <Screen automaticallyAdjustKeyboardInsets={showMessageBoard}>
+    <Screen automaticallyAdjustKeyboardInsets={showMessageBoard || !isOrganizer}>
       <Heading>{data.title}</Heading>
       <Body muted>{`${data.category.name} · ${formatDateTime(data.startTime)} · ${formatDuration(data.durationMinutes)}`}</Body>
       {STATUS_NOTE[data.status] && <Body>{STATUS_NOTE[data.status]}</Body>}
@@ -111,6 +112,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
         <MessageBoard listingId={data.id} myId={myId} isOrganizer={isOrganizer} />
       )}
       <AfterActivity listing={data} />
+      {!isOrganizer && <ReportButton targetType="listing" targetId={data.id} />}
     </Screen>
   );
 }
