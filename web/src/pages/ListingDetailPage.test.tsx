@@ -68,6 +68,28 @@ describe('ListingDetailPage', () => {
     expect(screen.getByText('Often cancels')).toBeInTheDocument()
   })
 
+  it('organizatör doğrulanmış öğrenciyse rozeti üniversite adıyla gösterir (FR-08)', async () => {
+    const current = othersListing()
+    await open({
+      ...current,
+      organizer: {
+        ...current.organizer,
+        verifiedStudent: { universityId: 'itu', universityName: 'Istanbul Technical University' },
+      },
+    })
+
+    expect(
+      screen.getByText('✓ Verified student · Istanbul Technical University'),
+    ).toBeInTheDocument()
+  })
+
+  it('organizatör doğrulanmamışsa öğrenci rozeti gösterilmez', async () => {
+    const current = othersListing()
+    await open({ ...current, organizer: { ...current.organizer, verifiedStudent: null } })
+
+    expect(screen.queryByText(/Verified student/)).not.toBeInTheDocument()
+  })
+
   it('giriş yapmamış ziyaretçi de ilanı görebilir', async () => {
     stubApi({ [`GET /listings/${LISTING_ID}`]: jsonResponse(othersListing()) })
     renderApp(`/listings/${LISTING_ID}`)

@@ -330,6 +330,11 @@ export default function ListingDetailPage() {
               {organizer.displayName}
             </Link>
             <span className="text-muted-foreground">{trustLabel(organizer.trust)}</span>
+            {organizer.verifiedStudent && (
+              <span className="font-semibold text-secondary">
+                ✓ Verified student · {organizer.verifiedStudent.universityName}
+              </span>
+            )}
             {organizer.trust.oftenCancels && (
               <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
                 Often cancels
