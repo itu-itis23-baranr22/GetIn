@@ -9,3 +9,13 @@
 credentials.json
 *.mobileprovision
 coverage/
+
+# Firebase ve Google kimlik bilgileri (#37): Git'e girmez, EAS'te tutulur.
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json
+
+# expo prebuild çıktıları (EAS build bunları kendisi üretir)
+/android
+/ios

@@ -2,12 +2,16 @@
   "expo": {
     "name": "GetIn",
     "slug": "getin",
+    "owner": "getin-itu",
     "version": "0.1.0",
     "platforms": [
       "android",
       "ios"
     ],
     "scheme": "getin",
+    "android": {
+      "package": "edu.itu.getin"
+    },
     "plugins": [
       "expo-router",
       "expo-secure-store",
@@ -18,6 +22,11 @@
           "locationWhenInUsePermission": "GetIn uses your location to show activities near you and how far away they are."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ea712fc7-6541-45f0-badc-3e849e7058ff"
+      }
+    }
   }
 }
