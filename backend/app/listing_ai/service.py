@@ -7,12 +7,14 @@
   falls back to the manual form; nothing else is affected.
 - NFR-17.1, FR-41.2: every value of the model's answer passes the rules of the manual form
   (schemas/listing.py). A value that fails becomes null and is listed in unfilledFields; it
-  never fails the request. The description is the organizer's own text.
+  never fails the request. The description is the organizer's own text. A word of the title or
+  the place whose Turkish letters the model damaged ("Kadıkfy") is corrected from it.
 - FR-42: nothing is saved or published; the organizer confirms the form with POST /listings.
 """
 
 import math
 import re
+import unicodedata
 from collections.abc import Collection, Mapping
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any
@@ -43,6 +45,7 @@ DAILY_PARSE_LIMIT = 20
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _CLOCK_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+_WORD = re.compile(r"[^\W\d_]{4,}")
 
 
 def parse_description(
@@ -83,7 +86,7 @@ def build_draft(
     category = answer.get("category")
 
     values = {
-        "title": _text(answer.get("title"), _TITLE),
+        "title": _text(_restore_letters(answer.get("title"), text), _TITLE),
         "category_id": (
             category_id_for(category)
             if isinstance(category, str) and category in category_keys
@@ -94,7 +97,7 @@ def build_draft(
         "start_time_of_day": start_time_of_day,
         "start_time": start_time,
         "duration_minutes": _form_value(_DURATION, answer.get("duration_minutes")),
-        "location_query": _text(answer.get("location"), _ADDRESS),
+        "location_query": _text(_restore_letters(answer.get("location"), text), _ADDRESS),
         "capacity": _form_value(_CAPACITY, answer.get("capacity")),
         "difficulty": _difficulty(answer.get("difficulty")),
         "cost": _cost(answer),
@@ -179,6 +182,41 @@ def _text(value: Any, rule: TypeAdapter) -> str | None:
     if not isinstance(value, str) or contains_nul(value):
         return None
     return _form_value(rule, value.strip())
+
+
+def _restore_letters(value: Any, text: str) -> Any:
+    """`value` with the damaged Turkish letters of its words restored from the description.
+
+    The model sometimes writes a non-ASCII letter wrongly ("Kadıkfy", "Kadikoy" for "Kadıköy").
+    A word is changed only when it is not in the description and differs from exactly one word
+    of the same length there, only where that word has a non-ASCII letter and `value` an ASCII
+    one. Other words (a translated or inflected one) stay as they are."""
+    if not isinstance(value, str):
+        return value
+    source = set(_WORD.findall(unicodedata.normalize("NFC", text)))
+    known = {word.casefold() for word in source}
+
+    def restore(match: re.Match[str]) -> str:
+        word = match[0]
+        if word.casefold() in known:
+            return word
+        found = {_with_letters_of(word, other) for other in source if len(other) == len(word)}
+        found.discard(None)
+        return found.pop() if len(found) == 1 else word
+
+    return _WORD.sub(restore, unicodedata.normalize("NFC", value))
+
+
+def _with_letters_of(word: str, source: str) -> str | None:
+    letters = []
+    for letter, original in zip(word, source, strict=True):
+        if letter.lower() == original.lower():
+            letters.append(letter)
+        elif letter.isascii() and not original.isascii():
+            letters.append(original.upper() if letter.isupper() else original)
+        else:
+            return None
+    return "".join(letters)
 
 
 def _start_date(value: Any, today: date) -> date | None:

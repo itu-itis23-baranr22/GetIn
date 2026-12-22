@@ -3,6 +3,7 @@ and the script can be run again."""
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
@@ -76,3 +77,18 @@ def test_joined_listing_is_not_recommended(client, seeded):
     body = recommend(client, sign_in(client, "seed-ayse@example.com"))
 
     assert seed_demo.seed_id("belgrad-hike") not in ids(body)
+
+
+@pytest.mark.parametrize("password", [None, "short", seed_demo.SEED_PASSWORD])
+def test_a_remote_database_needs_its_own_password(monkeypatch, capsys, password):
+    """SEED_PASSWORD is in this public repository: anyone could sign in with it."""
+    url = "postgresql+psycopg://u:p@db.example.com/getin"
+    monkeypatch.setattr(seed_demo, "get_settings", lambda: SimpleNamespace(database_url=url))
+    monkeypatch.setattr(seed_demo, "seed", lambda *_: pytest.fail("seeded"))
+    monkeypatch.setattr(sys, "argv", ["seed_demo.py", "--allow-remote"])
+    monkeypatch.delenv("SEED_DEMO_PASSWORD", raising=False)
+    if password is not None:
+        monkeypatch.setenv("SEED_DEMO_PASSWORD", password)
+
+    assert seed_demo.main() == 2
+    assert "SEED_DEMO_PASSWORD" in capsys.readouterr().out
