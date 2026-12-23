@@ -33,9 +33,10 @@ from app.models.listing import (
 )
 from app.models.notification import Notification
 from app.models.participation import JoinRequest, JoinRequestStatus
+from app.models.trust import Attendance, Rating
 from app.models.user import User, UserInterest, UserRole
 from app.recommendations import DEFAULT_CATEGORIES
-from app.services import rating_service
+from app.services import rating_service, trust_service
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "backend" / "scripts"))
 import seed_demo
@@ -447,3 +448,156 @@ def test_cleanup_deletes_only_seed_rows(database, capsys):
         assert db.scalar(select(func.count()).select_from(UserInterest)) == 0
     assert run("--cleanup") == 0  # nothing left to delete
     assert "Rows to delete: none" in capsys.readouterr().out
+
+
+# ───────── --with-ratings ─────────
+
+NO_SHOW = "seed-past-elif-yildirim@example.com"  # the first fake participant
+RATED_RUN = (
+    "--organizer", ORGANIZER,
+    "--participant", PARTICIPANT,
+    "--create-participants", "4",
+    "--ended-hours-ago", "96,120,144",
+    "--with-ratings",
+    "--no-show", NO_SHOW,
+)  # fmt: skip
+
+
+def ratings_of(factory) -> list[Rating]:
+    with factory() as db:
+        return list(db.scalars(select(Rating)).all())
+
+
+def test_with_ratings_writes_final_attendance_and_ratings(database, capsys):
+    assert run(*RATED_RUN) == 0, capsys.readouterr().out
+
+    listings = sorted(past_listings(database), key=lambda item: item.start_time, reverse=True)
+    first = listings[0]  # ended 96 h ago: the first activity of the run has the no-show
+    no_show = user(database, NO_SHOW)
+    with database() as db:
+        marks = db.scalars(select(Attendance)).all()
+        assert len(marks) == 3 * 5
+        assert {(m.listing_id, m.user_id) for m in marks if m.status == "no_show"} == {
+            (first.id, no_show.id)
+        }
+        for listing in listings:
+            listing = db.get(Listing, listing.id)
+            assert listing.status is ListingStatus.COMPLETED
+            assert not rating_service.rating_window_open(listing, NOW)
+        # No notifications for activities that ended long ago.
+        assert db.scalar(select(func.count()).select_from(Notification)) == 0
+
+    ratings = ratings_of(database)
+    assert len(ratings) == 5 * 4 + 2 * (6 * 5)  # 5 attendees in the first, 6 in the others
+    keys = [(r.listing_id, r.rater_id, r.ratee_id) for r in ratings]
+    assert len(keys) == len(set(keys))  # once per rater, ratee and activity
+    assert all(r.rater_id != r.ratee_id for r in ratings)
+    in_first = [r for r in ratings if r.listing_id == first.id]
+    assert no_show.id not in {r.rater_id for r in in_first} | {r.ratee_id for r in in_first}
+    stars = [r.stars for r in ratings]
+    assert set(stars) <= {3, 4, 5} and 3 in stars and 5 in stars
+    assert stars.count(3) < stars.count(4) + stars.count(5)
+
+
+def test_trust_of_counts_the_ratings_and_the_no_show_penalty(database, capsys):
+    assert run(*RATED_RUN) == 0
+    out = capsys.readouterr().out
+
+    ratings = ratings_of(database)
+    with database() as db:
+        for email, expected_count in (
+            (ORGANIZER, 4 + 5 + 5),
+            (PARTICIPANT, 4 + 5 + 5),
+            (NO_SHOW, 10),
+            ("seed-past-emre-koc@example.com", 4 + 5 + 5),
+        ):
+            account = db.scalar(select(User).where(User.email == email))
+            received = [r.stars for r in ratings if r.ratee_id == account.id]
+            trust = trust_service.trust_of(db, account, NOW)
+            penalty = trust_service.NO_SHOW_PENALTY if email == NO_SHOW else 0
+            assert trust.rating_count == expected_count == len(received)
+            assert trust.score == round(sum(received) / len(received) - penalty, 1)
+            assert not trust.is_new_member and not trust.often_cancels
+            assert f"<{email}>: {trust.score:.1f} ({expected_count} rating(s)" in out
+    assert f"<{NO_SHOW}>: " in out and "1 no-show(s)" in out
+
+
+@pytest.mark.parametrize("hours", ["48", "72", "96,48"])
+def test_with_ratings_refuses_activities_newer_than_72_hours(database, capsys, hours):
+    before = table_counts(database)
+
+    code = run(
+        "--organizer",
+        ORGANIZER,
+        "--participant",
+        PARTICIPANT,
+        "--ended-hours-ago",
+        hours,
+        "--with-ratings",
+    )
+
+    assert code == 2
+    assert "more than 72 h ago" in capsys.readouterr().out
+    assert table_counts(database) == before
+
+
+@pytest.mark.parametrize(
+    "extra,message",
+    [
+        (("--no-show", PARTICIPANT), "--no-show needs --with-ratings"),
+        (("--with-ratings", "--no-show", ORGANIZER), "--no-show must name participants"),
+        (("--with-ratings", "--no-show", OTHER), "--no-show must name participants"),
+    ],
+)
+def test_no_show_must_be_a_participant_of_a_rated_run(database, capsys, extra, message):
+    before = table_counts(database)
+
+    code = run(
+        "--organizer", ORGANIZER, "--participant", PARTICIPANT, "--ended-hours-ago", "96", *extra
+    )
+
+    assert code == 2
+    assert message in capsys.readouterr().out
+    assert table_counts(database) == before
+
+
+def test_dry_run_with_ratings_writes_nothing(database, capsys):
+    before = table_counts(database)
+
+    assert run(*RATED_RUN, "--dry-run") == 0
+
+    out = capsys.readouterr().out
+    assert "with ratings: 20, no-show: " + NO_SHOW in out
+    assert "with ratings: 30" in out
+    assert table_counts(database) == before
+
+
+def test_cleanup_deletes_seeded_attendance_and_ratings_but_keeps_real_ones(database):
+    assert run(*RATED_RUN) == 0
+    real_listing, _, _ = _real_listing_with_participant(database)
+    organizer, participant = user(database, ORGANIZER), user(database, PARTICIPANT)
+    with database() as db:
+        db.add(
+            Rating(
+                listing_id=real_listing,
+                rater_id=participant.id,
+                ratee_id=organizer.id,
+                stars=5,
+                created_at=NOW,
+            )
+        )
+        db.add(
+            Attendance(
+                listing_id=real_listing, user_id=participant.id, status="attended", marked_at=NOW
+            )
+        )
+        db.commit()
+
+    assert run("--cleanup") == 0
+
+    with database() as db:
+        (rating,) = db.scalars(select(Rating)).all()
+        assert (rating.listing_id, rating.rater_id) == (real_listing, participant.id)
+        (mark,) = db.scalars(select(Attendance)).all()
+        assert mark.listing_id == real_listing
+        assert trust_service.trust_of(db, db.get(User, organizer.id), NOW).rating_count == 0

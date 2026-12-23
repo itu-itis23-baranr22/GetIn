@@ -12,6 +12,14 @@ rating_service.process_due runs once, like the API's background job: the listing
 completed and the attendance / rating notifications are created. It processes every due listing
 of the database, exactly as the running API would.
 
+With --with-ratings (only for activities that ended more than 72 h ago, so the rating window
+is closed and the ratings count in the trust score, FR-35.1) the attendance is final (everyone
+attended; --no-show EMAIL marks that participant a no-show in the first activity of the run) and
+every attendee, the organizer included, has rated every other attendee once with 3–5 stars
+(deterministic, mostly 4–5). No-shows neither rate nor are rated (FR-34.3). These listings are
+written as completed, so no attendance or rating notifications are created for them. The trust
+score of every account involved is printed at the end (trust_service.trust_of).
+
 Seed rows are marked like in seed_demo.py: fake users have `seed-...@example.com` addresses,
 listings have fixed ids (uuid5 of SEED_NAMESPACE). --cleanup deletes the rows of both scripts
 and leaves real users and their own rows alone.
@@ -73,10 +81,11 @@ from app.models.listing import (  # noqa: E402
 )
 from app.models.notification import Notification  # noqa: E402
 from app.models.participation import JoinRequest, JoinRequestStatus  # noqa: E402
+from app.models.trust import Attendance, AttendanceStatus, Rating  # noqa: E402
 from app.models.user import ExperienceLevel, User, UserInterest, UserRole  # noqa: E402
 from app.schemas.common import ISTANBUL  # noqa: E402
 from app.schemas.listing import DURATION_MAX, DURATION_MIN  # noqa: E402
-from app.services import rating_service  # noqa: E402
+from app.services import rating_service, trust_service  # noqa: E402
 from app.services.geo import resolve_public_area  # noqa: E402
 from app.services.trust_service import (  # noqa: E402
     ATTENDANCE_WINDOW,
@@ -95,6 +104,11 @@ PAST_KEY = "past-activity/{}"
 MAX_PAST_ACTIVITIES = 200
 ITU_AYAZAGA = (41.1055, 29.0254)
 CHUNK = 500
+# Stars of the --with-ratings ratings, picked by a hash of (listing, rater, ratee): mostly 4–5.
+STAR_PATTERN = (5, 4, 5, 5, 4, 3, 5, 4, 4, 5)
+# After the end: when the organizer marked attendance and when the ratings were given.
+ATTENDANCE_MARKED_AFTER_END = timedelta(hours=1)
+RATED_AFTER_END = timedelta(hours=30)
 
 # Realistic Turkish names with interests (category keys); emails are seed-past-<name>@example.com.
 FAKE_PEOPLE: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -253,6 +267,8 @@ class Options:
     lat: float | None
     lng: float | None
     address: str | None
+    with_ratings: bool = False
+    no_shows: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -270,6 +286,8 @@ class Planned:
     ended_hours_ago: float
     capacity: int
     participant_emails: tuple[str, ...]
+    with_ratings: bool = False
+    no_show_emails: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -362,6 +380,15 @@ def _check_options(options: Options) -> None:
         raise ScriptError("The organizer cannot also be a participant.")
     if (options.lat is None) != (options.lng is None):
         raise ScriptError("Give --lat and --lng together.")
+    if options.no_shows and not options.with_ratings:
+        raise ScriptError("--no-show needs --with-ratings.")
+    window = RATING_WINDOW_CLOSES_AFTER_END.total_seconds() / 3600
+    too_new = [hours for hours in options.ended_hours_ago if hours <= window]
+    if options.with_ratings and too_new:
+        raise ScriptError(
+            f"--with-ratings needs activities that ended more than {window:g} h ago (the rating "
+            f"window must be closed for the ratings to count); got {too_new}."
+        )
     total = 1 + len(set(options.participants)) + options.create_participants
     if options.capacity is not None and options.capacity < max(2, total):
         raise ScriptError(f"--capacity must be at least {max(2, total)} (organizer included).")
@@ -382,6 +409,10 @@ def plan(db: Session, options: Options, now: datetime) -> list[Planned]:
             + [fake_person_email(name) for name, _ in FAKE_PEOPLE[: options.create_participants]]
         )
     )
+    no_shows = tuple(dict.fromkeys(email.strip().lower() for email in options.no_shows))
+    strangers = [email for email in no_shows if email not in participant_emails]
+    if strangers:
+        raise ScriptError(f"--no-show must name participants (not the organizer): {strangers}")
     capacity = options.capacity or max(2, 1 + len(participant_emails))
     jobs = [hours for hours in options.ended_hours_ago for _ in range(options.count)]
     ids = _free_past_ids(db, len(jobs))
@@ -410,6 +441,9 @@ def plan(db: Session, options: Options, now: datetime) -> list[Planned]:
                 ended_hours_ago=hours,
                 capacity=capacity,
                 participant_emails=participant_emails,
+                with_ratings=options.with_ratings,
+                # Only in the first activity: one no-show penalty, no "Often cancels" badge.
+                no_show_emails=no_shows if position == 0 else (),
             )
         )
     return planned
@@ -473,9 +507,12 @@ def write(db: Session, options: Options, planned: Sequence[Planned], now: dateti
             cost_amount=None,
             join_mode=JoinMode.APPROVAL_REQUIRED,
             audience=Audience.EVERYONE,
-            # Full when every place is taken, as participation_service would store it.
+            # Completed long ago when rated; otherwise full when every place is taken, as
+            # participation_service would store it, and process_due completes it.
             status=(
-                ListingStatus.FULL
+                ListingStatus.COMPLETED
+                if item.with_ratings
+                else ListingStatus.FULL
                 if 1 + len(item.participant_emails) >= item.capacity
                 else ListingStatus.OPEN
             ),
@@ -503,7 +540,49 @@ def write(db: Session, options: Options, planned: Sequence[Planned], now: dateti
                     updated_at=approved,
                 )
             )
+        if item.with_ratings:
+            _write_attendance_and_ratings(db, item, organizer)
     db.commit()
+
+
+def stars_for(listing_id: uuid.UUID, rater_id: uuid.UUID, ratee_id: uuid.UUID) -> int:
+    return STAR_PATTERN[seed_id(f"{listing_id}/{rater_id}/{ratee_id}").int % len(STAR_PATTERN)]
+
+
+def _write_attendance_and_ratings(db: Session, item: Planned, organizer: User) -> None:
+    """Final attendance and the ratings of the attendees, as rating_service would allow them:
+    every attendee rates every other attendee once; no-shows neither rate nor are rated."""
+    end = item.start + timedelta(minutes=item.duration_minutes)
+    attendees = [organizer.id]
+    for email in item.participant_emails:
+        user = _active_user(db, email)
+        assert user is not None
+        no_show = email in item.no_show_emails
+        db.add(
+            Attendance(
+                listing_id=item.listing_id,
+                user_id=user.id,
+                status=(AttendanceStatus.NO_SHOW if no_show else AttendanceStatus.ATTENDED).value,
+                marked_at=end + ATTENDANCE_MARKED_AFTER_END,
+            )
+        )
+        if not no_show:
+            attendees.append(user.id)
+    for rater in attendees:
+        for ratee in attendees:
+            if rater == ratee:
+                continue
+            db.add(
+                Rating(
+                    id=seed_id(f"{item.listing_id}/rating/{rater}/{ratee}"),
+                    listing_id=item.listing_id,
+                    rater_id=rater,
+                    ratee_id=ratee,
+                    stars=stars_for(item.listing_id, rater, ratee),
+                    created_at=end + RATED_AFTER_END,
+                )
+            )
+    db.flush()
 
 
 def check(db: Session, planned: Sequence[Planned], now: datetime) -> list[Outcome]:
@@ -540,7 +619,43 @@ def describe(item: Planned) -> str:
         f"rating until {_local(rating_window_closes_at(listing))} (Istanbul time)\n"
         f"    expected: {expected_window(item.ended_hours_ago)} open; "
         f"web: /listings/{item.listing_id}"
+        + (
+            f"\n    with ratings: {rating_count(item)}"
+            + (f", no-show: {', '.join(item.no_show_emails)}" if item.no_show_emails else "")
+            if item.with_ratings
+            else ""
+        )
     )
+
+
+def rating_count(item: Planned) -> int:
+    attendees = 1 + len(item.participant_emails) - len(item.no_show_emails)
+    return attendees * (attendees - 1)
+
+
+# ───────── trust summary ─────────
+
+
+def trust_summary(db: Session, emails: Sequence[str], now: datetime) -> list[str]:
+    """Trust score and counted ratings of each account, as the API shows them."""
+    db.expire_all()
+    lines = []
+    for email in emails:
+        user = _active_user(db, email)
+        if user is None:
+            continue
+        trust = trust_service.trust_of(db, user, now)
+        no_shows = db.scalar(
+            select(func.count())
+            .select_from(Attendance)
+            .where(Attendance.user_id == user.id, Attendance.status == AttendanceStatus.NO_SHOW)
+        )
+        score = "New member" if trust.score is None else f"{trust.score:.1f}"
+        extra = f", {no_shows} no-show(s)" if no_shows else ""
+        badge = ", Often cancels" if trust.often_cancels else ""
+        counts = f"{trust.rating_count} rating(s){extra}{badge}"
+        lines.append(f"  {user.display_name} <{email}>: {score} ({counts})")
+    return lines
 
 
 # ───────── moderator ─────────
@@ -714,6 +829,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--lat", type=float, help=f"meeting point; default İTÜ Ayazağa {ITU_AYAZAGA}")
     p.add_argument("--lng", type=float)
     p.add_argument("--address", help="meeting point description")
+    p.add_argument(
+        "--with-ratings",
+        action="store_true",
+        help="final attendance and ratings (activities that ended more than 72 h ago)",
+    )
+    p.add_argument(
+        "--no-show",
+        metavar="EMAIL",
+        action="append",
+        default=[],
+        help="with --with-ratings: this participant was a no-show in the first activity",
+    )
     p.add_argument("--make-moderator", metavar="EMAIL", help="only sets the moderator role")
     p.add_argument(
         "--cleanup", action="store_true", help="delete the rows of this script and seed_demo.py"
@@ -737,6 +864,8 @@ def _options(args: argparse.Namespace) -> Options:
         lat=args.lat,
         lng=args.lng,
         address=args.address,
+        with_ratings=args.with_ratings,
+        no_shows=tuple(args.no_show),
     )
 
 
@@ -783,6 +912,9 @@ def _run(db: Session, args: argparse.Namespace) -> int:
         )
         mark = "OK" if outcome.ok else "UNEXPECTED"
         print(f"  {mark}: {outcome.planned.listing_id} {outcome.status}, {state}")
+    print("Trust scores (counted ratings only, as the API shows them):")
+    for line in trust_summary(db, [options.organizer, *planned[0].participant_emails], now):
+        print(line)
     if options.create_participants:
         print(f"Fake participants' password: {seed_demo.SEED_PASSWORD}")
     return 1 if failed else 0
