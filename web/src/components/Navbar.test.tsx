@@ -7,7 +7,7 @@ const NAVBAR = 'GET /notifications?unreadOnly=true&page=1&pageSize=1'
 const page = (unreadCount: number) => ({ page: 1, pageSize: 1, totalItems: unreadCount, unreadCount, items: [] })
 
 describe('Navbar (US-22)', () => {
-  it('giriş yapmış kullanıcıya bildirim (okunmamış sayısıyla), "My requests" ve "My listings" bağlantıları gösterir', async () => {
+  it('giriş yapmış kullanıcıya bildirim (okunmamış sayısıyla), "My activities", "My requests" ve "My listings" bağlantıları gösterir', async () => {
     startSignedIn()
     stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
     renderApp('/profile')
@@ -18,6 +18,7 @@ describe('Navbar (US-22)', () => {
     )
     expect(screen.getByRole('link', { name: 'My requests' })).toHaveAttribute('href', '/my-requests')
     expect(screen.getByRole('link', { name: 'My listings' })).toHaveAttribute('href', '/my-listings')
+    expect(screen.getByRole('link', { name: 'My activities' })).toHaveAttribute('href', '/my-activities')
   })
 
   it('okunmamış yoksa sayı gösterilmez', async () => {
@@ -44,6 +45,7 @@ describe('Navbar (US-22)', () => {
     expect(screen.queryByRole('link', { name: /Notifications/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My requests' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My listings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My activities' })).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

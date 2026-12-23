@@ -6,6 +6,7 @@ import EditListingPage from '@/pages/EditListingPage'
 import HomePage from '@/pages/HomePage'
 import ListingDetailPage from '@/pages/ListingDetailPage'
 import LoginPage from '@/pages/LoginPage'
+import MyActivitiesPage from '@/pages/MyActivitiesPage'
 import MyListingsPage from '@/pages/MyListingsPage'
 import MyRequestsPage from '@/pages/MyRequestsPage'
 import NotificationsPage from '@/pages/NotificationsPage'
@@ -64,6 +65,7 @@ export const routes: RouteObject[] = [
 
           { path: 'my-listings', element: <MyListingsPage /> },
           { path: 'my-requests', element: <MyRequestsPage /> },
+          { path: 'my-activities', element: <MyActivitiesPage /> },
           { path: 'notifications', element: <NotificationsPage /> },
 
           { path: 'listings/:listingId/board', element: <MessageBoardPage /> },
