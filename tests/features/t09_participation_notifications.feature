@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-09: acceptance criteria of the user stories below.
 
 Feature: T-09 Participation management & notifications
@@ -235,6 +235,13 @@ Feature: T-09 Participation management & notifications
     Given I did not answer an offer for a place before the deadline
     When the deadline passes
     Then I receive a notification that the offer has expired
+
+  @US-22 @FR-27.4 @should
+  Scenario: US-22-S6 Filter notifications by group
+    Given I have unread notifications across several types
+    When I open the notifications view and select one of the five groups (Requests, Activities, Messages, Ratings, Account & moderation)
+    Then I see only notifications in that group across pages
+    And each group shows its matching unread count
 
   # US-38 — Choose push notifications
   # As a mobile user,

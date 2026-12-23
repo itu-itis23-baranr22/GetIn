@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-12: acceptance criteria of the user stories below.
 
 Feature: T-12 Personalized recommendations (AI)

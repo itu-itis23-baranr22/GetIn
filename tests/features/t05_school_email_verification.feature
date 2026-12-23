@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-05: acceptance criteria of the user stories below.
 
 Feature: T-05 School email verification

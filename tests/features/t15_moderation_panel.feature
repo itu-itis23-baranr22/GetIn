@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-15: acceptance criteria of the user stories below.
 
 Feature: T-15 Admin & moderation panel
@@ -19,11 +19,18 @@ Feature: T-15 Admin & moderation panel
     When I report the same listing again
     Then I see that my report has already been received
 
+  @US-29 @FR-47.3 @should
+  Scenario: US-29-S3 Report a soft-deleted board message
+    Given a board message I saw was deleted by its author less than 7 days ago
+    When I report that message
+    Then the report is accepted and appears in the moderation queue
+    And a message already removed by a moderator cannot be reported
+
   # US-30 — Review reports and flagged content
   # As a moderator,
-  # I want one queue of reports and flagged content
-  # so that I can resolve them.
-  @US-30 @FR-48 @must
+  # I want one queue of reports and flagged content, with read-only access to the board of an open case,
+  # so that I can judge and resolve them.
+  @US-30 @FR-48.1 @must
   Scenario: US-30-S1 Moderation queue
     Given there are flagged items and open reports
     When I open the moderation dashboard
@@ -34,6 +41,19 @@ Feature: T-15 Admin & moderation panel
     Given a hidden listing that is not inappropriate
     When I restore it
     Then it is visible again and the item leaves the queue
+
+  @US-30 @FR-30 @FR-48.2 @NFR-20 @should
+  Scenario: US-30-S3 Moderator reads the board of an open case
+    Given an open report or automatic flag exists on a listing or one of its board messages
+    When a moderator opens the read-only board view for that case
+    Then the moderator sees the conversation in order, including hidden and deleted messages with their status, and cannot post
+    And the access is recorded in the moderation audit log
+
+  @US-30 @FR-48.2 @should
+  Scenario: US-30-S4 Board access ends when the case is resolved
+    Given a moderation case on a board message has been resolved
+    When a moderator tries to open the board through that case, or a non-moderator tries to open any moderation board view
+    Then access is refused
 
   # US-31 — Remove content, suspend and ban users
   # As a moderator,

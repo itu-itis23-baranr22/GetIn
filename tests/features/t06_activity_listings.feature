@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-06: acceptance criteria of the user stories below.
 
 Feature: T-06 Activity listing management
@@ -35,6 +35,13 @@ Feature: T-06 Activity listing management
     Then the listing is not published
     And the title field is marked as required
 
+  @US-09 @FR-59.1 @must
+  Scenario: US-09-S5 Optional minimum number of participants
+    Given I am creating a listing with capacity 10
+    When I set the minimum number of participants to 6 and publish
+    Then the listing is saved with minimum 6 and displays progress towards 6 needed
+    And a minimum below 2 or above 10 is rejected with a validation message
+
   # US-10 — Edit my listing
   # As an organizer,
   # I want to edit my listing
@@ -51,6 +58,18 @@ Feature: T-06 Activity listing management
     Given my activity has 5 approved participants
     When I set the capacity to 4
     Then the change is rejected with a message that the capacity cannot be lower than the number of approved participants
+
+  @US-10 @FR-59.1 @must
+  Scenario: US-10-S3 Lower minimum participants before the 3-hour cutoff
+    Given my activity starts in 12 hours with minimum 8 and capacity 10
+    When I lower the minimum number of participants to 5
+    Then the updated minimum is saved
+
+  @US-10 @FR-59.2 @must
+  Scenario: US-10-S4 Minimum participants edit limits
+    Given my activity has at least one approved participant, or starts in less than 3 hours
+    When I try to raise the minimum number of participants, or change it within 3 hours of the start
+    Then the change is rejected with a validation message
 
   # US-11 — Cancel my listing
   # As an organizer,
@@ -76,6 +95,27 @@ Feature: T-06 Activity listing management
     When I select "Cancel listing"
     Then I am asked to confirm
     And the activity is cancelled only after I confirm
+
+  @US-11 @FR-59.3 @FR-27.2 @must
+  Scenario: US-11-S4 Automatic cancellation when minimum is not reached
+    Given an upcoming activity has minimum 6, 4 approved participants (5 including the organizer) and 2 pending requests
+    When 3 hours remain before the start
+    Then the system cancels the activity automatically with the reason "Not enough participants"
+    And pending requests, waitlist entries and offers end
+    And the organizer, approved participants, pending requesters and waitlisted users are notified
+
+  @US-11 @FR-59.3 @must
+  Scenario: US-11-S5 Activity continues when minimum is reached
+    Given an upcoming activity has minimum 6 and 5 approved participants (6 including the organizer)
+    When 3 hours remain before the start
+    Then the activity stays active and is not cancelled
+
+  @US-11 @FR-59.4 @FR-27.2 @must
+  Scenario: US-11-S6 Early warning 24 hours before start
+    Given an activity created 3 days before its start has minimum 6 and 3 participants including the organizer
+    When 24 hours remain before the start
+    Then the organizer receives a notification that 3 more participants are needed
+    And no early warning is sent for a listing created less than 24 hours before its start
 
   # US-12 — View listing details without revealing the meeting point
   # As a participant,

@@ -10,8 +10,8 @@
 | **Group name / number** | Iterate |
 | **Group members** | Elif Işıl Özhan — 150230035, Aleyna Polat — 150220058, Elif Züleyha Taçyıldız — 150220074, Hakan Taha Işık — 150220047, Rojhat Baran — 150220048, AI Agent |
 | **Instructor** | Muhammet Alpaslan Tavukçu |
-| **Submission date** | 2026-11-20 |
-| **Document version** | 1.1 |
+| **Submission date** | 2026-12-23 |
+| **Document version** | 1.2 |
 
 **Revision history**
 
@@ -19,6 +19,7 @@
 |---|---|---|
 | 1.0 | 2026-11-07 | First release. |
 | 1.1 | 2026-11-20 | Revised after the instructor review: requirements with several behaviours split into separate IDs, verification linked to the acceptance scenarios that check each rule, rationale and source columns moved out of the tables, implementation details, working notes and the development rule NFR-13 (now only in the Project Plan) removed, the system scheduler no longer drawn as an actor, contradictions between sections corrected, scenarios and use cases shortened and checked against the split requirements in a full read of the document. |
+| 1.2 | 2026-12-23 | Updated for Sprint 5 Product Owner decisions (#163–#171): added optional minimum participants with 3-hour automatic cancellation, 24-hour organizer warning and organizer penalty exemption (FR-59, FR-27.2, FR-37.2, FR-54.1); added 3-hour board delete window for authors while keeping unlimited organizer deletion (FR-32.1, FR-32.2); added logged read-only moderator board access during open cases, 7-day reporting on deleted messages and the required privacy notice disclosure (FR-30, FR-47.3, FR-48.2, NFR-19, NFR-20); added notification grouping into five groups (FR-27.4); replaced profile photo URL entry with JPEG/PNG file upload (FR-04.1, FR-04.2); added unified "My activities" view replacing separate web "My listings" and "My requests" links (FR-60); required pre-permission location explanation and confirmation (NFR-05.2); specified OWASP minimum password hashing work factor (bcrypt cost ≥ 10 with upgrade on sign-in, NFR-01). |
 
 ---
 
@@ -49,7 +50,7 @@ This document specifies **what** the system shall do. The scope follows the [Pro
 | Waitlist / waitlist offer | Join requests for a full listing in the order received. A free place is offered to the first person, reserved for them, and given to them only when they confirm. |
 | Attendee | The organizer or an approved participant of a completed activity who was not marked as a no-show. |
 | No-show | An approved participant whom the organizer marked as not having attended. |
-| Last-minute cancellation | A participant leaving, or an organizer cancelling an activity that has approved participants, less than 24 hours before the start (exceptions in FR-26.3). |
+| Last-minute cancellation | A participant leaving, or an organizer cancelling an activity that has approved participants, less than 24 hours before the start (exceptions in FR-26.3 and FR-59.3). |
 | Rating window | The period from the moment attendance is final until 72 hours after the end of the activity. |
 | Trust score | A score from 0 to 5 on each profile, calculated from received ratings minus penalties (FR-36). |
 | Public area | The district of the meeting point, shown to users who are not approved (FR-13). |
@@ -76,7 +77,8 @@ Requirements are grouped by Project Plan task (D-01 server, D-02 web application
 | FR-02.3 | T-04 | D-01 | After 5 failed sign-in attempts within 15 minutes, the system **shall** refuse further attempts for that account for 15 minutes. | Must | US-02-S5 |
 | FR-02.4 | T-04 | D-01 | Sign-in and password-reset responses **shall not** reveal whether an email address is registered. | Must | US-02-S5, US-32-S3 |
 | FR-03 | T-04 | D-01 | The system **shall** allow each function only to the roles permitted for it (participant, organizer, club administrator, moderator). | Must | US-03-S1, US-03-S2, US-03-S3 |
-| FR-04 | T-04 | D-01, D-02, D-03 | The system **shall** let a user edit display name, photo, short bio, interests from a predefined list, and an experience level (beginner, intermediate, advanced) per interest. | Must | US-04-S1, US-04-S2, US-04-S3 |
+| FR-04.1 | T-04 | D-01, D-02, D-03 | The system **shall** let a user edit display name, short bio, interests from a predefined list, and an experience level (beginner, intermediate, advanced) per interest. | Must | US-04-S1, US-04-S2, US-04-S3 |
+| FR-04.2 | T-04 | D-01, D-02, D-03 | The system **should** let a user upload and remove a profile photo as a JPEG or PNG file (up to 5 MB, verified by file content, with EXIF metadata stripped and stored as a resized square thumbnail) without entering an external URL; the stored photo is removed on account deletion (FR-06.1). | Should | US-04-S4, US-04-S5 |
 | FR-05.1 | T-04 | D-01, D-02 | The system **should** let a user set a new password through a link sent to the registered email address. | Should | US-32-S1 |
 | FR-05.2 | T-04 | D-01, D-02 | A password-reset link **should** work only once and only within 1 hour. | Should | US-32-S2 |
 | FR-06.1 | T-04 | D-01, D-02, D-03 | The system **shall** let a user delete their account after confirming with the password; the user's personal data is then removed; where FR-56 is implemented, the record of a banned address is kept. | Must | US-06-S1 |
@@ -89,7 +91,7 @@ Requirements are grouped by Project Plan task (D-01 server, D-02 web application
 | FR-53.2 | T-04 | D-01, D-02, D-03 | The system **shall not** show user profiles to visitors who are not signed in. | Must | US-05-S3 |
 | FR-58 | T-04 | D-01, D-02, D-03 | The system **shall not** create an account unless the visitor declares being at least 18 years old. | Must | US-01-S4 |
 
-Sources: CH; PO for FR-04, FR-05, FR-53, FR-58. FR-06 follows the right to erasure of KVKK/GDPR; FR-58 keeps the platform for adults without storing a date of birth (NFR-05.1).
+Sources: CH; PO for FR-04, FR-05, FR-53, FR-58 (PO decision, 23 Dec 2026, #167: file upload only for FR-04.2; manual URL input is removed while profile responses retain a photo reference). FR-06 follows the right to erasure of KVKK/GDPR; FR-58 keeps the platform for adults without storing a date of birth (NFR-05.1).
 
 **T-05 — School email verification**
 
@@ -121,8 +123,12 @@ Sources: CH.
 | FR-13.1 | T-06, T-08 | D-01, D-02, D-03 | The system **shall** show the exact meeting point only to the organizer and the approved participants. | Must | US-12-S1, US-12-S2 |
 | FR-13.2 | T-06, T-08 | D-01, D-02, D-03 | For all other users, the system **shall** show only the public area, **shall** measure distances to the centre of that area, and **shall not** include the exact coordinates in any response. | Must | US-12-S3, US-12-S4 |
 | FR-13.3 | T-06, T-08 | D-01, D-02, D-03 | A user who leaves or is removed **shall** no longer see the exact meeting point. | Must | US-12-S5 |
+| FR-59.1 | T-06 | D-01, D-02, D-03 | The system **shall** let an organizer set an optional minimum number of participants (at least 2 and at most capacity, counting the organizer and approved participants, excluding pending and waitlisted requests) when creating or editing a listing, and display progress towards that minimum. | Must | US-09-S5, US-10-S3 |
+| FR-59.2 | T-06 | D-01, D-02, D-03 | The system **shall** refuse setting or changing the minimum number of participants less than 3 hours before the start, and **shall** refuse raising it once at least one participant has been approved. | Must | US-10-S4 |
+| FR-59.3 | T-06, T-09 | D-01, D-02, D-03 | If the minimum number of participants is not reached 3 hours before the start, the system **shall** automatically cancel the listing with the reason "Not enough participants", end pending requests, waitlist entries and offers as in FR-12, and notify the organizer, approved participants, pending requesters and waitlisted users. | Must | US-11-S4, US-11-S5 |
+| FR-59.4 | T-06, T-09 | D-01, D-02, D-03 | If the minimum number of participants is not reached 24 hours before the start and the listing was created at least 24 hours before the start, the system **shall** notify the organizer how many more participants are needed. | Must | US-11-S6 |
 
-Sources: CH; PO for FR-11, FR-12 and the join mode; TM for FR-13. FR-13 prevents strangers from finding a group of people, also by measuring distances from several places.
+Sources: CH; PO for FR-11, FR-12, FR-59 (PO decision, 23 Dec 2026, #171) and the join mode; TM for FR-13. FR-13 prevents strangers from finding a group of people, also by measuring distances from several places.
 
 **T-07 — Organization & club management**
 
@@ -152,8 +158,9 @@ Sources: CH; PO for the moderator approval (FR-14.2) and membership requests (FR
 | FR-20.1 | T-08 | D-02, D-03 | The system **shall** show listings on a map around the user's current location when the user allows location access. | Must | US-17-S1, US-17-S3 |
 | FR-20.2 | T-08 | D-02, D-03 | Without location access, the system **shall** show the map around a point the user chooses. | Must | US-17-S2 |
 | FR-21 | T-08 | D-01, D-02, D-03 | The system **should** let users search listings by keywords in title and description. | Should | US-35-S1, US-35-S2 |
+| FR-60 | T-08, T-06, T-09 | D-02, D-03 | The system **should** provide a single "My activities" view (replacing separate "My listings" and "My requests" links in web navigation) showing upcoming and past activities the user created or joined, with status labels and filters for all, joined and organized activities. | Should | US-16-S5 |
 
-Sources: CH; PO for FR-21.
+Sources: CH; PO for FR-21 and FR-60 (PO decision, 23 Dec 2026, #166).
 
 **T-09 — Participation management & notifications**
 
@@ -178,8 +185,9 @@ Sources: CH; PO for FR-21.
 | FR-26.2 | T-09 | D-01, D-02, D-03 | Leaving less than 24 hours before the start **shall** be recorded as a last-minute cancellation. | Must | US-21-S2, US-21-S4 |
 | FR-26.3 | T-09 | D-01, D-02, D-03 | No last-minute cancellation **shall** be recorded if the participant was promoted from the waitlist less than 24 hours before the start, or if the date, time or location changed after the participant was approved. | Must | US-21-S3, US-21-S5 |
 | FR-27.1 | T-09 | D-01, D-02, D-03 | The system **shall** create an in-app notification for participation events: new join request or membership request (for the organizer or club administrators), participant left, request approved, rejected, expired or waitlisted, place offered, offer expired, participant removed. | Must | US-18-S1, US-19-S1, US-19-S4, US-20-S2, US-21-S1, US-22-S1, US-22-S5 |
-| FR-27.2 | T-09 | D-01, D-02, D-03 | The system **shall** create an in-app notification for activity events: listing changed or cancelled, new message on the user's board, activity reminder (FR-29), attendance marking opened (for the organizer), rating window opened. | Must | US-10-S1, US-11-S1, US-22-S3, US-38-S1, US-39-S1 |
+| FR-27.2 | T-09 | D-01, D-02, D-03 | The system **shall** create an in-app notification for activity events: listing changed or cancelled (including automatic cancellation when the minimum is not met, FR-59.3), minimum-participant warning (for the organizer, FR-59.4), new message on the user's board, activity reminder (FR-29), attendance marking opened (for the organizer), rating window opened. | Must | US-10-S1, US-11-S1, US-11-S4, US-11-S6, US-22-S3, US-38-S1, US-39-S1 |
 | FR-27.3 | T-09 | D-01, D-02, D-03 | The system **shall** create an in-app notification for trust and moderation events: marked as no-show, dispute decided, club request decided, content under review, restored or removed, account suspended, banned or reinstated. | Must | US-28-S1, US-31-S1, US-33-S1, US-45-S1, US-45-S3 |
+| FR-27.4 | T-09 | D-01, D-02, D-03 | The system **should** group notifications by type into five groups (*Requests*, *Activities*, *Messages*, *Ratings*, *Account & moderation*), allow filtering the list by group across pages, and show the unread count per group. | Should | US-22-S6 |
 | FR-28.1 | T-09 | D-01, D-03 | The mobile application **shall** deliver, on Android, the notifications of FR-27 as push notifications when the user has allowed them. | Must | US-22-S2 |
 | FR-28.2 | T-09 | D-01, D-03 | The mobile application **shall** let the user turn push notifications off per event type; the in-app notification is still created. | Must | US-38-S1, US-38-S2 |
 | FR-29 | T-09 | D-01, D-02, D-03 | The system **should** remind approved participants 24 hours and 2 hours before the activity starts. | Should | US-22-S3 |
@@ -187,18 +195,18 @@ Sources: CH; PO for FR-21.
 | FR-55.2 | T-09 | D-01 | The system **should** limit each user to 30 join requests per day. | Should | US-43-S4 |
 | FR-55.3 | T-06, T-09 | D-01 | The system **should** limit each user to 5 new listings per day. | Should | US-43-S2 |
 
-Sources: CH; PO for the join mode, the confirmed waitlist offer (FR-25), the exceptions of FR-26.3, FR-28.2 and FR-29; TM for FR-55. Waitlist offers must be confirmed because people on a waitlist may no longer be free. Push notifications are delivered on Android; iOS push is optional scope.
+Sources: CH; PO for the join mode, the confirmed waitlist offer (FR-25), the exceptions of FR-26.3, FR-27.4 (PO decision, 23 Dec 2026, #165), FR-28.2 and FR-29; TM for FR-55. Waitlist offers must be confirmed because people on a waitlist may no longer be free. Push notifications are delivered on Android; iOS push is optional scope.
 
 **T-10 — Activity message board**
 
 | Requirement ID | Related task ID(s) | Related deliverable ID(s) | Functional requirement | Priority | Verification / acceptance condition |
 |---|---|---|---|---|---|
-| FR-30 | T-10 | D-01, D-02, D-03 | The system **shall** provide a message board for each listing that only the organizer and approved participants can read and post to. | Must | US-23-S1, US-23-S2 |
+| FR-30 | T-10 | D-01, D-02, D-03 | The system **shall** provide a message board for each listing that only the organizer and approved participants can read and post to, except for logged read-only moderator access during an open moderation case (FR-48.2). | Must | US-23-S1, US-23-S2, US-30-S3 |
 | FR-31 | T-10 | D-02, D-03 | While a board is open, new messages **should** appear within 10 seconds without a manual reload. | Should | US-23-S1 |
-| FR-32.1 | T-10 | D-01, D-02, D-03 | The system **should** let authors delete their own messages. | Should | US-37-S1 |
-| FR-32.2 | T-10 | D-01, D-02, D-03 | The system **should** let the organizer, and no other participant, delete any message on the listing's board. | Should | US-37-S2, US-37-S3 |
+| FR-32.1 | T-10 | D-01, D-02, D-03 | The system **should** let authors delete their own messages within 3 hours of sending and refuse deletion after that window. | Should | US-37-S1, US-37-S4 |
+| FR-32.2 | T-10 | D-01, D-02, D-03 | The system **should** let the organizer, and no other participant, delete any message on the listing's board at any time. | Should | US-37-S2, US-37-S3 |
 
-Sources: CH; PO for FR-32; TM for FR-31 (periodic refresh, not the optional real-time chat).
+Sources: CH; PO for FR-32 (3-hour author delete window and unlimited organizer deletion, 23 Dec 2026, #164) and the FR-30 moderator access exception (#170); TM for FR-31 (periodic refresh, not the optional real-time chat).
 
 **T-11 — Ratings & trust score**
 
@@ -216,11 +224,11 @@ Sources: CH; PO for FR-32; TM for FR-31 (periodic refresh, not the optional real
 | FR-36.2 | T-11 | D-01 | The trust score **shall** stay between 0 and 5, and each event **shall** be penalised only once. | Must | US-25-S6 |
 | FR-36.3 | T-11 | D-01, D-02, D-03 | The system **shall** recalculate the trust score without the no-show when a dispute is accepted (FR-57.4). | Must | US-25-S7, US-45-S2 |
 | FR-37.1 | T-11 | D-01 | The system **shall** penalise each last-minute cancellation and each no-show of a participant. | Must | US-25-S2, US-39-S2 |
-| FR-37.2 | T-11 | D-01 | The system **shall** penalise an organizer who cancels a listing with approved participants less than 24 hours before the start. | Must | US-25-S4, US-25-S5 |
+| FR-37.2 | T-11 | D-01 | The system **shall** penalise an organizer who cancels a listing with approved participants less than 24 hours before the start; an automatic cancellation because the minimum number of participants was not reached (FR-59.3) **shall not** be penalised. | Must | US-25-S4, US-25-S5, US-25-S8 |
 | FR-38.1 | T-11 | D-01, D-02, D-03 | The system **should** let a user block another user; the blocked user **should** no longer see the blocker's listings. | Should | US-40-S1 |
 | FR-38.2 | T-11 | D-01, D-02, D-03 | Neither user **should** be able to send a new join request to the other's activities. | Should | US-40-S2 |
 | FR-38.3 | T-11 | D-01, D-02, D-03 | Participations that both users had before the block **should** be kept. | Should | US-40-S3 |
-| FR-54.1 | T-11 | D-01, D-02, D-03 | The system **should** show an "Often cancels" badge on the profile, join requests and listings of a user with 3 or more last-minute cancellations or no-shows in the last 90 days. | Should | US-42-S1, US-42-S2 |
+| FR-54.1 | T-11 | D-01, D-02, D-03 | The system **should** show an "Often cancels" badge on the profile, join requests and listings of a user with 3 or more last-minute cancellations or no-shows in the last 90 days; automatic cancellations under FR-59.3 **shall not** count. | Should | US-42-S1, US-42-S2, US-25-S8 |
 | FR-54.2 | T-11 | D-01, D-02, D-03 | The badge **should** disappear when fewer than 3 such events remain in the last 90 days. | Should | US-42-S3 |
 | FR-57.1 | T-11 | D-01, D-02, D-03 | The no-show notification (FR-27.3) **should** tell the participant that the marking can be disputed and until when. | Should | US-45-S1 |
 | FR-57.2 | T-11 | D-01, D-02, D-03 | The system **should** let that participant dispute the marking with a short explanation until the rating window closes. | Should | US-45-S1 |
@@ -270,7 +278,9 @@ Sources: CH; PO for FR-45.3; TM for FR-46.2.
 |---|---|---|---|---|---|
 | FR-47.1 | T-15 | D-01, D-02, D-03 | The system **shall** let users report a listing, a message or a user with a reason (spam, harassment, unsafe behaviour, fake listing, other) and an optional comment. | Must | US-29-S1 |
 | FR-47.2 | T-15 | D-01, D-02, D-03 | A repeated report of the same item by the same user **shall not** create a second report. | Must | US-29-S2 |
-| FR-48 | T-15 | D-01, D-02 | The system **shall** show moderators one queue with reports, flagged content, club requests and no-show disputes, each once, ordered by date, with its status, content or reason and the person concerned. | Must | US-30-S1 |
+| FR-47.3 | T-15, T-10 | D-01, D-02, D-03 | The system **should** allow a board member to report a soft-deleted message within 7 days after it was deleted by its author or the organizer; messages removed by a moderator **shall not** be reportable. | Should | US-29-S3 |
+| FR-48.1 | T-15 | D-01, D-02 | The system **shall** show moderators one queue with reports, flagged content, club requests and no-show disputes, each once, ordered by date, with its status, content or reason and the person concerned. | Must | US-30-S1 |
+| FR-48.2 | T-15, T-10 | D-01, D-02 | While a report or automatic flag on a listing or one of its board messages is open, the system **should** give moderators read-only access to that listing's message board, showing hidden and deleted messages with their status; access **shall** end once the case is resolved, and every access **shall** be logged (NFR-20). | Should | US-30-S3, US-30-S4 |
 | FR-49.1 | T-15 | D-01, D-02 | The system **shall** let a moderator restore reported or flagged content. | Must | US-30-S2 |
 | FR-49.2 | T-15 | D-01, D-02 | The system **shall** let a moderator remove content and notify the author with the reason. | Must | US-31-S1 |
 | FR-50.1 | T-15 | D-01, D-02 | The system **shall** let a moderator suspend an account for a period or permanently (ban); a suspended user cannot sign in. | Must | US-31-S2, US-31-S3 |
@@ -281,14 +291,14 @@ Sources: CH; PO for FR-45.3; TM for FR-46.2.
 | FR-56.1 | T-15, T-04, T-05 | D-01 | The system **should** refuse a registration with the email address of a banned account, also after that account was deleted. | Should | US-44-S1, US-44-S4 |
 | FR-56.2 | T-15, T-04, T-05 | D-01 | A university email address **should** be verified for only one account and never again after a ban. | Should | US-44-S2, US-44-S3 |
 
-Sources: CH; PO for FR-48, FR-51, FR-52; TM for FR-47.2 and FR-56. FR-56 only stops the reuse of known addresses, not every way of creating a new account.
+Sources: CH; PO for FR-47.3, FR-48 (PO decision, 23 Dec 2026, #170: read-only board access during open cases, logged, and 7-day reporting window on deleted messages), FR-51, FR-52; TM for FR-47.2 and FR-56. FR-56 only stops the reuse of known addresses, not every way of creating a new account.
 
-There are 58 requirement groups with 135 numbered requirements (112 Must, 23 Should).
+There are 60 requirement groups with 144 numbered requirements (116 Must, 28 Should).
 
 **Notes**
 
 - **Roles.** Every registered user is a participant. Organizer, verified student and club administrator are additional roles of a participant; the moderator role is assigned by the team.
-- **Listing states:** draft, under review (FR-45), open, full, started, completed (FR-33) and cancelled (FR-12, FR-50). Only open and full listings accept join requests.
+- **Listing states:** draft, under review (FR-45), open, full, started, completed (FR-33) and cancelled (FR-12, FR-50, FR-59). Only open and full listings accept join requests.
 - **Request states:** pending, approved, waitlisted, offered (FR-25), rejected, expired and withdrawn.
 - **Payments.** Listings show cost information (FR-10.1); payment between participants happens outside the app.
 
@@ -296,13 +306,13 @@ There are 58 requirement groups with 135 numbered requirements (112 Must, 23 Sho
 
 | ID | Quality attribute | Requirement | Applies to | Verification |
 |---|---|---|---|---|
-| NFR-01 | Security | Passwords **shall** be stored only as salted one-way hashes and **shall** never be stored, logged or returned in plain text. | FR-01, FR-02, FR-05 | Inspection of stored data and logs; test that no response contains a password |
+| NFR-01 | Security | Passwords **shall** be stored only as salted one-way adaptive hashes meeting at least the OWASP minimum work factor (bcrypt cost ≥ 10, with existing hashes re-hashed to the current cost on the next successful sign-in) and **shall** never be stored, logged or returned in plain text. | FR-01, FR-02, FR-05 | Inspection of stored data and logs; test that no response contains a password and that hashes use the configured work factor |
 | NFR-02 | Security | The server **shall** check identity and role for every request to a protected function and refuse it otherwise without revealing data. | FR-03 | US-03-S1, US-03-S2, US-03-S3; negative tests per role |
 | NFR-03.1 | Security | Sign-in sessions **shall** expire after 24 hours. | FR-02 | US-02-S3 |
 | NFR-03.2 | Security | Sign-out **shall** invalidate the session on the server. | FR-02 | US-02-S6 |
 | NFR-04 | Security | Secrets (keys, passwords of external services) **shall** never be stored in the source code repository. | Whole system | Secret scan of the repository |
 | NFR-05.1 | Privacy | The system **shall** collect only the personal data its functions need and **shall not** store a date of birth. | Whole system | Review of the stored data against a privacy checklist |
-| NFR-05.2 | Privacy | The system **shall** use the device location only after the user's permission, asked when a location function is first used. | FR-20 | US-17-S2; manual test on web and mobile |
+| NFR-05.2 | Privacy | The system **shall** use the device location only after explaining why location is needed, obtaining the user's confirmation, and then requesting the platform permission when a location function is used; if the user declines or denies permission, picking a point on the map stays available. | FR-10, FR-20 | US-17-S2, US-17-S4; manual test on web and mobile |
 | NFR-05.3 | Privacy | Only the text being processed (description, message, bio, listing text, interests) **shall** be sent to external AI services; stored account data (names, email addresses), device coordinates and exact meeting points **shall not**. | FR-39, FR-41, FR-44 | Inspection of the requests to the AI services |
 | NFR-06 | Performance | Search, listing-detail and join requests **shall** be answered within 500 ms for 95% of requests, with 1,000 listings and 20 simultaneous users on the warmed-up deployed system. | FR-18 – FR-24 | Load test on the deployed system |
 | NFR-07 | Performance | The form **shall** be filled from a description within 5 seconds in at least 90% of attempts. | FR-41 | US-27-S1; timing in the AI evaluation |
@@ -321,11 +331,11 @@ There are 58 requirement groups with 135 numbered requirements (112 Must, 23 Sho
 | NFR-17.1 | Security | Every value filled in from a description **shall** pass the same validation as manual input. | FR-41 | US-27-S5 |
 | NFR-17.2 | Security | At least 95% of the misuse samples of the AI evaluation (texts with embedded instructions) **shall** get the same result as without the instruction. | FR-41, FR-44 | US-28-S5; AI evaluation |
 | NFR-18 | Security | All communication between clients, server and external services **shall** be encrypted. | Whole system | Plain-text requests to every public address are refused or redirected |
-| NFR-19 | Privacy | No account **shall** be created before the user has acknowledged the privacy notice (KVKK information text). | FR-01 | US-01-S1 |
-| NFR-20 | Accountability | Every moderator decision **should** be logged with the moderator, the time and the reason, visible to moderators. | FR-49 – FR-52, FR-57 | Test that each decision creates one log entry |
+| NFR-19 | Privacy | No account **shall** be created before the user has acknowledged the privacy notice (KVKK information text), which **shall** state that moderators can read the messages of an activity board while they review a report or flagged content from that board. | FR-01, FR-48.2 | US-01-S1; inspection of the privacy notice on web and mobile |
+| NFR-20 | Accountability | Every moderator decision and every moderator read-only access to a message board (FR-48.2) **should** be logged with the moderator, the target or case, the time and, for decisions, the reason, visible to moderators. | FR-48.2, FR-49 – FR-52, FR-57 | US-30-S3; test that each decision and board access creates one log entry |
 | NFR-21 | Accessibility | The main web flows **should** meet WCAG 2.1 level AA for contrast, text alternatives and keyboard use. | D-02 | Automated accessibility check and keyboard-only test |
 
-Sources: PL for NFR-01 – NFR-16, including the 500 ms, 5 s and 2 min targets; TM for NFR-17 – NFR-21. The team (TM) added the 24-hour session limit (NFR-03.1), NFR-05.3, NFR-15.2 and the test conditions of NFR-06 and NFR-07. *Warmed up* (NFR-06) means that the server answered a request in the previous minute. Development rules such as the test-coverage target are defined in the Project Plan.
+Sources: PL for NFR-01 – NFR-16, including the 500 ms, 5 s and 2 min targets; TM for NFR-17 – NFR-21; PO (23 Dec 2026) for the NFR-01 bcrypt work factor (cost 12 → 10 to stay responsive on free-tier CPU while keeping FR-02.3 and FR-02.4, #163), the NFR-05.2 pre-permission explanation (#168), and the NFR-19/NFR-20 moderator board-access disclosure and audit logging (#170). Required NFR-19 sentence: *"Moderators can read the messages of an activity board while they review a report or flagged content from that board."* The team (TM) added the 24-hour session limit (NFR-03.1), NFR-05.3, NFR-15.2 and the test conditions of NFR-06 and NFR-07. *Warmed up* (NFR-06) means that the server answered a request in the previous minute. Development rules such as the test-coverage target are defined in the Project Plan.
 
 ---
 
@@ -336,11 +346,11 @@ Sources: PL for NFR-01 – NFR-16, including the 500 ms, 5 s and 2 min targets; 
 | User type ID | User type / actor | Description | Typical actions | Related requirements |
 |---|---|---|---|---|
 | UT-01 | Visitor | A person who is not signed in. | Register (18 or older), sign in, look at public listing information. | FR-01, FR-02, FR-05, FR-18, FR-58 |
-| UT-02 | Participant | Every signed-in user. | Edit profile, create listings (also from a description), discover and join activities, use boards, rate, report, block. | FR-04, FR-06, FR-10, FR-19 – FR-22, FR-26 – FR-32, FR-34, FR-38 – FR-42, FR-47, FR-53, FR-57 |
-| UT-03 | Organizer | A participant who published a listing (per listing). | Create, edit and cancel listings; decide on requests; mark attendance. | FR-09, FR-11 – FR-13, FR-23, FR-33 |
+| UT-02 | Participant | Every signed-in user. | Edit profile, create listings (also from a description), discover and join activities, use boards, rate, report, block. | FR-04, FR-06, FR-10, FR-19 – FR-22, FR-26 – FR-32, FR-34, FR-38 – FR-42, FR-47, FR-53, FR-57, FR-60 |
+| UT-03 | Organizer | A participant who published a listing (per listing). | Create, edit and cancel listings; decide on requests; mark attendance. | FR-09, FR-11 – FR-13, FR-23, FR-33, FR-59 |
 | UT-04 | Verified Student | A participant with a verified university email address. | Show the badge, join student-only activities, request a club. | FR-07, FR-08, FR-14 |
 | UT-05 | Club Administrator | A verified student who manages a club. | Manage members, publish official events. | FR-15 – FR-17 |
-| UT-06 | Moderator | A staff member (in the project: a team member). | Handle the moderation queue, suspend users, approve clubs, maintain lists. | FR-46, FR-48 – FR-52, FR-56, FR-57 |
+| UT-06 | Moderator | A staff member (in the project: a team member). | Handle the moderation queue, read boards of open cases, suspend users, approve clubs, maintain lists. | FR-30, FR-46, FR-48 – FR-52, FR-56, FR-57 |
 | UT-07 | Email Service | External system (secondary). | Deliver verification and password-reset emails. | FR-05, FR-07 |
 | UT-08 | Push Notification Service | External system (secondary). | Deliver push notifications to mobile devices. | FR-28 |
 | UT-09 | AI Language Service | External system (secondary). | Fill forms from descriptions, classify text. | FR-41, FR-43, FR-44 |
@@ -425,14 +435,14 @@ Every user-facing WBS activity has at least one user story. The acceptance crite
 | US-06 | — | WBS-4.1, WBS-4.2 | As a user, I want to delete my account so that my personal data is no longer stored. | FR-06 | Must |
 | US-07 | SC-01 | WBS-5.1, WBS-5.2 | As a student, I want to verify my university email address so that I get a verified-student badge. | FR-07, FR-08 | Must |
 | US-08 | SC-06 | WBS-5.1, WBS-6.1 | As an organizer, I want to restrict my activity to verified students or to one university so that only students can join. | FR-09 | Must |
-| US-09 | SC-02 | WBS-6.1, WBS-6.2, WBS-6.3 | As an organizer, I want to create a listing so that others can find and join my activity. | FR-10 | Must |
-| US-10 | — | WBS-6.1, WBS-6.2, WBS-6.3 | As an organizer, I want to edit my listing so that participants always see correct information. | FR-11 | Must |
-| US-11 | — | WBS-6.1, WBS-6.2, WBS-6.3 | As an organizer, I want to cancel my activity so that participants know it will not take place. | FR-12 | Must |
+| US-09 | SC-02 | WBS-6.1, WBS-6.2, WBS-6.3 | As an organizer, I want to create a listing so that others can find and join my activity. | FR-10, FR-59 | Must |
+| US-10 | — | WBS-6.1, WBS-6.2, WBS-6.3 | As an organizer, I want to edit my listing so that participants always see correct information. | FR-11, FR-59 | Must |
+| US-11 | — | WBS-6.1, WBS-6.2, WBS-6.3 | As an organizer, I want to cancel my activity, or have it cancelled automatically if the minimum number of participants is not reached, so that participants know it will not take place. | FR-12, FR-59 | Must |
 | US-12 | SC-02, SC-13 | WBS-6.1, WBS-6.2, WBS-6.3, WBS-8.1 | As a participant, I want the exact meeting point to stay private until people are approved so that nobody can find a group without joining. | FR-13 | Must |
 | US-13 | SC-06 | WBS-7.1, WBS-7.2 | As a verified student, I want to request a club account so that my club can publish official events. | FR-14 | Must |
 | US-14 | SC-06 | WBS-7.1, WBS-7.2 | As a club administrator, I want to manage members and administrators so that the club shows the right people. | FR-15 | Must |
 | US-15 | SC-06 | WBS-7.1, WBS-7.2 | As a club administrator, I want to publish official club events so that students see that the club organises them. | FR-16, FR-17 | Must |
-| US-16 | SC-03 | WBS-8.1, WBS-8.2, WBS-8.3 | As a participant, I want to browse and filter listings so that I quickly find activities that suit me. | FR-18, FR-19 | Must |
+| US-16 | SC-03 | WBS-8.1, WBS-8.2, WBS-8.3 | As a participant, I want to browse and filter listings and view all my upcoming and past activities in one place so that I quickly find activities that suit me. | FR-18, FR-19, FR-60 | Must |
 | US-17 | SC-03 | WBS-8.1, WBS-8.2, WBS-8.3 | As a participant, I want to see nearby activities on a map so that I can choose ones close to me. | FR-20, NFR-05.2 | Must |
 | US-18 | SC-03, SC-09 | WBS-9.1, WBS-9.3 | As a participant, I want to send a join request, optionally with a message, so that I can take part. | FR-22, FR-24 | Must |
 | US-19 | SC-11 | WBS-9.1, WBS-9.3 | As an organizer, I want to approve or reject join requests so that I decide who takes part. | FR-23, FR-24 | Must |
@@ -446,14 +456,14 @@ Every user-facing WBS activity has at least one user story. The acceptance crite
 | US-27 | SC-02, SC-07 | WBS-13.1, WBS-13.2 | As an organizer, I want to describe my activity in a sentence so that the form is filled in for me. | FR-41, FR-42, FR-43 | Must |
 | US-28 | SC-02, SC-08, SC-14 | WBS-14.1 | As a moderator, I want harmful content detected automatically so that it is hidden before I review it. | FR-44, FR-45, FR-46 | Must |
 | US-29 | SC-08 | WBS-15.1, WBS-15.2 | As a user, I want to report a listing, message or user so that moderators can deal with problems. | FR-47 | Must |
-| US-30 | SC-08 | WBS-15.1, WBS-15.2 | As a moderator, I want one queue of reports and flagged content so that I can resolve them. | FR-48, FR-49 | Must |
+| US-30 | SC-08 | WBS-15.1, WBS-15.2 | As a moderator, I want one queue of reports and flagged content, with read-only access to the board of an open case, so that I can judge and resolve them. | FR-30, FR-48, FR-49 | Must |
 | US-31 | SC-08, SC-14 | WBS-15.1, WBS-15.2 | As a moderator, I want to remove content and suspend or ban users so that the platform stays safe. | FR-49, FR-50 | Must |
 | US-32 | — | WBS-4.1, WBS-4.3, WBS-4.4 | As a registered user, I want to reset a forgotten password so that I keep my account and trust history. | FR-02, FR-05 | Should |
 | US-33 | SC-06 | WBS-7.1, WBS-15.1, WBS-15.2 | As a moderator, I want to approve or reject club requests so that only real clubs publish official events. | FR-51 | Must |
 | US-34 | SC-06 | WBS-7.1, WBS-7.2 | As a student, I want to see a club's page and request membership so that I can join the club. | FR-17 | Must |
 | US-35 | — | WBS-8.1, WBS-8.2, WBS-8.3 | As a participant, I want to search listings by keyword so that I find a specific activity such as laser tag. | FR-21 | Should |
 | US-36 | SC-11 | WBS-6.1, WBS-9.1, WBS-9.3 | As an organizer, I want to choose whether requests need my approval so that open events need no work from me. | FR-10, FR-23, FR-24 | Must |
-| US-37 | — | WBS-10.1, WBS-10.2 | As a board member, I want to delete my messages, and as an organizer any message on my board, so that mistakes can be removed. | FR-32 | Should |
+| US-37 | — | WBS-10.1, WBS-10.2 | As a board member, I want to delete my messages within 3 hours, and as an organizer any message on my board at any time, so that mistakes can be removed without erasing older history. | FR-32 | Should |
 | US-38 | SC-04 | WBS-9.2, WBS-9.3 | As a mobile user, I want to turn push notifications off per event type so that my phone alerts me only about what matters to me. | FR-28 | Must |
 | US-39 | SC-05, SC-15 | WBS-11.1, WBS-11.2 | As an organizer, I want to mark attendance after the activity so that only real attendees rate each other. | FR-33, FR-34, FR-37 | Must |
 | US-40 | — | WBS-11.1, WBS-11.2 | As a user, I want to block another user so that we do not meet in activities again. | FR-38 | Should |
@@ -710,11 +720,11 @@ flowchart LR
 | T-03 Testing & quality assurance | — (internal; verification of all requirements) | — | — |
 | T-04 User management, authentication & authorization | FR-01, FR-02, FR-03, FR-04, FR-05, FR-06, FR-53, FR-56, FR-58 | UC-01, UC-02, UC-03, UC-06, UC-08, UC-10, UC-19 | SC-01, SC-07, SC-14 |
 | T-05 School email verification | FR-07, FR-08, FR-09, FR-52, FR-56 | UC-01, UC-03, UC-04, UC-09, UC-19 | SC-01, SC-06, SC-14 |
-| T-06 Activity listing management | FR-09, FR-10, FR-11, FR-12, FR-13, FR-55 | UC-04, UC-06, UC-08, UC-09 | SC-02, SC-06, SC-11, SC-13, SC-14 |
+| T-06 Activity listing management | FR-09, FR-10, FR-11, FR-12, FR-13, FR-55, FR-59, FR-60 | UC-04, UC-06, UC-08, UC-09 | SC-02, SC-06, SC-11, SC-13, SC-14 |
 | T-07 Organization & club management | FR-14, FR-15, FR-16, FR-17, FR-51 | UC-07, UC-09, UC-19 | SC-06 |
-| T-08 Discovery & search | FR-13, FR-18, FR-19, FR-20, FR-21 | UC-04, UC-08 | SC-02, SC-03, SC-13 |
-| T-09 Participation management & notifications | FR-22, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-55 | UC-04, UC-09, UC-10, UC-11, UC-12 | SC-03, SC-04, SC-09, SC-10, SC-11, SC-12, SC-14 |
-| T-10 Activity message board | FR-30, FR-31, FR-32 | UC-13 | SC-04 |
+| T-08 Discovery & search | FR-13, FR-18, FR-19, FR-20, FR-21, FR-60 | UC-04, UC-08 | SC-02, SC-03, SC-13 |
+| T-09 Participation management & notifications | FR-22, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-55, FR-59, FR-60 | UC-04, UC-06, UC-08, UC-09, UC-10, UC-11, UC-12 | SC-03, SC-04, SC-09, SC-10, SC-11, SC-12, SC-14 |
+| T-10 Activity message board | FR-30, FR-31, FR-32, FR-47, FR-48 | UC-13, UC-18, UC-19 | SC-04, SC-08 |
 | T-11 Ratings & trust score | FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-54, FR-57 | UC-06, UC-09, UC-10, UC-14, UC-15, UC-19 | SC-05, SC-12, SC-15 |
 | T-12 Personalized recommendations (AI) | FR-39, FR-40 | UC-16 | SC-07 |
 | T-13 Natural-language listing creation (AI) | FR-41, FR-42, FR-43 | UC-05 | SC-02, SC-07 |
@@ -772,7 +782,7 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 
 **Main success flow:**
 
-1. **Actor:** Edits display name, photo, bio, interests or experience levels and saves.
+1. **Actor:** Edits display name, short bio, interests or experience levels (FR-04.1), or uploads/removes a profile photo file (FR-04.2), and saves.
 2. **System:** Validates the values and checks the bio (UC-17).
 3. **System:** Shows the updated profile.
 
@@ -833,24 +843,24 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 | **Goal / Purpose** | Publish an activity so that others can join it. |
 | **Actor(s)** | UT-02 Participant, who becomes UT-03 Organizer (primary); UT-10 Map Service (secondary) |
 | **Related Project Plan task(s)** | T-05, T-06, T-08, T-09, T-14 |
-| **Related functional requirement(s)** | FR-09, FR-10, FR-13, FR-44, FR-55 |
+| **Related functional requirement(s)** | FR-09, FR-10, FR-13, FR-44, FR-55, FR-59 |
 
 **Pre-condition(s):** The user is signed in and not suspended.
 
 **Main success flow:**
 
-1. **Actor:** Opens the listing form, enters the fields of FR-10.1, chooses the meeting point on the map and the join mode, optionally restricts the listing (FR-09), and selects "Publish".
+1. **Actor:** Opens the listing form, enters the fields of FR-10.1, optionally sets a minimum number of participants (FR-59.1), chooses the meeting point on the map and the join mode, optionally restricts the listing (FR-09), and selects "Publish".
 2. **System:** Validates the input and checks the text (UC-17).
 3. **System:** Publishes the listing with the user as organizer; the exact meeting point is visible only to approved participants (FR-13).
 
 **Alternative flows:**
 
 - **A1 — Fill in from a description (from step 1):** UC-05.
-- **A2 — Use my location (from step 1):** After permission, the meeting point is set to the device location (NFR-05.2).
+- **A2 — Use my location (from step 1):** After an explanation, user confirmation and platform permission, the meeting point is set to the device location (NFR-05.2).
 
 **Exception / error flows:**
 
-- **E1 — Invalid input (step 2):** The fields are marked and the user corrects them (FR-10.2 – FR-10.4).
+- **E1 — Invalid input (step 2):** The fields are marked and the user corrects them (FR-10.2 – FR-10.4, FR-59.1, FR-59.2).
 - **E2 — Text flagged (step 2):** The listing is saved but hidden until reviewed (UC-17).
 - **E3 — Daily limit reached (step 1):** Publishing is refused until the next day (FR-55.3).
 
@@ -894,8 +904,8 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 | **Use case name** | Edit or Cancel Listing |
 | **Goal / Purpose** | Change or cancel an activity and keep participants informed. |
 | **Actor(s)** | UT-03 Organizer (primary) |
-| **Related Project Plan task(s)** | T-04, T-06, T-11, T-14 |
-| **Related functional requirement(s)** | FR-03, FR-11, FR-12, FR-37, FR-44 |
+| **Related Project Plan task(s)** | T-04, T-06, T-09, T-11, T-14 |
+| **Related functional requirement(s)** | FR-03, FR-11, FR-12, FR-37, FR-44, FR-59 |
 
 **Pre-condition(s):** The user is the organizer of a listing that has not started (FR-03).
 
@@ -908,10 +918,11 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 **Alternative flows:**
 
 - **A1 — Cancel (from step 1):** The organizer confirms the cancellation; the system cancels the listing and notifies participants (FR-12); a late cancellation is penalised (FR-37.2).
+- **A2 — Minimum participants not reached (time-triggered):** At 24 hours before the start, the system warns the organizer if the minimum is still unmet and the listing was created at least 24 hours ahead (FR-59.4). At 3 hours before the start, if the count (organizer plus approved participants) is still below the minimum, the system automatically cancels the listing with the reason "Not enough participants", ends pending, waitlisted and offered requests, notifies everyone involved (FR-59.3) and records no organizer penalty (FR-37.2, FR-54.1).
 
 **Exception / error flows:**
 
-- **E1 — Capacity too low (step 2):** The change is refused (FR-11.3).
+- **E1 — Invalid capacity or minimum participants (step 2):** The change is refused if capacity is too low (FR-11.3) or if the minimum violates the range or edit-timing rules (FR-59.1, FR-59.2).
 - **E2 — Edited text flagged (step 2):** The listing is held for review (UC-17).
 
 **Post-condition(s):** The listing shows the new values or is cancelled, and participants are notified.
@@ -961,8 +972,8 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 | **Use case name** | Discover Activities |
 | **Goal / Purpose** | Find suitable activities nearby. |
 | **Actor(s)** | UT-02 Participant, UT-01 Visitor (primary); UT-10 Map Service (secondary) |
-| **Related Project Plan task(s)** | T-04, T-06, T-08 |
-| **Related functional requirement(s)** | FR-13, FR-18, FR-19, FR-20, FR-21, FR-53 |
+| **Related Project Plan task(s)** | T-04, T-06, T-08, T-09 |
+| **Related functional requirement(s)** | FR-13, FR-18, FR-19, FR-20, FR-21, FR-53, FR-60 |
 
 **Pre-condition(s):** None.
 
@@ -975,8 +986,9 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 
 **Alternative flows:**
 
-- **A1 — Location not allowed (from step 2):** The user chooses a point on the map (FR-20.2).
+- **A1 — Location not allowed (from step 2):** Before requesting platform location permission, the app explains why location is needed and asks for confirmation; if the user declines or denies permission, the user chooses a point on the map (NFR-05.2, FR-20.2).
 - **A2 — Visitor (from step 4):** The visitor is asked to sign in instead (FR-53.2).
+- **A3 — My activities (from step 1):** A signed-in user opens "My activities" to view all upcoming and past activities they created or joined, filtered by all, joined or organized (FR-60).
 
 **Exception / error flows:**
 
@@ -1111,6 +1123,7 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 **Alternative flows:**
 
 - **A1 — Push turned off (from step 2):** Only the in-app notification is created (FR-28.2).
+- **A2 — Filter by group (from step 3):** The user selects one of the five groups of FR-27.4 (*Requests*, *Activities*, *Messages*, *Ratings*, *Account & moderation*) to view matching notifications across pages and sees unread counts per group.
 
 **Exception / error flows:**
 
@@ -1141,12 +1154,13 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 
 **Alternative flows:**
 
-- **A1 — Delete a message (from step 1):** As allowed by FR-32.
+- **A1 — Delete a message (from step 1):** Authors may delete their own messages within 3 hours of sending; the organizer may delete any message on the board at any time (FR-32).
 
 **Exception / error flows:**
 
 - **E1 — Not approved (step 1):** The board cannot be opened.
 - **E2 — Message flagged (step 2):** The message is hidden from others until reviewed (UC-17).
+- **E3 — Delete window passed (A1):** An author's deletion attempt after 3 hours is refused (FR-32.1).
 
 **Post-condition(s):** The message is visible to the board members or held for review.
 
@@ -1283,7 +1297,7 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 | **Use case name** | Report Content or User |
 | **Goal / Purpose** | Tell moderators about a problem. |
 | **Actor(s)** | UT-02 Participant (primary) |
-| **Related Project Plan task(s)** | T-15 |
+| **Related Project Plan task(s)** | T-10, T-15 |
 | **Related functional requirement(s)** | FR-47 |
 
 **Pre-condition(s):** The user is signed in.
@@ -1292,6 +1306,10 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 
 1. **Actor:** Selects "Report" on a listing, message or profile, chooses a reason and optionally adds a comment.
 2. **System:** Adds the report to the moderation queue and confirms it.
+
+**Alternative flows:**
+
+- **A1 — Deleted board message (from step 1):** A board member may also report a message soft-deleted by its author or the organizer within 7 days of deletion (FR-47.3); messages removed by a moderator cannot be reported.
 
 **Exception / error flows:**
 
@@ -1309,14 +1327,14 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 | **Use case name** | Review Reports and Flagged Content |
 | **Goal / Purpose** | Resolve problems reported by users or detected automatically. |
 | **Actor(s)** | UT-06 Moderator (primary) |
-| **Related Project Plan task(s)** | T-04, T-05, T-07, T-11, T-14, T-15 |
-| **Related functional requirement(s)** | FR-03, FR-46, FR-48, FR-49, FR-50, FR-51, FR-52, FR-56, FR-57 |
+| **Related Project Plan task(s)** | T-04, T-05, T-07, T-10, T-11, T-14, T-15 |
+| **Related functional requirement(s)** | FR-03, FR-30, FR-46, FR-48, FR-49, FR-50, FR-51, FR-52, FR-56, FR-57 |
 
 **Pre-condition(s):** The user has the moderator role (FR-03).
 
 **Main success flow:**
 
-1. **Actor:** Opens the moderation queue (FR-48).
+1. **Actor:** Opens the moderation queue (FR-48.1).
 2. **Actor:** Restores or removes an item (FR-49).
 3. **Actor:** If needed, suspends or bans the author (FR-50.1).
 4. **System:** Carries out the decision, notifies the affected users (UC-12) and, where NFR-20 is implemented, logs it.
@@ -1327,12 +1345,14 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 - **A2 — Club request (from step 2):** The moderator approves or rejects it (FR-51).
 - **A3 — Lists (from step 1):** The moderator edits the university domains (FR-52) or the keyword list (FR-46.2).
 - **A4 — No-show dispute (from step 2):** The moderator accepts or rejects it (FR-57.3, FR-57.4).
+- **A5 — Read board conversation (from step 1):** While a report or automatic flag on a listing or one of its board messages is open, the moderator opens a read-only view of that board, including deleted and hidden messages with their status (FR-30, FR-48.2); every access is logged (NFR-20), and access ends once the case is resolved.
 
 **Exception / error flows:**
 
 - **E1 — Item already handled (step 2):** The system shows the earlier decision.
+- **E2 — Case closed or unrelated to a board (A5):** Read-only board access is refused (FR-48.2).
 
-**Post-condition(s):** Every handled item has a recorded decision and the affected users are notified. Where NFR-20 is implemented, the decision is logged; where FR-56 is implemented, a banned user's addresses can no longer be used.
+**Post-condition(s):** Every handled item has a recorded decision and the affected users are notified. Where NFR-20 is implemented, every decision and every moderator board access is logged; where FR-56 is implemented, a banned user's addresses can no longer be used.
 
 **Acceptance criteria:** US-30, US-31, US-33, US-41, US-44, US-45.
 
