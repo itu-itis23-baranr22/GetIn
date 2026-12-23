@@ -39,7 +39,8 @@ def test_0016_is_single_head_and_gapless_chain(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0016_moderation_recheck"]
+    # 0017 (#56) follows it; the head is checked in test_0017_more_categories.py.
+    assert script.get_revision("0017_more_categories").down_revision == "0016_moderation_recheck"
     assert script.get_revision("0016_moderation_recheck").down_revision == "0015_push_deliveries"
     numbers = [revision.revision[:4] for revision in script.walk_revisions()]
     assert numbers == [f"{number:04}" for number in range(len(numbers), 0, -1)]
