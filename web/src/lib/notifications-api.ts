@@ -16,6 +16,7 @@ export type NotificationType =
   | 'participant_left'
   | 'listing_changed'
   | 'listing_cancelled'
+  | 'participants_needed'
   | 'listing_removed'
   | 'new_message'
   | 'activity_reminder'
