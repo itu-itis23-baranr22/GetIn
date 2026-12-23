@@ -10,8 +10,8 @@ Team participants (all meetings): Elif Işıl Özhan, Aleyna Polat, Elif Züleyh
 
 **State of the project**
 
-- Project Charter prepared; v1.0 was released on GitHub the next day.
-- Project Plan in preparation; v1.0 was released on 25 Oct.
+- Project Charter prepared; v1.0 was added to the repository the next day.
+- Project Plan in preparation; v1.0 was finished on 25 Oct.
 
 **Feedback and decisions**
 
@@ -34,7 +34,7 @@ Team participants (all meetings): Elif Işıl Özhan, Aleyna Polat, Elif Züleyh
 
 **State of the project**
 
-- Project Plan v1.0 released on 25 Oct.
+- Project Charter v1.0 and Project Plan v1.0 released on GitHub on the day of the meeting.
 - Sprint 1 in its first week: requirements specification and project skeleton in progress.
 
 **Feedback**
@@ -56,22 +56,22 @@ The Project Plan was revised after instructor feedback on 3 Nov (v1.1). The chan
 
 **State of the project**
 
-- Web client, API and database live since 2 Dec. The second release ([#136](https://github.com/itu-itis23-baranr22/GetIn/issues/136)) was made on the day of the meeting.
-- Requirements Analysis v1.0 released on 29 Nov; Design Specification in progress ([#75](https://github.com/itu-itis23-baranr22/GetIn/issues/75)).
-- Main web screens merged. The mobile screens were merged on the same day ([#125](https://github.com/itu-itis23-baranr22/GetIn/issues/125) to [#130](https://github.com/itu-itis23-baranr22/GetIn/issues/130), [#132](https://github.com/itu-itis23-baranr22/GetIn/issues/132), [#133](https://github.com/itu-itis23-baranr22/GetIn/issues/133)).
-- AI evaluation finished ([#113](https://github.com/itu-itis23-baranr22/GetIn/issues/113)).
-- First draft of the Software Test Report opened ([#140](https://github.com/itu-itis23-baranr22/GetIn/issues/140)).
+- Web client, API and database live since 2 Dec. The second release ([#136](https://github.com/itu-itis23-baranr22/GetIn/pull/136)) was made on the day of the meeting.
+- Requirements Analysis v1.0 released on 29 Nov; Design Specification in progress ([#75](https://github.com/itu-itis23-baranr22/GetIn/pull/75)).
+- Main web screens merged. The mobile screens were merged on the same day ([#125](https://github.com/itu-itis23-baranr22/GetIn/pull/125) to [#130](https://github.com/itu-itis23-baranr22/GetIn/pull/130), [#132](https://github.com/itu-itis23-baranr22/GetIn/pull/132), [#133](https://github.com/itu-itis23-baranr22/GetIn/pull/133)).
+- AI evaluation finished ([#113](https://github.com/itu-itis23-baranr22/GetIn/pull/113)).
+- First draft of the Software Test Report opened ([#140](https://github.com/itu-itis23-baranr22/GetIn/pull/140)).
 
 **Feedback**
 
 - Activities that do not reach enough participants should be cancelled automatically, and the participants should be notified.
 - Expired data should be deleted to protect users' privacy.
 
-**Follow-up (state of `develop` on 23 Dec)**
+**Follow-up (state on 24 Dec)**
 
 | Feedback | State |
 |---|---|
-| Automatic cancellation and notification | Open. A listing has no minimum number of participants yet. |
+| Automatic cancellation and notification | [#171](https://github.com/itu-itis23-baranr22/GetIn/issues/171) (Must, approved by the Product Owner, target 24 Dec): optional minimum number of participants, checked 3 hours before the start. Pull requests open: backend [#175](https://github.com/itu-itis23-baranr22/GetIn/pull/175), web [#180](https://github.com/itu-itis23-baranr22/GetIn/pull/180). |
 | Deletion of expired data | Open. Personal data is cleared when a user deletes their account, but no scheduled job deletes old data. |
 
 ## 2026-12-19
@@ -80,10 +80,10 @@ The Project Plan was revised after instructor feedback on 3 Nov (v1.1). The chan
 
 **State of the project**
 
-- Third release ([#149](https://github.com/itu-itis23-baranr22/GetIn/issues/149)) live since 16 Dec, with recommendations, club fixes and moderation recheck.
+- Third release ([#149](https://github.com/itu-itis23-baranr22/GetIn/pull/149)) live since 16 Dec, with recommendations, club fixes and moderation recheck.
 - Email and push notifications switched on in production.
-- Web account deletion ([#151](https://github.com/itu-itis23-baranr22/GetIn/issues/151)) and English notification texts ([#150](https://github.com/itu-itis23-baranr22/GetIn/issues/150)) merged that day.
-- Design Specification in its final stage; v1.0 was released the next day.
+- Web account deletion ([#151](https://github.com/itu-itis23-baranr22/GetIn/pull/151)) and English notification texts ([#150](https://github.com/itu-itis23-baranr22/GetIn/pull/150)) merged that day.
+- Design Specification in its final stage; v1.0 was tagged and released from its branch the next day (`design-spec-v1.0`). Its pull request ([#75](https://github.com/itu-itis23-baranr22/GetIn/pull/75)) is still open.
 - Software Test Report in draft, with the regression test of 18 Dec and iPhone acceptance results recorded.
 
 **Feedback**
@@ -104,18 +104,18 @@ Product:
 - Split notifications into separate tabs; messages can have their own section.
 - Integrate mobile and web with each other.
 
-**Follow-up (state of `develop` on 23 Dec)**
+**Follow-up (state on 24 Dec)**
 
 | Feedback | State |
 |---|---|
 | AI diagram, design rationale, rejected options | Open |
-| Scenarios and flow | Demo script in review ([#160](https://github.com/itu-itis23-baranr22/GetIn/issues/160)) |
-| Dummy data | 20 upcoming demo listings can be seeded; past activities in review ([#159](https://github.com/itu-itis23-baranr22/GetIn/issues/159)) |
-| "Use my location" pop-up | Only the permission prompt of the browser or phone is shown; no pop-up of our own |
-| Profile photo on mobile | Open. The web profile accepts a photo link; mobile has no photo field. |
-| Deleting messages | Authors can delete their own messages and organizers any message on their board; improvement open |
-| Notification tabs | Open. The web page has a filter for unread notifications only. |
-| Mobile and web integration | Both clients use the same API and database; further integration open |
+| Scenarios and flow | Demo script in review ([#160](https://github.com/itu-itis23-baranr22/GetIn/pull/160)) |
+| Dummy data | 20 upcoming demo listings can be seeded; past activities in review ([#159](https://github.com/itu-itis23-baranr22/GetIn/pull/159)) |
+| "Use my location" pop-up | [#168](https://github.com/itu-itis23-baranr22/GetIn/issues/168): the mobile app will explain why it needs the location before the permission prompt |
+| Profile photo on mobile | [#167](https://github.com/itu-itis23-baranr22/GetIn/issues/167): upload of a JPG or PNG file on web and mobile, instead of a link |
+| Deleting messages | [#164](https://github.com/itu-itis23-baranr22/GetIn/issues/164): authors can delete a message for 3 hours, organizers at any time. Pull requests open: backend [#172](https://github.com/itu-itis23-baranr22/GetIn/pull/172), web [#179](https://github.com/itu-itis23-baranr22/GetIn/pull/179). [#170](https://github.com/itu-itis23-baranr22/GetIn/issues/170): moderators get read-only access to a board while a case is open. |
+| Notification tabs | [#165](https://github.com/itu-itis23-baranr22/GetIn/issues/165): notifications split into groups, with messages as a separate group. Pull requests open: backend [#174](https://github.com/itu-itis23-baranr22/GetIn/pull/174), web [#181](https://github.com/itu-itis23-baranr22/GetIn/pull/181). |
+| Mobile and web integration | Both clients use the same API and database. [#166](https://github.com/itu-itis23-baranr22/GetIn/issues/166) adds the "My activities" page of the mobile app to the web client (pull request [#178](https://github.com/itu-itis23-baranr22/GetIn/pull/178) open). |
 
 ## Written feedback outside the meetings
 

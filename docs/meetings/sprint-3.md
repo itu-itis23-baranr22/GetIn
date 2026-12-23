@@ -16,10 +16,10 @@ Scope of the sprint in the Project Plan:
 
 State of the project:
 
-- Merged since the last meeting, backend: listing CRUD ([#66](https://github.com/itu-itis23-baranr22/GetIn/issues/66)), school email verification and participation ([#76](https://github.com/itu-itis23-baranr22/GetIn/issues/76)), profile and interests ([#67](https://github.com/itu-itis23-baranr22/GetIn/issues/67)), account deletion ([#68](https://github.com/itu-itis23-baranr22/GetIn/issues/68)), notifications ([#71](https://github.com/itu-itis23-baranr22/GetIn/issues/71)), message board ([#72](https://github.com/itu-itis23-baranr22/GetIn/issues/72)), moderation API ([#78](https://github.com/itu-itis23-baranr22/GetIn/issues/78)), natural-language extraction ([#89](https://github.com/itu-itis23-baranr22/GetIn/issues/89)), recommendations ([#90](https://github.com/itu-itis23-baranr22/GetIn/issues/90)), search ([#97](https://github.com/itu-itis23-baranr22/GetIn/issues/97)).
-- Merged since the last meeting, clients: web UI stack ([#77](https://github.com/itu-itis23-baranr22/GetIn/issues/77)), mobile navigation ([#82](https://github.com/itu-itis23-baranr22/GetIn/issues/82)), web auth and profile ([#91](https://github.com/itu-itis23-baranr22/GetIn/issues/91)).
+- Merged since the last meeting, backend: listing CRUD ([#66](https://github.com/itu-itis23-baranr22/GetIn/pull/66)), school email verification and participation ([#76](https://github.com/itu-itis23-baranr22/GetIn/pull/76)), profile and interests ([#67](https://github.com/itu-itis23-baranr22/GetIn/pull/67)), account deletion ([#68](https://github.com/itu-itis23-baranr22/GetIn/pull/68)), notifications ([#71](https://github.com/itu-itis23-baranr22/GetIn/pull/71)), message board ([#72](https://github.com/itu-itis23-baranr22/GetIn/pull/72)), moderation API ([#78](https://github.com/itu-itis23-baranr22/GetIn/pull/78)), natural-language extraction ([#89](https://github.com/itu-itis23-baranr22/GetIn/pull/89)), recommendations ([#90](https://github.com/itu-itis23-baranr22/GetIn/pull/90)), search ([#97](https://github.com/itu-itis23-baranr22/GetIn/pull/97)).
+- Merged since the last meeting, clients: web UI stack ([#77](https://github.com/itu-itis23-baranr22/GetIn/pull/77)), mobile navigation ([#82](https://github.com/itu-itis23-baranr22/GetIn/pull/82)), web auth and profile ([#91](https://github.com/itu-itis23-baranr22/GetIn/pull/91)).
 - Requirements Analysis v1.0 was released on 29 Nov.
-- The first release to production ([#94](https://github.com/itu-itis23-baranr22/GetIn/issues/94)) was merged the same evening. The web client, API and database went live.
+- The first release to production ([#94](https://github.com/itu-itis23-baranr22/GetIn/pull/94)) was merged the same evening. The web client, API and database went live.
 
 ## Sprint review: 2026-12-09
 
@@ -52,7 +52,7 @@ Written from the project record (issues, pull requests and documents).
 **What went well**
 
 - Most of the backend was finished, and the moderation API ([#51](https://github.com/itu-itis23-baranr22/GetIn/issues/51)) was ready one sprint early.
-- The web client, API and database went live on 2 December ([#94](https://github.com/itu-itis23-baranr22/GetIn/issues/94)).
+- The web client, API and database went live on 2 December ([#94](https://github.com/itu-itis23-baranr22/GetIn/pull/94)).
 
 **What to improve**
 

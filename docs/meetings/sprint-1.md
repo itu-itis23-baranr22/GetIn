@@ -28,9 +28,9 @@ State of the project:
 **Completed**
 
 - User stories with acceptance criteria ([#10](https://github.com/itu-itis23-baranr22/GetIn/issues/10)) and the prioritised product backlog ([#11](https://github.com/itu-itis23-baranr22/GetIn/issues/11)).
-- Project Plan v1.2 ([#13](https://github.com/itu-itis23-baranr22/GetIn/issues/13)), merged on 7 Nov.
+- Project Plan v1.2 ([#13](https://github.com/itu-itis23-baranr22/GetIn/pull/13)), merged on 7 Nov.
 - Requirements Specification v1.0, released on 7 Nov.
-- Monorepo structure and Docker Compose ([#16](https://github.com/itu-itis23-baranr22/GetIn/issues/16)), merged on 7 Nov and released as `project-skeleton-v1.0`.
+- Monorepo structure and Docker Compose ([#16](https://github.com/itu-itis23-baranr22/GetIn/pull/16)), merged on 7 Nov and released as `project-skeleton-v1.0`.
 
 The last three were finished on the day after the sprint ended.
 

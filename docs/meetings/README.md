@@ -31,4 +31,4 @@ Minutes of the GetIn team meetings and customer meetings (WBS-2.4, [#18](https:/
 
 ## How these minutes were written
 
-The minutes were compiled on 2026-12-23, not during the meetings. Dates, length and attendance come from the team. Sprint scope, results and carried-over work come from the Project Plan, the GitHub issues and milestones, and the merge history of `develop` and `main`. The retrospectives are based on the same record. The minutes show the state of the project at each meeting, not a word-for-word record of what was said.
+The minutes were compiled on 2026-12-23 and updated on 2026-12-24, not during the meetings. Dates, length and attendance come from the team. Sprint scope, results and carried-over work come from the Project Plan, the GitHub issues and milestones, and the merge history of `develop` and `main`. The retrospectives are based on the same record. The minutes show the state of the project at each meeting, not a word-for-word record of what was said.
