@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { costLabel, DIFFICULTIES, formatStart, type ListingSummary } from '@/lib/discover'
+import { LISTING_STATUS_LABEL } from '@/lib/listings-api'
 import { trustLabel } from '@/lib/profile'
 import { cn } from '@/lib/utils'
 
@@ -20,8 +21,20 @@ function Pill({ children, tone = 'muted' }: { children: React.ReactNode; tone?: 
   )
 }
 
-/** Keşif listesindeki ilan kartı (US-16): yalnızca ilçe gösterilir, tam nokta yok (FR-13). */
-export default function ListingCard({ listing, compact = false }: { listing: ListingSummary; compact?: boolean }) {
+/**
+ * Keşif listesindeki ilan kartı (US-16): yalnızca ilçe gösterilir, tam nokta yok (FR-13).
+ * `showStatus`: "My listings" sayfasında ilanın durumu da gösterilir (US-35).
+ */
+export default function ListingCard({
+  listing,
+  compact = false,
+  showStatus = false,
+}: {
+  listing: ListingSummary
+  compact?: boolean
+  showStatus?: boolean
+}) {
+  const active = listing.status === 'open' || listing.status === 'full'
   const { organizer } = listing
   return (
     <article
@@ -32,13 +45,18 @@ export default function ListingCard({ listing, compact = false }: { listing: Lis
         <Link to={`/listings/${listing.id}`} className="font-display text-lg font-bold hover:underline">
           {listing.title}
         </Link>
-        {listing.waitlistOnly ? (
-          <Pill tone="warn">Waitlist</Pill>
-        ) : (
-          <Pill tone="ok">
-            {listing.placesLeft} {listing.placesLeft === 1 ? 'place' : 'places'} left
-          </Pill>
-        )}
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {showStatus && <Pill>{LISTING_STATUS_LABEL[listing.status]}</Pill>}
+          {/* Kapanmış ilanda boş yer bilgisi anlamsız; keşifte yalnızca açık/dolu ilanlar gelir. */}
+          {active &&
+            (listing.waitlistOnly ? (
+              <Pill tone="warn">Waitlist</Pill>
+            ) : (
+              <Pill tone="ok">
+                {listing.placesLeft} {listing.placesLeft === 1 ? 'place' : 'places'} left
+              </Pill>
+            ))}
+        </div>
       </div>
       <p className="text-sm text-muted-foreground">
         <time dateTime={listing.startTime}>{formatStart(listing.startTime)}</time> ·{' '}
@@ -54,7 +72,9 @@ export default function ListingCard({ listing, compact = false }: { listing: Lis
             by <span className="font-semibold">{organizer.displayName}</span> ·{' '}
             {trustLabel(organizer.trust)}
           </span>
-          {organizer.verifiedStudent && <Pill>Verified student</Pill>}
+          {organizer.verifiedStudent && (
+            <Pill>Verified student · {organizer.verifiedStudent.universityName}</Pill>
+          )}
           {organizer.trust.oftenCancels && <Pill tone="warn">Often cancels</Pill>}
           {listing.club && (
             <Link to={`/clubs/${listing.club.id}`} className="hover:underline">

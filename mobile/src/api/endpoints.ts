@@ -62,6 +62,12 @@ export function updateMe(data: UpdateProfileRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>('/users/me', { method: 'PATCH', body: JSON.stringify(data) });
 }
 
+/** Hesabı siler (US-06; FR-06). Onay için şu anki şifre gerekir; yanlışsa 422 `password` alan hatası.
+ * Başarılı olunca (204) bu oturumun token'ı ve cihazın push token'ları sunucuda geçersizdir. */
+export function deleteMe(password: string): Promise<void> {
+  return apiFetch<void>('/users/me', { method: 'DELETE', body: JSON.stringify({ password }) });
+}
+
 /** Okul adresine 24 saat geçerli doğrulama linki gönderir (US-07); eski linkler geçersiz olur. */
 export function requestStudentVerification(email: string): Promise<{ email: string; expiresAt: string }> {
   return apiFetch('/users/me/student-verification', post({ email }));

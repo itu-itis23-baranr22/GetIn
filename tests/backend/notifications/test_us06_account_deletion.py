@@ -83,9 +83,9 @@ def test_fr06_the_name_disappears_from_the_notifications_of_others(
     assert response.status_code == 201, response.text
     assert act(client, ali, request["id"], "withdraw").status_code == 200
     texts = [
-        '"Yürüyüş" etkinliğine katıldı.',
-        '"Yürüyüş" panosuna yazdı.',
-        '"Yürüyüş" etkinliğinden ayrıldı.',
+        'joined "Yürüyüş".',
+        'wrote on the board of "Yürüyüş".',
+        'left "Yürüyüş".',
     ]
     assert all(f"Ali {text}" in bodies(client, ece) for text in texts)
     register_device(client, ece)

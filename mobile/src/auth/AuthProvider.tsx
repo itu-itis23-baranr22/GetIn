@@ -1,16 +1,18 @@
 import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { setAccessToken, setUnauthorizedHandler } from '../api/client';
-import { getMe, login, logout, register, updateMe } from '../api/endpoints';
+import { deleteMe, getMe, login, logout, register, updateMe } from '../api/endpoints';
 import type { CurrentUser, RegisterRequest, TokenResponse, UpdateProfileRequest } from '../api/types';
 import { Alert, Button, Loading, Screen } from '../components/ui';
-import { forgetPushToken } from '../push';
+import { discardPushToken, forgetPushToken } from '../push';
 
 type AuthValue = {
   user: CurrentUser | null;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (data: RegisterRequest) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Hesabı şifreyle onaylayıp siler (US-06) ve bu cihazdaki oturumu kapatır. Hata olursa oturum açık kalır. */
+  deleteAccount: (password: string) => Promise<void>;
   saveProfile: (data: UpdateProfileRequest) => Promise<void>;
   /** Profili sunucudan yeniden okur (ör. doğrulama linki başka cihazda açıldıktan sonra). */
   refreshUser: () => Promise<void>;
@@ -107,6 +109,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clear();
   }, [clear]);
 
+  const deleteAccount = useCallback(async (password: string) => {
+    const currentToken = token.current;
+    await deleteMe(password);
+    // İstek sürerken oturum değiştiyse (ör. 401 ile kapandıysa) yeni oturuma dokunma.
+    if (token.current !== currentToken) return;
+    discardPushToken();
+    // Token sunucuda artık geçersiz; cihazdan silinemezse bir sonraki açılışta 401 ile temizlenir.
+    await clear().catch(() => undefined);
+  }, [clear]);
+
   const saveProfile = useCallback(async (data: UpdateProfileRequest) => {
     const currentToken = token.current;
     const profile = await updateMe(data);
@@ -125,8 +137,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, signIn, signUp, signOut, saveProfile, refreshUser, updateUser }),
-    [user, signIn, signUp, signOut, saveProfile, refreshUser, updateUser],
+    () => ({ user, signIn, signUp, signOut, deleteAccount, saveProfile, refreshUser, updateUser }),
+    [user, signIn, signUp, signOut, deleteAccount, saveProfile, refreshUser, updateUser],
   );
   if (startup === 'loading') return <Screen><Loading label="Restoring session…" /></Screen>;
   if (startup === 'error') {

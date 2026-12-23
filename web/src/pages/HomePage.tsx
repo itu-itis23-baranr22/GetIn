@@ -1,12 +1,18 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import { Button } from '@/components/ui/button'
 
 export default function HomePage() {
   const { status } = useAuth()
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
 
   return (
     <section className="grid gap-6 py-16 md:py-24">
+      {notice && status === 'anonymous' && (
+        <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+          {notice}
+        </p>
+      )}
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-secondary">
         On campus this week
       </p>

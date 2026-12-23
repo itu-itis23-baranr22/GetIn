@@ -30,7 +30,7 @@ def test_us39_s1_activity_completed_and_organizer_asked_to_mark(
     reminders = [
         item
         for item in of_type(notifications(client, people, "Ece"), "activity_reminder")
-        if "Yoklama" in item["title"]
+        if item["title"] == "Mark attendance"
     ]
     assert len(reminders) == 1
     assert reminders[0]["target"]["listingId"] == current.id
@@ -39,7 +39,7 @@ def test_us39_s1_activity_completed_and_organizer_asked_to_mark(
     reminders = [
         item
         for item in of_type(notifications(client, people, "Ece"), "activity_reminder")
-        if "Yoklama" in item["title"]
+        if item["title"] == "Mark attendance"
     ]
     assert len(reminders) == 1
 

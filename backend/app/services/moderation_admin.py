@@ -313,8 +313,8 @@ def _apply_to_listing(db: Session, listing: Listing, action: str, reason: str) -
             db,
             listing.organizer_id,
             T.CONTENT_REMOVED,
-            "İlanın kaldırıldı",
-            f'"{listing.title}" bir moderatör tarafından kaldırıldı: {reason}',
+            "Your listing was removed",
+            f'A moderator removed "{listing.title}": {reason}',
             listing_id=listing.id,
         )
         for request in listing.join_requests:
@@ -327,8 +327,8 @@ def _apply_to_listing(db: Session, listing: Listing, action: str, reason: str) -
                     db,
                     request.applicant_id,
                     T.LISTING_REMOVED,
-                    "Etkinlik kaldırıldı",
-                    f'"{listing.title}" bir moderatör tarafından kaldırıldı.',
+                    "Activity removed",
+                    f'A moderator removed "{listing.title}".',
                     listing_id=listing.id,
                     join_request_id=request.id,
                 )
@@ -338,8 +338,8 @@ def _apply_to_listing(db: Session, listing: Listing, action: str, reason: str) -
             db,
             listing.organizer_id,
             T.CONTENT_RESTORED,
-            "İlanın yeniden yayında",
-            f'"{listing.title}" incelendi ve yeniden herkese gösteriliyor.',
+            "Your listing is visible again",
+            f'"{listing.title}" was reviewed and is shown to everyone again.',
             listing_id=listing.id,
         )
     listing.updated_at = clock.now()
@@ -355,8 +355,8 @@ def _apply_to_message(db: Session, message: BoardMessage, action: str, reason: s
             db,
             message.author_id,
             T.CONTENT_REMOVED,
-            "Mesajın kaldırıldı",
-            f"Panoya yazdığın bir mesaj kaldırıldı: {reason}",
+            "Your message was removed",
+            f"A message you wrote on a board was removed: {reason}",
             listing_id=message.listing_id,
         )
     else:
@@ -364,8 +364,8 @@ def _apply_to_message(db: Session, message: BoardMessage, action: str, reason: s
             db,
             message.author_id,
             T.CONTENT_RESTORED,
-            "Mesajın yeniden görünüyor",
-            "Panoya yazdığın mesaj incelendi ve diğer üyelere gösteriliyor.",
+            "Your message is visible again",
+            "Your message was reviewed and is shown to the other members again.",
             listing_id=message.listing_id,
         )
 
@@ -382,8 +382,8 @@ def _apply_to_bio(db: Session, user: User, action: str, reason: str) -> None:
             db,
             user.id,
             T.CONTENT_REMOVED,
-            "Bio'n kaldırıldı",
-            f"Profilindeki bio bir moderatör tarafından kaldırıldı: {reason}",
+            "Your bio was removed",
+            f"A moderator removed the bio on your profile: {reason}",
         )
     else:
         user.bio_status = BioStatus.VISIBLE
@@ -391,8 +391,8 @@ def _apply_to_bio(db: Session, user: User, action: str, reason: str) -> None:
             db,
             user.id,
             T.CONTENT_RESTORED,
-            "Bio'n yeniden görünüyor",
-            "Profilindeki bio incelendi ve diğer kullanıcılara gösteriliyor.",
+            "Your bio is visible again",
+            "The bio on your profile was reviewed and is shown to other users again.",
         )
 
 
@@ -525,8 +525,8 @@ def decide_club_request(
             db,
             requester_id,
             T.CLUB_REQUEST_DECIDED,
-            "Kulüp başvurun onaylandı",
-            f'"{club.name}" onaylandı; artık kulübün yöneticisisin.',
+            "Club request approved",
+            f'"{club.name}" was approved. You are now its administrator.',
             club_id=club.id,
         )
     else:
@@ -536,8 +536,8 @@ def decide_club_request(
                 db,
                 requester_id,
                 T.CLUB_REQUEST_DECIDED,
-                "Kulüp başvurun reddedildi",
-                f'"{club.name}" başvurusu reddedildi: {reason}',
+                "Club request rejected",
+                f'Your request for "{club.name}" was rejected: {reason}',
                 club_id=club.id,
             )
     club.decided_at = now
@@ -662,8 +662,8 @@ def suspend(
             db,
             user.id,
             T.ACCOUNT_BANNED,
-            "Hesabın kapatıldı",
-            f"Hesabın kalıcı olarak kapatıldı: {reason}",
+            "Your account was closed",
+            f"Your account was closed permanently: {reason}",
         )
     else:
         if until is None:
@@ -678,9 +678,8 @@ def suspend(
             db,
             user.id,
             T.ACCOUNT_SUSPENDED,
-            "Hesabın askıya alındı",
-            f"Hesabın {until.astimezone(ISTANBUL).strftime('%d.%m.%Y %H:%M')} "
-            f"tarihine kadar askıya alındı: {reason}",
+            "Your account was suspended",
+            f"Your account is suspended until {notices.format_time(until)}: {reason}",
         )
     user.suspension_reason = reason
     # Mevcut oturumlar kapanır (aynı mekanizma şifre sıfırlamada da kullanılıyor).
@@ -765,8 +764,8 @@ def reinstate(db: Session, moderator: User, user_id: uuid.UUID, reason: str) -> 
             db,
             user.id,
             T.ACCOUNT_REINSTATED,
-            "Hesabın yeniden açıldı",
-            "Hesabın yeniden kullanıma açıldı; giriş yapabilirsin.",
+            "Your account was reinstated",
+            "Your account is active again. You can sign in.",
         )
     record_action(db, moderator, "reinstate", "user", user.id, reason)
     db.commit()

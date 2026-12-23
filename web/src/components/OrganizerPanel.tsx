@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { formatStart } from '@/lib/listing-form'
-import type { ListingDetail } from '@/lib/listings-api'
+import type { ListingDetail, UserSummary } from '@/lib/listings-api'
 import {
   approveJoinRequest,
   getListingJoinRequests,
@@ -28,11 +28,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
-function Person({ id, name }: { id: string; name: string }) {
+/** Profil bağlantılı ad; sık iptal edenlerde uyarı rozetiyle (FR-54.1, US-42). */
+function Person({ user }: { user: UserSummary }) {
   return (
-    <Link to={`/users/${id}`} className="font-medium underline-offset-4 hover:underline">
-      {name}
-    </Link>
+    <>
+      <Link to={`/users/${user.id}`} className="font-medium underline-offset-4 hover:underline">
+        {user.displayName}
+      </Link>
+      {user.trust.oftenCancels && (
+        <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
+          Often cancels
+        </span>
+      )}
+    </>
   )
 }
 
@@ -123,8 +131,8 @@ export default function OrganizerPanel({
                   .filter((r) => r.status === 'pending')
                   .map((request) => (
                     <li key={request.id} className="grid gap-2 border-b pb-3 last:border-b-0">
-                      <span className="text-sm">
-                        <Person id={request.applicant.id} name={request.applicant.displayName} />{' '}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                        <Person user={request.applicant} />
                         <span className="text-xs text-muted-foreground">
                           · {formatStart(request.createdAt)}
                         </span>
@@ -179,7 +187,7 @@ export default function OrganizerPanel({
                       {request.waitlistPosition && (
                         <span className="text-muted-foreground">#{request.waitlistPosition}</span>
                       )}
-                      <Person id={request.applicant.id} name={request.applicant.displayName} />
+                      <Person user={request.applicant} />
                       {request.status === 'offered' && request.offer && (
                         <span className="text-xs text-muted-foreground">
                           · place offered until {formatStart(request.offer.expiresAt)}
@@ -215,7 +223,7 @@ export default function OrganizerPanel({
                 {current.participants.map((participant) => (
                   <li key={participant.joinRequestId} className="grid gap-2 text-sm">
                     <span className="flex flex-wrap items-center gap-2">
-                      <Person id={participant.user.id} name={participant.user.displayName} />
+                      <Person user={participant.user} />
                       {participant.promotedFromWaitlist && (
                         <span className="text-xs text-muted-foreground">· from the waitlist</span>
                       )}

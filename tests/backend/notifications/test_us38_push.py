@@ -41,7 +41,7 @@ def test_us22_s2_push_on_approval(client, people, session_factory, push):
 
     message = push.sent[0]
     assert message.tokens == ["ExponentPushToken[abc]"]
-    assert message.title == "İsteğin onaylandı"
+    assert message.title == "Request approved"
     assert message.data["type"] == "join_request_approved"
     assert message.data["joinRequestId"] == request["id"]
     assert deliver(session_factory, push) == 0  # ikinci kez gönderilmez
@@ -165,4 +165,4 @@ def test_background_job_runs_everything(client, people, session_factory, push, m
 
     jobs.run_once(push)
 
-    assert [m.title for m in push.sent] == ["İsteğin onaylandı"]
+    assert [m.title for m in push.sent] == ["Request approved"]

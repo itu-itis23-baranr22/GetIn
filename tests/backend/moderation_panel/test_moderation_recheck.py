@@ -327,7 +327,7 @@ def test_board_message_recheck_flags_hides_queues_case_and_notifies(
     assert case["source"] == "gemini_recheck"
     assert [
         n["title"] for n in notifications(client, member) if n["type"] == "content_under_review"
-    ] == ["Mesajın incelemede"]
+    ] == ["Your message is under review"]
 
 
 def test_recheck_uses_fresh_clock_per_item_so_mid_run_poller_sees_hidden_message(
@@ -405,7 +405,7 @@ def test_bio_recheck_flags_hides_queues_case_and_notifies(
     assert case["source"] == "gemini_recheck"
     assert [
         n["title"] for n in notifications(client, author) if n["type"] == "content_under_review"
-    ] == ["Bio'n incelemede"]
+    ] == ["Your bio is under review"]
 
 
 # ───────── 3. Single pending record, edits, and deletions ─────────

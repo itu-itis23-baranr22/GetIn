@@ -66,3 +66,8 @@ export function screenFor(response: Notifications.NotificationResponse): string 
   const data = response.notification.request.content.data as { screen?: unknown } | undefined;
   return data?.screen === 'notifications' ? '/notifications' : null;
 }
+
+/** Hesap silinince yalnızca yerel kaydı unutur; sunucu cihaz token'larını hesapla birlikte siler (FR-06.1). */
+export function discardPushToken(): void {
+  registeredToken = null;
+}

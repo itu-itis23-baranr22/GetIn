@@ -7,7 +7,7 @@ const NAVBAR = 'GET /notifications?unreadOnly=true&page=1&pageSize=1'
 const page = (unreadCount: number) => ({ page: 1, pageSize: 1, totalItems: unreadCount, unreadCount, items: [] })
 
 describe('Navbar (US-22)', () => {
-  it('giriş yapmış kullanıcıya bildirim (okunmamış sayısıyla) ve "My requests" bağlantısı gösterir', async () => {
+  it('giriş yapmış kullanıcıya bildirim (okunmamış sayısıyla), "My requests" ve "My listings" bağlantıları gösterir', async () => {
     startSignedIn()
     stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
     renderApp('/profile')
@@ -17,6 +17,7 @@ describe('Navbar (US-22)', () => {
       '/notifications',
     )
     expect(screen.getByRole('link', { name: 'My requests' })).toHaveAttribute('href', '/my-requests')
+    expect(screen.getByRole('link', { name: 'My listings' })).toHaveAttribute('href', '/my-listings')
   })
 
   it('okunmamış yoksa sayı gösterilmez', async () => {
@@ -27,12 +28,22 @@ describe('Navbar (US-22)', () => {
     expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument()
   })
 
+  it('yalnızca md ve üstünde yapışıktır; dar ekranda normal akıştadır', () => {
+    stubApi({})
+    renderApp('/')
+
+    const header = screen.getByRole('navigation', { name: 'Main navigation' }).closest('header')!
+    expect(header).toHaveClass('md:sticky')
+    expect(header).not.toHaveClass('sticky')
+  })
+
   it('ziyaretçide bu bağlantılar yoktur ve sayı istenmez', () => {
     const fetchMock = stubApi({})
     renderApp('/')
 
     expect(screen.queryByRole('link', { name: /Notifications/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My listings' })).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
