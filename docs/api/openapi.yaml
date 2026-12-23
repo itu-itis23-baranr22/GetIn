@@ -4800,7 +4800,7 @@ components:
           join_request_expired, join_request_waitlisted, waitlist_offer, waitlist_offer_expired,
           membership_request_received
         * `activities`: listing_changed, listing_cancelled, listing_removed, participant_left,
-          participant_removed, activity_reminder
+          participant_removed, activity_reminder, participants_needed
         * `messages`: new_message
         * `ratings`: rating_window_opened, marked_no_show, dispute_decided
         * `account`: club_request_decided, content_under_review, content_restored,
