@@ -3,13 +3,14 @@
 #54'ün tanımı: canlı sisteme karşı web ve mobilde uçtan uca senaryolar, ardından hata düzeltme.
 Bitiş koşulu: kritik senaryoların hepsi geçiyor ve engelleyici hata kalmıyor.
 
-Bu klasörde üç parça var:
+Bu klasörde dört parça var:
 
 | Parça | Ne yapar | Nerede |
 |---|---|---|
 | Smoke | Her deploy'dan sonra birkaç saniyede: API, veritabanı, web ve CORS ayakta mı | [`../smoke/`](../smoke/README.md) |
 | API senaryoları | Requirements Spec'teki kabul senaryolarını (US-xx-Sy) canlı API'ye gerçek HTTP istekleriyle dener | [`api/scenarios.py`](api/scenarios.py) |
 | Web senaryoları | Playwright ile gerçek tarayıcıda; masaüstü ve telefon ekranında | [`web/`](web/) |
+| Claude in Chrome senaryoları | Playwright'in kapsamadığı ilan, katılım, pano, puanlama, kulüp, moderasyon ve hesap silme akışları; Claude in Chrome'a yapıştırılan istemler | [`chrome/`](chrome/README.md) |
 
 Kaynak: Requirements Analysis PR'ındaki (#87) `tests/features/*.feature` dosyaları. Oradaki
 senaryoların tamamı backend testlerinde tek tek var (`tests/backend/**/test_usXX_*`). Buradaki
