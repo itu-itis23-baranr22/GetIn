@@ -138,5 +138,10 @@ describe('RegisterPage privacy notice', () => {
 
     expect(screen.getByRole('heading', { name: 'Privacy notice' })).toBeInTheDocument()
     expect(screen.getByText(/do not store your date of birth/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Moderators can read the messages of an activity board while they review a report or flagged content from that board.',
+      ),
+    ).toBeInTheDocument()
   })
 })
