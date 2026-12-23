@@ -27,9 +27,15 @@ function serverTime(): string {
   return `${time}.000123+03:00`
 }
 
+/** Silme süresi (#164, BOARD_DELETE_WINDOW_HOURS=3). */
+const WINDOW_MS = 3 * 60 * 60 * 1000
+const WINDOW_PASSED = 'You can delete a message only within 3 hours after sending it.'
+
 /** app/api/routers/board.py'nin davranışı: `after`, `changedSince`, `syncedAt`, `limit`. */
 class FakeBoard {
   stored: BoardMessage[] = []
+  /** Mesajın gönderildiği an (istemci saatiyle); silme süresi buradan başlar. */
+  sentAt = new Map<string, number>()
   role = 'participant'
   calls: { method: string; path: string; query: URLSearchParams }[] = []
   /** Bir istek için sahte yanıt; `undefined` dönerse normal davranış sürer. */
@@ -37,7 +43,12 @@ class FakeBoard {
     () => undefined
   viewer = ME
 
-  add(body: string, author: { id: string; displayName: string } | null = MERT, extra: Partial<BoardMessage> = {}) {
+  add(
+    body: string,
+    author: { id: string; displayName: string } | null = MERT,
+    extra: Partial<BoardMessage> = {},
+    sentAgoMs = 0,
+  ) {
     const now = serverTime()
     const message: BoardMessage = {
       id: `m${this.stored.length + 1}`,
@@ -47,10 +58,25 @@ class FakeBoard {
       deleted: false,
       createdAt: now,
       updatedAt: now,
+      canDelete: false,
+      deletableUntil: null,
       ...extra,
     }
     this.stored.push(message)
+    this.sentAt.set(message.id, Date.now() - sentAgoMs)
     return message
+  }
+
+  /** board_service.deletion_rights: organizatör süresiz, yazar süre içinde silebilir. */
+  private rights(message: BoardMessage): Pick<BoardMessage, 'canDelete' | 'deletableUntil'> {
+    const organizer = this.role === 'organizer'
+    if (message.deleted || (message.author?.id !== this.viewer.id && !organizer)) {
+      return { canDelete: false, deletableUntil: null }
+    }
+    if (organizer) return { canDelete: true, deletableUntil: null }
+    const until = this.sentAt.get(message.id)! + WINDOW_MS
+    if (Date.now() >= until) return { canDelete: false, deletableUntil: null }
+    return { canDelete: true, deletableUntil: new Date(until).toISOString() }
   }
 
   change(message: BoardMessage, patch: Partial<BoardMessage>) {
@@ -68,7 +94,7 @@ class FakeBoard {
     const readable =
       !message.deleted &&
       (message.moderationStatus === 'visible' || (message.moderationStatus === 'under_review' && own))
-    return { ...message, body: readable ? message.body : null }
+    return { ...message, body: readable ? message.body : null, ...this.rights(message) }
   }
 
   private list(query: URLSearchParams) {
@@ -110,6 +136,7 @@ class FakeBoard {
       if (message.author?.id !== this.viewer.id && this.role !== 'organizer') {
         return problem(403, 'FORBIDDEN', 'You can only delete your own messages.')
       }
+      if (!this.rights(message).canDelete) return problem(403, 'DELETE_WINDOW_PASSED', WINDOW_PASSED)
       this.remove(message)
       return new Response(null, { status: 204 })
     }
@@ -351,6 +378,72 @@ describe('US-37: mesaj silme', () => {
 
     await waitFor(() => expect(screen.queryByText('gone')).not.toBeInTheDocument())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('#164: silme süresi', () => {
+  it('süre içindeki kendi mesajımda silme düğmesi var ve silebilirim', async () => {
+    board.add('recent', ME, {}, WINDOW_MS - 60_000)
+    await openBoard()
+
+    await user.click(deleteIn('recent')!)
+
+    await waitFor(() => expect(screen.queryByText('recent')).not.toBeInTheDocument())
+    expect(board.stored[0]!.deleted).toBe(true)
+  })
+
+  it('süresi dolmuş kendi mesajımda silme düğmesi yok', async () => {
+    board.add('old', ME, {}, WINDOW_MS + 60_000)
+    await openBoard()
+
+    expect(screen.getByText('old')).toBeInTheDocument()
+    expect(deleteIn('old')).toBeNull()
+  })
+
+  it('süre sayfa açıkken dolarsa düğme tam sınırda kendiliğinden kalkar', async () => {
+    board.add('ticking', ME)
+    await openBoard()
+    const until = board.sentAt.get('m1')! + WINDOW_MS
+
+    // Sahte saat gerçek zamanla da ilerlediği için sınırdan 1 sn önce bakılır; tam sınır
+    // (deletableUntil hariç) board-api.test.ts'te birim testiyle denetlenir.
+    await act(() => vi.advanceTimersByTimeAsync(until - Date.now() - 1000))
+    expect(deleteIn('ticking')).not.toBeNull()
+
+    await act(() => vi.advanceTimersByTimeAsync(until - Date.now()))
+    expect(deleteIn('ticking')).toBeNull()
+    expect(screen.getByText('ticking')).toBeInTheDocument()
+  })
+
+  it('organizatör süreden bağımsız her mesajı silebilir (deletableUntil null)', async () => {
+    board.role = 'organizer'
+    board.add('ancient', MERT, {}, 10 * WINDOW_MS)
+    board.add('own old', ME, {}, 10 * WINDOW_MS)
+    await openBoard()
+
+    expect(deleteIn('ancient')).not.toBeNull()
+    expect(deleteIn('own old')).not.toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(WINDOW_MS))
+    expect(deleteIn('ancient')).not.toBeNull()
+
+    await user.click(deleteIn('ancient')!)
+    await waitFor(() => expect(screen.queryByText('ancient')).not.toBeInTheDocument())
+  })
+
+  it('sunucu 403 DELETE_WINDOW_PASSED dönerse mesajını gösterir ve düğmeyi kaldırır', async () => {
+    board.add('late', ME, {}, WINDOW_MS - 60_000)
+    await openBoard()
+    // İstemci saati geride kalmış gibi: düğme görünürken sunucu süreyi dolmuş sayar.
+    board.intercept = (method) =>
+      method === 'DELETE' ? problem(403, 'DELETE_WINDOW_PASSED', WINDOW_PASSED) : undefined
+
+    await user.click(deleteIn('late')!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(WINDOW_PASSED)
+    expect(deleteIn('late')).toBeNull()
+    expect(screen.getByText('late')).toBeInTheDocument()
+    // Pano kapanmaz, yazmaya devam edilir.
+    expect(screen.getByLabelText('Write a message')).toBeInTheDocument()
   })
 })
 

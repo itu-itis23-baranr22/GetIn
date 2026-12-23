@@ -202,6 +202,9 @@ describe('ListingDetailPage', () => {
               deleted: false,
               createdAt: '2026-12-04T11:00:00+03:00',
               updatedAt: '2026-12-04T11:00:00+03:00',
+              // #164: organizatör süresiz siler.
+              canDelete: true,
+              deletableUntil: null,
             },
           ],
         }),
