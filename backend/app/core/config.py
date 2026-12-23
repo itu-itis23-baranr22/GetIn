@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     expo_push_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
     expo_push_access_token: SecretStr | None = None
 
+    # Pano mesajı silme süresi (FR-32, US-37, #164). Yazar mesajını gönderdikten sonra bu kadar
+    # saat silebilir. Organizatör `board_organizer_deletes_anytime` açıkken her mesajı süresiz
+    # siler; kapalıyken kendi mesajları dahil aynı süre ona da uygulanır. PO kararı kesinleşene
+    # kadar ikisi de ayardan okunur.
+    board_delete_window_hours: int = Field(default=3, gt=0)
+    board_organizer_deletes_anytime: bool = True
+
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
 
@@ -110,6 +117,8 @@ class Settings(BaseSettings):
         "embedding_timeout_seconds",
         "gemini_extraction_model",
         "extraction_timeout_seconds",
+        "board_delete_window_hours",
+        "board_organizer_deletes_anytime",
         mode="before",
     )
     @classmethod

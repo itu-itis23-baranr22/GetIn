@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import clock
+from app.core.config import get_settings
 from app.core.errors import ApiError, field_error
 from app.models.listing import Listing
 from app.models.message import BoardMessage
@@ -162,14 +163,60 @@ def post_message(
     return message
 
 
+def delete_deadline(message: BoardMessage, listing: Listing, user: User) -> datetime | None:
+    """Kullanıcının bu mesajı silebileceği son an (hariç); süresiz silebiliyorsa None.
+
+    Silme hakkının kendisine (yazar veya organizatör) `may_delete` bakar. Süre mesajın
+    gönderildiği andan (`created_at`) başlar (#164).
+    """
+    settings = get_settings()
+    if listing.organizer_id == user.id and settings.board_organizer_deletes_anytime:
+        return None
+    return message.created_at + timedelta(hours=settings.board_delete_window_hours)
+
+
+def may_delete(message: BoardMessage, listing: Listing, user: User) -> bool:
+    """FR-32: yazar kendi mesajını, organizatör panodaki her mesajı silebilir (süreden bağımsız)."""
+    return message.deleted_at is None and user.id in (message.author_id, listing.organizer_id)
+
+
+def deletion_rights(
+    message: BoardMessage, listing: Listing, user: User, now: datetime
+) -> tuple[bool, datetime | None]:
+    """Yanıttaki (canDelete, deletableUntil): şu an silebilir mi ve ne zamana kadar."""
+    if not may_delete(message, listing, user):
+        return False, None
+    until = delete_deadline(message, listing, user)
+    if until is not None and now >= until:
+        return False, None
+    return True, until
+
+
+def _window_text() -> str:
+    hours = get_settings().board_delete_window_hours
+    return f"{hours} hour" if hours == 1 else f"{hours} hours"
+
+
 def delete_message(db: Session, listing_id: uuid.UUID, message_id: uuid.UUID, user: User) -> None:
-    """FR-32, US-37: yazar kendi mesajını, organizatör panodaki her mesajı silebilir."""
+    """FR-32, US-37: yazar kendi mesajını, organizatör panodaki her mesajı silebilir.
+
+    #164: süre sınırı `delete_deadline`'da; süre geçtiyse 403 DELETE_WINDOW_PASSED.
+    """
     listing = _check_member(db.get(Listing, listing_id), user)
     message = db.get(BoardMessage, message_id)
     if message is None or message.listing_id != listing_id or message.deleted_at is not None:
         raise ApiError(404, "NOT_FOUND", "Not found", "This message does not exist.")
-    if message.author_id != user.id and listing.organizer_id != user.id:
+    if not may_delete(message, listing, user):
         raise ApiError(403, "FORBIDDEN", "Not allowed", "You can only delete your own messages.")
-    message.deleted_at = clock.now()
+    now = clock.now()
+    until = delete_deadline(message, listing, user)
+    if until is not None and now >= until:
+        raise ApiError(
+            403,
+            "DELETE_WINDOW_PASSED",
+            "Delete window passed",
+            f"You can delete a message only within {_window_text()} after sending it.",
+        )
+    message.deleted_at = now
     message.updated_at = message.deleted_at
     db.commit()
