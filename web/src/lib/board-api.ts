@@ -16,6 +16,13 @@ export interface BoardMessage {
   deleted: boolean
   createdAt: string
   updatedAt: string
+  /** Bakan kullanıcı bu mesajı yanıt anında silebilir mi (#164). */
+  canDelete: boolean
+  /**
+   * Silmenin son anı (bu an hariç). `canDelete` true iken null ise süresiz silinebilir (organizatör).
+   * `changedSince` süresi dolan mesajı yeniden döndürmez; süre istemcide bu alanla izlenir.
+   */
+  deletableUntil: string | null
 }
 
 export interface MessageList {
@@ -68,4 +75,21 @@ export function validateMessage(text: string): string | undefined {
   if (length === 0) return 'Write a message first.'
   if (length > MAX_MESSAGE_LENGTH) return `Message must be at most ${MAX_MESSAGE_LENGTH} characters.`
   return undefined
+}
+
+/** Mesaj `now` anında silinebilir mi (#164): `deletableUntil` dahil değildir. */
+export function isDeletable(message: BoardMessage, now: number): boolean {
+  if (!message.canDelete) return false
+  return message.deletableUntil === null || now < Date.parse(message.deletableUntil)
+}
+
+/** Henüz dolmamış en yakın silme süresi (ms); yoksa null. */
+export function nextDeleteDeadline(messages: readonly BoardMessage[], now: number): number | null {
+  let next: number | null = null
+  for (const message of messages) {
+    if (!message.canDelete || message.deletableUntil === null) continue
+    const until = Date.parse(message.deletableUntil)
+    if (until > now && (next === null || until < next)) next = until
+  }
+  return next
 }
