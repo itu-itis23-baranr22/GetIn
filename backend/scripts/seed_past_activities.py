@@ -67,7 +67,7 @@ from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
 import app.models  # noqa: E402, F401  (all tables in the metadata, for --cleanup)
 from app.core import clock  # noqa: E402
-from app.core.security import hash_password  # noqa: E402
+from app.core.security import email_fingerprint, hash_password  # noqa: E402
 from app.models.base import Base  # noqa: E402
 from app.models.category import Category, category_id_for  # noqa: E402
 from app.models.listing import (  # noqa: E402
@@ -82,7 +82,8 @@ from app.models.listing import (  # noqa: E402
 from app.models.notification import Notification  # noqa: E402
 from app.models.participation import JoinRequest, JoinRequestStatus  # noqa: E402
 from app.models.trust import Attendance, AttendanceStatus, Rating  # noqa: E402
-from app.models.user import ExperienceLevel, User, UserInterest, UserRole  # noqa: E402
+from app.models.university import UniversityDomain  # noqa: E402
+from app.models.user import BioStatus, ExperienceLevel, User, UserInterest, UserRole  # noqa: E402
 from app.schemas.common import ISTANBUL  # noqa: E402
 from app.schemas.listing import DURATION_MAX, DURATION_MIN  # noqa: E402
 from app.services import rating_service, trust_service  # noqa: E402
@@ -110,24 +111,122 @@ STAR_PATTERN = (5, 4, 5, 5, 4, 3, 5, 4, 4, 5)
 ATTENDANCE_MARKED_AFTER_END = timedelta(hours=1)
 RATED_AFTER_END = timedelta(hours=30)
 
-# Realistic Turkish names with interests (category keys); emails are seed-past-<name>@example.com.
-FAKE_PEOPLE: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Elif Yıldırım", ("hiking", "city_walks")),
-    ("Burak Şahin", ("sports", "cycling")),
-    ("Selin Aydın", ("concert", "board_games")),
-    ("Emre Koç", ("climbing", "camping")),
-    ("Zehra Öztürk", ("trips", "city_walks")),
-    ("Kerem Arslan", ("laser_tag", "sports")),
-    ("Ceren Doğan", ("hiking", "camping")),
-    ("Oğuz Çelik", ("board_games", "concert")),
-    ("İrem Kılıç", ("cycling", "trips")),
-    ("Barış Aslan", ("hiking", "climbing")),
-    ("Defne Kurt", ("city_walks", "concert")),
-    ("Tolga Özdemir", ("sports", "laser_tag")),
-    ("Gizem Polat", ("camping", "trips")),
-    ("Onur Erdoğan", ("cycling", "hiking")),
-    ("Melis Güneş", ("board_games", "city_walks")),
-    ("Yusuf Aksoy", ("concert", "sports")),
+BEG, MID, ADV = ExperienceLevel.BEGINNER, ExperienceLevel.INTERMEDIATE, ExperienceLevel.ADVANCED
+# Domain of the university that verified personas are students of. Migration 0003 adds İTÜ to
+# every database; personas of other universities stay unverified.
+VERIFIED_DOMAIN = "itu.edu.tr"
+
+
+@dataclass(frozen=True)
+class Persona:
+    """A fake participant: email seed-past-<name>@example.com, profile like a real student's."""
+
+    name: str
+    origin: str  # country and university, for the docs and the summary only
+    bio: str
+    interests: tuple[tuple[str, ExperienceLevel], ...]
+    verified: bool  # verified student of VERIFIED_DOMAIN's university
+
+
+# The first four are the demo accounts: keep their names (emails) and order. --create-participants
+# N takes the first N.
+FAKE_PEOPLE: tuple[Persona, ...] = (
+    Persona(
+        "Elif Yıldırım",
+        "Türkiye · İTÜ, Architecture",
+        "Architecture student at ITU. I sketch old buildings on city walks and try to get out "
+        "of the city for a hike most weekends.",
+        (("hiking", MID), ("city_walks", ADV), ("trips", BEG)),
+        verified=True,
+    ),
+    Persona(
+        "Burak Şahin",
+        "Türkiye · İTÜ, Mechanical Engineering",
+        "Mechanical engineering student at ITU. I play five-a-side twice a week and want to "
+        "find people to cycle along the Bosphorus with.",
+        (("sports", ADV), ("cycling", MID)),
+        verified=True,
+    ),
+    Persona(
+        "Selin Aydın",
+        "Türkiye · Boğaziçi University, Psychology",
+        "Psychology student at Boğaziçi. I host board game nights with friends and rarely say "
+        "no to a live concert.",
+        (("board_games", ADV), ("concert", MID), ("city_walks", BEG)),
+        verified=False,
+    ),
+    Persona(
+        "Emre Koç",
+        "Türkiye · Yıldız Technical University, Computer Engineering",
+        "Computer engineering student at Yıldız Technical University. I have been bouldering "
+        "for three years and would like to try more outdoor climbing and camping.",
+        (("climbing", ADV), ("camping", MID), ("hiking", MID)),
+        verified=False,
+    ),
+    Persona(
+        "Lukas Schneider",
+        "Germany · Erasmus at İTÜ, Civil Engineering",
+        "Erasmus student from Germany, studying civil engineering at ITU this year. Looking for "
+        "weekend hiking buddies; English is easiest for me, but I am learning Turkish.",
+        (("hiking", ADV), ("cycling", MID), ("trips", BEG)),
+        verified=True,
+    ),
+    Persona(
+        "Lucía Fernández",
+        "Spain · exchange student at Boğaziçi University, History",
+        "Exchange student from Spain at Boğaziçi, studying history. I want to explore Istanbul's "
+        "neighbourhoods on foot and practise my Turkish along the way.",
+        (("city_walks", MID), ("concert", BEG), ("board_games", BEG)),
+        verified=False,
+    ),
+    Persona(
+        "Chiamaka Eze",
+        "Nigeria · master's student at İTÜ, Computer Science",
+        "Master's student in computer science at ITU, from Nigeria. I play volleyball and like "
+        "discovering live music venues; English works best for me, my Turkish is still basic.",
+        (("sports", MID), ("concert", MID), ("laser_tag", BEG)),
+        verified=True,
+    ),
+    Persona(
+        "Haruka Tanaka",
+        "Japan · exchange student at Sabancı University, Economics",
+        "Exchange student from Japan at Sabancı University, studying economics. I enjoy strategy "
+        "board games and short day trips. I prefer English for now.",
+        (("board_games", MID), ("trips", MID), ("city_walks", BEG), ("laser_tag", BEG)),
+        verified=False,
+    ),
+    Persona(
+        "Merve Çetin",
+        "Türkiye · Marmara University, Business Administration",
+        "Business administration student at Marmara University. I try to visit a new town "
+        "around Istanbul every month and would love some company.",
+        (("trips", MID), ("city_walks", BEG), ("camping", BEG)),
+        verified=False,
+    ),
+    Persona(
+        "Ahmet Güler",
+        "Türkiye · İTÜ, Electronics and Communication Engineering",
+        "Electronics and communication engineering student at ITU. Laser tag on Fridays, board "
+        "games when it rains.",
+        (("laser_tag", ADV), ("board_games", MID), ("sports", BEG)),
+        verified=True,
+    ),
+    Persona(
+        "Büşra Aslan",
+        "Türkiye · İTÜ, Molecular Biology and Genetics",
+        "Molecular biology and genetics student at ITU. I have camped all over the Black Sea "
+        "coast and just started climbing.",
+        (("camping", ADV), ("hiking", ADV), ("climbing", BEG)),
+        verified=True,
+    ),
+    Persona(
+        "Oğuz Çelik",
+        "Türkiye · Galatasaray University, Industrial Engineering",
+        "Industrial engineering student at Galatasaray University. Long bike rides at the "
+        "weekend, concerts during the week.",
+        (("cycling", ADV), ("concert", MID), ("trips", MID)),
+        verified=False,
+    ),
 )
 
 
@@ -406,7 +505,7 @@ def plan(db: Session, options: Options, now: datetime) -> list[Planned]:
     participant_emails = tuple(
         dict.fromkeys(
             [email.strip().lower() for email in options.participants]
-            + [fake_person_email(name) for name, _ in FAKE_PEOPLE[: options.create_participants]]
+            + [fake_person_email(p.name) for p in FAKE_PEOPLE[: options.create_participants]]
         )
     )
     no_shows = tuple(dict.fromkeys(email.strip().lower() for email in options.no_shows))
@@ -449,29 +548,45 @@ def plan(db: Session, options: Options, now: datetime) -> list[Planned]:
     return planned
 
 
+def _verified_university(db: Session) -> uuid.UUID | None:
+    return db.scalar(
+        select(UniversityDomain.university_id).where(UniversityDomain.domain == VERIFIED_DOMAIN)
+    )
+
+
 def _ensure_fake_people(db: Session, count: int, now: datetime) -> None:
-    """Like seed_demo.py: fixed id from the email, SEED_PASSWORD, interests replaced."""
+    """Like seed_demo.py: fixed id from the email, SEED_PASSWORD; the profile (bio, interests,
+    student status) is rewritten on every run. A verified persona gets the fields that
+    verification_service.confirm_verification writes, with the fingerprint of the persona's own
+    example.com address, so that no real school address is taken (FR-56.2). No link token."""
     password_hash = hash_password(seed_demo.SEED_PASSWORD)
-    for name, interests in FAKE_PEOPLE[:count]:
-        email = fake_person_email(name)
+    university = _verified_university(db)
+    if university is None and any(p.verified for p in FAKE_PEOPLE[:count]):
+        print(f"Warning: no university with the domain {VERIFIED_DOMAIN}; nobody is verified.")
+    for persona in FAKE_PEOPLE[:count]:
+        email = fake_person_email(persona.name)
         user_id = db.scalar(select(User.id).where(User.email == email)) or seed_id(email)
+        verified = persona.verified and university is not None
         db.execute(delete(UserInterest).where(UserInterest.user_id == user_id))
         db.merge(
             User(
                 id=user_id,
                 email=email,
                 password_hash=password_hash,
-                display_name=name,
+                display_name=persona.name,
+                bio=persona.bio,
+                bio_status=BioStatus.VISIBLE,
+                verified_university_id=university if verified else None,
+                student_email_hash=email_fingerprint(email) if verified else None,
+                verified_at=now - timedelta(days=20) if verified else None,
                 created_at=now - timedelta(days=30),
             )
         )
         db.flush()
-        for key in interests:
+        for key, level in persona.interests:
             db.add(
                 UserInterest(
-                    user_id=user_id,
-                    category_id=category_id_for(key),
-                    experience_level=ExperienceLevel.BEGINNER,
+                    user_id=user_id, category_id=category_id_for(key), experience_level=level
                 )
             )
     db.flush()

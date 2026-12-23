@@ -18,7 +18,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app.models  # noqa: F401  (tabloların metadata'ya kaydolması için)
 from app.core.config import get_settings
-from app.core.security import hash_password, verify_password
+from app.core.security import email_fingerprint, hash_password, verify_password
 from app.models.base import Base
 from app.models.category import Category, category_id_for
 from app.models.embedding import CategoryEmbedding, ListingEmbedding
@@ -34,7 +34,9 @@ from app.models.listing import (
 from app.models.notification import Notification
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.trust import Attendance, Rating
-from app.models.user import User, UserInterest, UserRole
+from app.models.university import University, UniversityDomain, university_id_for
+from app.models.user import BioStatus, ExperienceLevel, User, UserInterest, UserRole
+from app.models.verification import StudentVerificationRequest
 from app.recommendations import DEFAULT_CATEGORIES
 from app.services import rating_service, trust_service
 
@@ -47,6 +49,7 @@ ORGANIZER = "organizer@itu.edu.tr"
 PARTICIPANT = "participant@itu.edu.tr"
 OTHER = "real-user@example.com"  # a real account on example.com, not a seed address
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+ITU = university_id_for("itu")
 
 
 @pytest.fixture(autouse=True)
@@ -103,8 +106,8 @@ def _postgres():
 
 @pytest.fixture(params=["sqlite", "postgresql"])
 def database(request, tmp_path, monkeypatch):
-    """(sessionmaker, url) of a database with categories and three real accounts;
-    DATABASE_URL points to it."""
+    """(sessionmaker, url) of a database with categories, İTÜ (as migration 0003 adds it) and
+    three real accounts; DATABASE_URL points to it."""
     source = _sqlite(tmp_path) if request.param == "sqlite" else _postgres()
     url, engine = next(source)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -118,6 +121,9 @@ def database(request, tmp_path, monkeypatch):
                     description=category.description,
                 )
             )
+        db.add(University(id=ITU, name="İstanbul Teknik Üniversitesi"))
+        db.flush()
+        db.add(UniversityDomain(domain="itu.edu.tr", university_id=ITU))
         for email, name in (
             (ORGANIZER, "Ada Organizer"),
             (PARTICIPANT, "Can Participant"),
@@ -273,7 +279,8 @@ def test_running_again_adds_activities_and_reuses_fake_participants(database):
             db.scalar(select(func.count()).select_from(User).where(User.email.like("seed-past-%")))
             == 2
         )
-        assert db.scalar(select(func.count()).select_from(UserInterest)) == 4
+        expected = sum(len(p.interests) for p in script.FAKE_PEOPLE[:2])
+        assert db.scalar(select(func.count()).select_from(UserInterest)) == expected
 
 
 # ───────── refusals ─────────
@@ -601,3 +608,110 @@ def test_cleanup_deletes_seeded_attendance_and_ratings_but_keeps_real_ones(datab
         (mark,) = db.scalars(select(Attendance)).all()
         assert mark.listing_id == real_listing
         assert trust_service.trust_of(db, db.get(User, organizer.id), NOW).rating_count == 0
+
+
+# ───────── personas ─────────
+
+CATEGORY_KEYS = {category.category_id for category in DEFAULT_CATEGORIES}
+
+
+def test_personas_are_twelve_with_the_demo_accounts_first():
+    emails = [script.fake_person_email(p.name) for p in script.FAKE_PEOPLE]
+    assert len(script.FAKE_PEOPLE) == 12 == len(set(emails))
+    assert emails[:4] == [
+        "seed-past-elif-yildirim@example.com",
+        "seed-past-burak-sahin@example.com",
+        "seed-past-selin-aydin@example.com",
+        "seed-past-emre-koc@example.com",
+    ]
+    for persona in script.FAKE_PEOPLE:
+        assert 20 <= len(persona.bio) <= 500 and persona.bio.endswith(".")
+        assert 2 <= len(persona.interests) <= 4
+        keys = [key for key, _ in persona.interests]
+        assert set(keys) <= CATEGORY_KEYS and len(keys) == len(set(keys))
+    levels = {level for p in script.FAKE_PEOPLE for _, level in p.interests}
+    assert levels == set(ExperienceLevel)
+    assert 4 <= sum(p.verified for p in script.FAKE_PEOPLE) <= 8
+
+
+def test_create_participants_writes_the_persona_profiles(database):
+    assert (
+        run("--organizer", ORGANIZER, "--create-participants", "12", "--ended-hours-ago", "2") == 0
+    )
+
+    with database() as db:
+        for persona in script.FAKE_PEOPLE:
+            account = db.scalar(
+                select(User).where(User.email == script.fake_person_email(persona.name))
+            )
+            assert account.display_name == persona.name
+            assert account.bio == persona.bio and account.bio_status is BioStatus.VISIBLE
+            interests = {
+                (i.category_id, i.experience_level)
+                for i in db.scalars(select(UserInterest).where(UserInterest.user_id == account.id))
+            }
+            assert interests == {(category_id_for(k), lvl) for k, lvl in persona.interests}
+            if persona.verified:
+                assert account.verified_university_id == ITU
+                assert account.verified_at is not None
+                assert account.student_email_hash == email_fingerprint(account.email)
+            else:
+                assert account.verified_university_id is None
+                assert account.student_email_hash is None and account.verified_at is None
+        # The persona's own example.com address is fingerprinted, never a school address, and no
+        # verification link (token) is created.
+        assert db.scalar(select(func.count()).select_from(StudentVerificationRequest)) == 0
+
+
+def test_running_again_updates_existing_persona_profiles(database):
+    email = script.fake_person_email(script.FAKE_PEOPLE[0].name)
+    with database() as db:
+        db.add(
+            User(
+                id=seed_demo.seed_id(email),
+                email=email,
+                password_hash="x" * 60,
+                display_name="Old name",
+                bio="Old bio.",
+            )
+        )
+        db.add(
+            UserInterest(
+                user_id=seed_demo.seed_id(email),
+                category_id=category_id_for("sports"),
+                experience_level=ExperienceLevel.ADVANCED,
+            )
+        )
+        db.commit()
+
+    assert (
+        run("--organizer", ORGANIZER, "--create-participants", "1", "--ended-hours-ago", "2") == 0
+    )
+
+    persona = script.FAKE_PEOPLE[0]
+    account = user(database, email)
+    assert (account.display_name, account.bio) == (persona.name, persona.bio)
+    assert account.verified_university_id == ITU
+    assert verify_password(seed_demo.SEED_PASSWORD, account.password_hash)
+    with database() as db:
+        keys = set(
+            db.scalars(
+                select(Category.key)
+                .join(UserInterest, UserInterest.category_id == Category.id)
+                .where(UserInterest.user_id == account.id)
+            )
+        )
+    assert keys == {key for key, _ in persona.interests}
+
+
+def test_without_the_university_nobody_is_verified(database, capsys):
+    with database() as db:
+        db.execute(UniversityDomain.__table__.delete())
+        db.commit()
+
+    assert (
+        run("--organizer", ORGANIZER, "--create-participants", "2", "--ended-hours-ago", "2") == 0
+    )
+
+    assert "nobody is verified" in capsys.readouterr().out
+    assert user(database, script.fake_person_email("Elif Yıldırım")).verified_university_id is None
