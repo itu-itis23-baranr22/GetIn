@@ -20,7 +20,14 @@ from app.models.notification import DisabledPushType, Notification, PushToken
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.trust import Attendance, Block, NoShowDispute, Rating
 from app.models.university import University, UniversityDomain
-from app.models.user import BioStatus, ExperienceLevel, User, UserInterest, UserRole
+from app.models.user import (
+    BioStatus,
+    ExperienceLevel,
+    User,
+    UserInterest,
+    UserPhoto,
+    UserRole,
+)
 from app.models.verification import BannedEmail, PasswordResetToken, StudentVerificationRequest
 
 __all__ = [
@@ -59,5 +66,6 @@ __all__ = [
     "UniversityDomain",
     "User",
     "UserInterest",
+    "UserPhoto",
     "UserRole",
 ]

@@ -59,7 +59,8 @@ def test_0019_is_the_single_head(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0019_moderator_board_access"]
+    # 0020 (#167) follows it; the head is checked in test_0020_user_photos.py.
+    assert script.get_revision("0020_user_photos").down_revision == "0019_moderator_board_access"
     assert script.get_revision("0019_moderator_board_access").down_revision == PREVIOUS
 
 

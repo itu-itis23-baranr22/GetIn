@@ -83,6 +83,9 @@ def update_profile(
         user.display_name = data.display_name
     if "photo_url" in sent:
         user.photo_url = str(data.photo_url) if data.photo_url is not None else None
+        # #167: adres (veya null) gönderen kullanıcı yüklenmiş fotoğrafını değiştirmiş olur;
+        # aksi hâlde yüklenmiş fotoğraf adresin önüne geçerdi.
+        user.photo = None
     if bio_changed:
         _set_bio(db, user, data.bio, flagged=bio_flagged)
     if data.interests is not None:

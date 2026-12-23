@@ -412,6 +412,132 @@ paths:
                         code: missing
                         message: Field required
 
+  /users/me/photo:
+    put:
+      tags: [users]
+      operationId: uploadProfilePhoto
+      summary: Upload or replace my profile photo
+      description: |
+        **FR:** FR-04. #167. JPEG or PNG, at most 5 MB, as `multipart/form-data` with the field
+        `file`. The type is read from the image itself (file name and part `Content-Type` are not
+        trusted). The server applies the EXIF orientation, removes all metadata (EXIF, GPS),
+        crops the centre square and stores a 256×256 JPEG. An older `photoUrl` address is
+        removed. Larger bodies are not read to the end.
+      x-requirements: [FR-04]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG or PNG image, at most 5 MB.
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: My profile with the new `photoUrl`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Not a JPEG or PNG, a broken image, no `file` field, or larger than 5 MB (`VALIDATION_FAILED`, field `file`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                notAnImage:
+                  summary: A text file named photo.jpg, a GIF, or a broken image
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me/photo
+                    errors:
+                      - field: file
+                        code: value_error
+                        message: Upload a JPEG or PNG image.
+                tooLarge:
+                  summary: More than 5 MB
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me/photo
+                    errors:
+                      - field: file
+                        code: value_error
+                        message: The photo can be at most 5 MB.
+    delete:
+      tags: [users]
+      operationId: deleteProfilePhoto
+      summary: Delete my profile photo
+      description: '**FR:** FR-04. #167. Deletes the uploaded photo and any older `photoUrl` address; `photoUrl` becomes `null`. Idempotent.'
+      x-requirements: [FR-04]
+      responses:
+        '204':
+          description: Deleted (or there was no photo).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/{userId}/photo:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [users]
+      operationId: getProfilePhoto
+      summary: Get a user's profile photo
+      description: |
+        **FR:** FR-04, FR-53. #167. No sign-in needed, so `<img src>` works with the `photoUrl`
+        as is. 404 if the user does not exist, deleted their account or has no uploaded photo.
+        The `v` query parameter of `photoUrl` only makes the address change with the photo; it
+        is not checked. Send `If-None-Match` with the `ETag` to get 304.
+      x-requirements: [FR-04, FR-53]
+      security: []
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: Version from `photoUrl` (ignored by the server).
+          schema:
+            type: string
+            examples: [9f86d081884c]
+      responses:
+        '200':
+          description: The photo, 256×256 JPEG.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                examples: ['public, max-age=86400']
+            ETag:
+              description: The sha256 of the image (hex), in quotes.
+              schema:
+                type: string
+                examples: ['"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"']
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Not modified (`If-None-Match` matched the `ETag`).
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /users/{userId}:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -3486,7 +3612,11 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
-          examples: [https://cdn.example.com/avatars/deniz.jpg]
+          description: |
+            Uploaded photo (#167): `{PUBLIC_API_URL}/api/v1/users/{id}/photo?v=<first 12 hex of
+            its sha256>`; the `v` part changes with every new photo. Without an uploaded photo, an
+            address set with `PATCH /users/me` (older accounts), or `null`.
+          examples: ['https://getin-api.onrender.com/api/v1/users/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/photo?v=9f86d081884c']
         verifiedStudent:
           oneOf:
             - $ref: '#/components/schemas/VerifiedStudentBadge'
@@ -3507,7 +3637,11 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
-          examples: [https://cdn.example.com/avatars/deniz.jpg]
+          description: |
+            Uploaded photo (#167): `{PUBLIC_API_URL}/api/v1/users/{id}/photo?v=<first 12 hex of
+            its sha256>`; the `v` part changes with every new photo. Without an uploaded photo, an
+            address set with `PATCH /users/me` (older accounts), or `null`.
+          examples: ['https://getin-api.onrender.com/api/v1/users/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/photo?v=9f86d081884c']
         bio:
           type: [string, 'null']
           description: '`null` while the bio is under review (FR-45).'
@@ -3553,7 +3687,11 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
-          examples: [https://cdn.example.com/avatars/deniz.jpg]
+          description: |
+            Uploaded photo (#167): `{PUBLIC_API_URL}/api/v1/users/{id}/photo?v=<first 12 hex of
+            its sha256>`; the `v` part changes with every new photo. Without an uploaded photo, an
+            address set with `PATCH /users/me` (older accounts), or `null`.
+          examples: ['https://getin-api.onrender.com/api/v1/users/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/photo?v=9f86d081884c']
         bio:
           type: [string, 'null']
           examples: [Hafta sonları doğa yürüyüşü ve bouldering.]
@@ -3592,7 +3730,9 @@ components:
           type: [string, 'null']
           format: uri
           maxLength: 2083
-          description: Photo upload is decided in the Software Design Report; for now a URL.
+          description: |
+            Still accepted for now (#167). Sending it (an address or `null`) also deletes an
+            uploaded photo. New clients upload with `PUT /users/me/photo`.
           examples: [https://cdn.example.com/avatars/deniz-2.jpg]
         bio:
           type: [string, 'null']

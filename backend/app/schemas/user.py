@@ -8,6 +8,7 @@ from pydantic import EmailStr, Field, HttpUrl, field_validator, model_validator
 
 from app.models.user import BioStatus, ExperienceLevel, User, UserInterest, UserRole
 from app.schemas.common import CamelModel, IstanbulDateTime
+from app.services.photo_service import photo_url
 
 MAX_DISPLAY_NAME_LENGTH = 60
 MAX_BIO_LENGTH = 500
@@ -96,7 +97,7 @@ class CurrentUser(CamelModel):
             id=user.id,
             email=user.email,
             display_name=user.display_name,
-            photo_url=user.photo_url,
+            photo_url=photo_url(user),
             bio=user.bio,
             bio_status=user.bio_status,
             interests=_interests(user),
@@ -135,7 +136,7 @@ class PublicProfile(CamelModel):
         return cls(
             id=user.id,
             display_name=user.display_name,
-            photo_url=user.photo_url,
+            photo_url=photo_url(user),
             bio=user.bio if user.bio_status == BioStatus.VISIBLE else None,
             interests=_interests(user),
             verified_student=VerifiedStudentBadge.of(user),

@@ -2,10 +2,14 @@
 (US-05), okul e-postası doğrulama (#29), hesap silme (US-06) ve engelleme (US-40, #49)."""
 
 import uuid
+from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.api.club_views import club_out
 from app.api.deps import (
@@ -17,6 +21,7 @@ from app.api.deps import (
 )
 from app.api.user_views import user_summary
 from app.core.database import get_db
+from app.core.errors import validation_failed
 from app.models.club import ClubRole
 from app.models.user import User
 from app.moderation import ModerationService
@@ -33,6 +38,7 @@ from app.schemas.verification import StudentVerificationRequest
 from app.services import (
     account_service,
     club_service,
+    photo_service,
     profile_service,
     trust_service,
     verification_service,
@@ -98,6 +104,84 @@ def delete_me(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+# Dosyaya ek olarak multipart sınırları ve başlıklar için pay; gövde bundan uzunsa okunmaz.
+PHOTO_BODY_LIMIT = photo_service.MAX_BYTES + 64 * 1024
+PHOTO_REQUEST_BODY = {
+    "required": True,
+    "content": {
+        "multipart/form-data": {
+            "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {"file": {"type": "string", "format": "binary"}},
+            }
+        }
+    },
+}
+
+
+async def _limited(request: Request) -> AsyncGenerator[bytes, None]:
+    """İstek gövdesi; PHOTO_BODY_LIMIT aşılınca okumayı keser (422)."""
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > PHOTO_BODY_LIMIT:
+            raise validation_failed(photo_service.FIELD, photo_service.TOO_LARGE)
+        yield chunk
+
+
+async def _uploaded_file(request: Request) -> bytes:
+    """multipart/form-data gövdesindeki "file" alanı. Gövde, Content-Length'e ya da gerçekten
+    okunan bayt sayısına göre sınırı aşarsa daha fazlası okunmadan 422 döner."""
+    length = request.headers.get("content-length")
+    if length is not None and length.isdigit() and int(length) > PHOTO_BODY_LIMIT:
+        raise validation_failed(photo_service.FIELD, photo_service.TOO_LARGE)
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise validation_failed(photo_service.FIELD, "Send the photo as multipart/form-data.")
+    parser = MultiPartParser(request.headers, _limited(request), max_files=1, max_fields=5)
+    try:
+        form = await parser.parse()
+    except MultiPartException as exc:
+        raise validation_failed(photo_service.FIELD, "The upload could not be read.") from exc
+    try:
+        upload = form.get(photo_service.FIELD)
+        if not isinstance(upload, UploadFile):
+            raise validation_failed(photo_service.FIELD, "Choose a photo to upload.")
+        return await upload.read()
+    finally:
+        await form.close()
+
+
+@router.put(
+    "/me/photo", response_model=CurrentUser, openapi_extra={"requestBody": PHOTO_REQUEST_BODY}
+)
+async def upload_photo(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CurrentUser:
+    """Profil fotoğrafını yükler veya değiştirir (#167): JPEG veya PNG, en fazla 5 MB. Resim
+    256x256 kare JPEG'e çevrilir; EXIF dahil tüm metadata atılır."""
+    raw = await _uploaded_file(request)
+
+    def save() -> CurrentUser:
+        updated = photo_service.save(db, user, raw)
+        return CurrentUser.from_user(
+            updated,
+            pending=verification_service.pending_for(db, updated),
+            trust=trust_service.trust_of(db, updated),
+        )
+
+    return await run_in_threadpool(save)
+
+
+@router.delete("/me/photo", status_code=status.HTTP_204_NO_CONTENT)
+def delete_photo(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
+    """Yüklenmiş fotoğrafı (ve eski usul photoUrl'yi) siler; photoUrl null olur. Idempotent."""
+    photo_service.remove(db, user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/me/blocks", response_model=UserSummaryPage)
 def list_blocked_users(
     page: int = Query(default=1, ge=1),
@@ -149,6 +233,27 @@ def get_public_profile(
         trust=trust_service.trust_of(db, profile),
         is_blocked_by_me=trust_service.blocked_by(db, viewer.id, profile.id),
     )
+
+
+@router.get(
+    "/{userId}/photo",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}, "description": "The profile photo."}},
+)
+def get_photo(
+    user_id: Annotated[uuid.UUID, Path(alias="userId")],
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Profil fotoğrafı (#167). Oturum gerekmez: <img> etiketleri token gönderemez. Adres sha256
+    ile sürümlendiği için bir gün önbelleğe alınabilir; ETag ile koşullu istek 304 alır."""
+    photo = photo_service.public_photo(db, user_id)
+    headers = {"Cache-Control": "public, max-age=86400", "ETag": f'"{photo.sha256}"'}
+    if headers["ETag"] in {
+        tag.strip() for tag in request.headers.get("if-none-match", "").split(",")
+    }:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=photo.data, media_type=photo.content_type, headers=headers)
 
 
 @router.put("/{userId}/block", status_code=status.HTTP_204_NO_CONTENT)
