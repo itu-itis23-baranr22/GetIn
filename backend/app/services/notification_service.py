@@ -243,23 +243,55 @@ def listing_changed(db: Session, listing: Listing) -> None:
         )
 
 
-def listing_cancelled(db: Session, listing: Listing) -> int:
-    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner."""
-    affected = [
-        r
-        for r in listing.join_requests
-        if r.status
-        in (JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED)
-    ]
+def listing_cancelled(db: Session, listing: Listing, too_few: int | None = None) -> int:
+    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner.
+
+    `too_few`: en az katılımcı sayısına ulaşılmadığı için sistemin iptali (#171); sayılan kişi
+    sayısıdır. Bu durumda bekleyen istek sahipleri ve organizatör de bildirim alır."""
+    statuses = {JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED}
+    if too_few is not None:
+        statuses.add(JoinRequestStatus.PENDING)
+    affected = [r for r in listing.join_requests if r.status in statuses]
+    if too_few is None:
+        body = f'"{listing.title}" ({_when(listing)}) was cancelled.'
+    else:
+        body = (
+            f'"{listing.title}" ({_when(listing)}) was cancelled because not enough people joined.'
+        )
     for request in affected:
-        _for_request(
+        _for_request(db, request, T.LISTING_CANCELLED, "Activity cancelled", body)
+    if too_few is not None:
+        notify(
             db,
-            request,
+            listing.organizer_id,
             T.LISTING_CANCELLED,
             "Activity cancelled",
-            f'"{listing.title}" ({_when(listing)}) was cancelled.',
+            f'Your activity "{listing.title}" ({_when(listing)}) was cancelled automatically: '
+            f"{too_few} of the {listing.min_participants} people needed had joined 3 hours "
+            "before the start.",
+            listing_id=listing.id,
         )
     return len(affected)
+
+
+def participants_needed(db: Session, listing: Listing, count: int) -> None:
+    """#171: başlangıca 24 saat kala en az katılımcı sayısına ulaşılmadıysa organizatöre (bir
+    kez)."""
+    key = f"participants-needed:{listing.id}"
+    if db.scalar(select(Notification.id).where(Notification.dedup_key == key)):
+        return
+    missing = listing.min_participants - count
+    notify(
+        db,
+        listing.organizer_id,
+        T.PARTICIPANTS_NEEDED,
+        "More participants needed",
+        f'"{listing.title}" ({_when(listing)}) needs {missing} more '
+        f"participant{'' if missing == 1 else 's'}. If fewer than {listing.min_participants} "
+        "people have joined 3 hours before the start, it is cancelled automatically.",
+        listing_id=listing.id,
+        dedup_key=key,
+    )
 
 
 def content_under_review(db: Session, listing: Listing) -> None:

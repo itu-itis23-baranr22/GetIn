@@ -1,6 +1,8 @@
 """Arka plan görevi (#42): uygulama çalışırken düzenli aralıklarla zamana bağlı işleri yapar.
 
 * Süresi dolan teklifler ve başlayan ilanlardaki bekleyen istekler (FR-25, US-18-S7)
+* En az katılımcı sayısına ulaşmayan ilanların uyarısı ve iptali (#171;
+  services/min_participants.py)
 * Etkinlik hatırlatmaları (FR-29)
 * Biten ilanların tamamlanması, yoklama ve puanlama penceresi bildirimleri (FR-33, FR-34, #49)
 * Bekleyen push bildirimleri ve yeniden denemeler (FR-28, US-22-S4)
@@ -27,6 +29,7 @@ from app.moderation import TextClassifier, build_classifier
 from app.recommendations import Embedder, build_embedder
 from app.services import (
     listing_embeddings,
+    min_participants,
     moderation_recheck,
     notification_service,
     participation_service,
@@ -53,6 +56,10 @@ def run_once(
         (
             "refresh listings",
             lambda db: participation_service.refresh_due_listings(db, clock.now()),
+        ),
+        (
+            "minimum participants",
+            lambda db: min_participants.process_due(db, clock.now()),
         ),
         ("reminders", lambda db: notification_service.send_reminders(db, clock.now())),
         ("ratings", lambda db: rating_service.process_due(db, clock.now())),

@@ -91,6 +91,7 @@ Yeni bir model eklediğinizde `app/models/__init__.py`'ye de import edin, yoksa 
 | `0014_ratings_trust` | Yoklama, puanlar, engelleme ve no-show itirazları (#49) |
 | `0015_push_deliveries` | Cihaz bazında Expo gönderimleri ve receipt takibi (#42) |
 | `0016_moderation_recheck` | `pending_moderation_checks` (atomik ayırma kirası dahil), `moderation_cases.source` güncellemesi ve genişletilen varsayılan anahtar kelimeler (#112) |
+| `0018_min_participants` | `listings.min_participants`, `listings.cancelled_by_system`, bildirim türü `participants_needed` (#171) |
 
 Kategori kimlikleri anahtardan (`key`) `uuid5` ile türetilir
 (`app.models.category.category_id_for("hiking")`), bu yüzden her veritabanında aynıdır. Kategori
