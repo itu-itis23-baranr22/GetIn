@@ -162,6 +162,28 @@ describe('ListingDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Cancel listing' })).toBeInTheDocument()
   })
 
+  it('organizatör kendi ilanını şikayet edemez', async () => {
+    await open(listing())
+    expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['onaylı katılımcı', viewerWith('participant', 'approved')],
+    ['isteği olmayan kullanıcı', othersListing()],
+  ])('%s ilanı şikayet edebilir (US-29)', async (_name, current) => {
+    await open(current)
+    expect(screen.getByRole('button', { name: 'Report listing' })).toBeInTheDocument()
+  })
+
+  it('oturumsuz ziyaretçi mesaj panosunu ve ilan şikayet düğmesini görmez', async () => {
+    stubApi({ [`GET /listings/${LISTING_ID}`]: jsonResponse(othersListing()) })
+    renderApp(`/listings/${LISTING_ID}`)
+    await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+
+    expect(screen.queryByRole('region', { name: 'Message board' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
+  })
+
   describe('mesaj panosu (US-23)', () => {
     const board = () => screen.queryByRole('region', { name: 'Message board' })
     const messageCalls = (fetchMock: ReturnType<typeof setup>) =>
