@@ -1,0 +1,19 @@
+flowchart LR
+    UT02["UT-02<br/>Participant"]
+    UT03["UT-03<br/>Organizer"]
+    subgraph S["Participation & notifications"]
+        UC09(["UC-09: Request to Join Activity"])
+        UC10(["UC-10: Review Join Requests"])
+        UC11(["UC-11: Leave Activity and Promote from Waitlist"])
+        UC12(["UC-12: Receive Notifications"])
+    end
+    UT08["UT-08<br/>Push Notification Service"]
+    UT02 --- UC09
+    UT02 --- UC11
+    UT02 --- UC12
+    UT03 --- UC10
+    UT03 --- UC11
+    UC12 --- UT08
+    UC09 -.->|«include»| UC12
+    UC10 -.->|«include»| UC12
+    UC11 -.->|«include»| UC12

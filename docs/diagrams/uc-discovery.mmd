@@ -1,0 +1,12 @@
+flowchart LR
+    UT01["UT-01<br/>Visitor"]
+    UT02["UT-02<br/>Participant"]
+    subgraph S["Discovery & recommendations"]
+        UC08(["UC-08: Discover Activities"])
+        UC16(["UC-16: Get Activity Recommendations"])
+    end
+    UT10["UT-10<br/>Map Service"]
+    UT01 --- UC08
+    UT02 --- UC08
+    UT02 --- UC16
+    UC08 --- UT10

@@ -1,0 +1,13 @@
+flowchart LR
+    UT02["UT-02<br/>Participant"]
+    UT04["UT-04<br/>Verified Student"]
+    UT05["UT-05<br/>Club Administrator"]
+    UT06["UT-06<br/>Moderator"]
+    subgraph S["Clubs"]
+        UC07(["UC-07: Manage Club and Publish Official Event"])
+        UC19(["UC-19: Review Reports and Flagged Content"])
+    end
+    UT02 --- UC07
+    UT04 --- UC07
+    UT05 --- UC07
+    UT06 --- UC19

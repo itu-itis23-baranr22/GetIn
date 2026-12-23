@@ -1,0 +1,17 @@
+flowchart LR
+    UT02["UT-02<br/>Participant"]
+    UT03["UT-03<br/>Organizer"]
+    subgraph S["Message board, ratings & trust"]
+        UC13(["UC-13: Use Activity Message Board"])
+        UC14(["UC-14: Rate Participants after Activity"])
+        UC15(["UC-15: Mark Attendance"])
+        UC17(["UC-17: Check Content Automatically"])
+    end
+    UT09["UT-09<br/>AI Language Service"]
+    UT02 --- UC13
+    UT03 --- UC13
+    UT02 --- UC14
+    UT03 --- UC14
+    UT03 --- UC15
+    UC13 -.->|«include»| UC17
+    UC17 --- UT09

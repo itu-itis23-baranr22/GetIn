@@ -1,0 +1,42 @@
+---
+config:
+  layout: elk
+---
+flowchart LR
+    U["User"]
+    D1[("D1 Users")]
+    D2[("D2 Listings")]
+    D3[("D3 Join requests")]
+    D8[("D8 Clubs and memberships")]
+    P5(("5.0<br/>Notify and<br/>communicate"))
+    P41(("4.1<br/>Check<br/>eligibility"))
+    P42(("4.2<br/>Place<br/>request"))
+    P43(("4.3<br/>Decide<br/>request"))
+    P44(("4.4<br/>Manage<br/>offers"))
+    U -->|"join request"| P41
+    P41 -->|"refusal"| U
+    D1 -->|"verification, blocks, limits"| P41
+    D8 -->|"memberships"| P41
+    D2 -->|"audience, start"| P41
+    D3 -->|"existing requests"| P41
+    P41 -->|"eligible request"| P42
+    D2 -->|"capacity, join mode"| P42
+    D3 -->|"approved count, active offers"| P42
+    P42 -->|"pending, approved or waitlisted"| D3
+    U -->|"decision"| P43
+    D2 -->|"capacity"| P43
+    D3 -->|"pending request, approved count, active offers"| P43
+    P43 -->|"status"| D3
+    U -->|"leave, confirm or decline"| P44
+    D2 -->|"capacity, start"| P44
+    D3 -->|"waitlist order, offers"| P44
+    P44 -->|"offer, approval, expiry, withdrawal"| D3
+    P42 -->|"open / full"| D2
+    P43 -->|"open / full"| D2
+    P44 -->|"open / full"| D2
+    P42 -->|"request status"| U
+    P43 -->|"request status"| U
+    P44 -->|"request status"| U
+    P42 -->|"events"| P5
+    P43 -->|"events"| P5
+    P44 -->|"events"| P5
