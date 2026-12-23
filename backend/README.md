@@ -440,7 +440,7 @@ ve maliyet `docs/ai-evaluation.md`'de, ham sonuçlar `docs/ai-evaluation/*.json`
 | `BACKGROUND_JOBS_ENABLED` | `true` | Arka plan görevi (zaman aşımları, hatırlatmalar, push) |
 | `BACKGROUND_JOBS_INTERVAL_SECONDS` | `30` | Arka plan görevinin çalışma aralığı |
 | `ACCESS_TOKEN_TTL_HOURS` | `24` | Oturum süresi (NFR-03) |
-| `BCRYPT_ROUNDS` | `12` | bcrypt maliyeti (testlerde 4) |
+| `BCRYPT_ROUNDS` | `10` | bcrypt maliyeti (testlerde 4); farklı maliyetli eski hash başarılı girişte yenilenir (#163) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8081,http://localhost:19006` | Virgülle ayrılmış izinli kaynaklar (web + Expo) |
 | `ENVIRONMENT` | `development` | |
 | `GEMINI_API_KEY` | (boş) | İçerik moderasyonu, öneriler ve açıklamadan ilan formu; boşsa moderasyon yalnızca anahtar kelime listesini, öneriler kategori yedeğini kullanır, form doldurma 503 döner |
