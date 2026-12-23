@@ -152,6 +152,9 @@ Kutu yalnızca oluşturma sayfasında var, düzenleme sayfasında yok.
   değişince yeniden yüklenir; işlem sürerken oturum değişirse sonucu yok sayılır.
 - `/my-requests` (isteklerim; yaklaşan / tümü, sayfalı) ve `/notifications` (bildirimler; okunmamış filtresi,
   tekil ve toplu okundu işaretleme, 20'şer sayfa) yalnızca girişliler içindir.
+- Bildirimler sayfasında gruplar (#165): All, Requests, Activities, Messages, Ratings, Account & moderation.
+  Filtre sunucuda (`GET /notifications?group=`), sekme adreste (`?group=`) tutulur, sekme değişince 1. sayfaya
+  dönülür. Rozetler yanıttaki `unreadByGroup`'tan gelir. "Mark all as read" tüm grupları okundu yapar.
 - Navbar okunmamış bildirim sayısını `useUnreadCount` ile gösterir; bir sayfa okundu işaretleyince
   `notifyNotificationsChanged()` çağırır, sayı yenilenir.
 - Testlerde katılım örnekleri `@/test/listings`'te (`joinRequest`, `viewerWith`). `stubApi` anahtarı sorgu
