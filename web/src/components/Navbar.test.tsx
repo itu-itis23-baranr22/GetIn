@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { jsonResponse, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
@@ -7,7 +7,7 @@ const NAVBAR = 'GET /notifications?unreadOnly=true&page=1&pageSize=1'
 const page = (unreadCount: number) => ({ page: 1, pageSize: 1, totalItems: unreadCount, unreadCount, items: [] })
 
 describe('Navbar (US-22)', () => {
-  it('giriş yapmış kullanıcıya bildirim (okunmamış sayısıyla), "My activities", "My requests" ve "My listings" bağlantıları gösterir', async () => {
+  it('giriş yapmış kullanıcıya bildirim (okunmamış sayısıyla) ve "My activities" bağlantısı gösterir; "My listings" ve "My requests" menüde yok (#166)', async () => {
     startSignedIn()
     stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
     renderApp('/profile')
@@ -16,9 +16,11 @@ describe('Navbar (US-22)', () => {
       'href',
       '/notifications',
     )
-    expect(screen.getByRole('link', { name: 'My requests' })).toHaveAttribute('href', '/my-requests')
-    expect(screen.getByRole('link', { name: 'My listings' })).toHaveAttribute('href', '/my-listings')
     expect(screen.getByRole('link', { name: 'My activities' })).toHaveAttribute('href', '/my-activities')
+    // PO kararı: iki sayfa "My activities" sayfasından açılır.
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).queryByRole('link', { name: 'My requests' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: 'My listings' })).not.toBeInTheDocument()
   })
 
   it('okunmamış yoksa sayı gösterilmez', async () => {

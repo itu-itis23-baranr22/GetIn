@@ -166,6 +166,24 @@ export default function MyActivitiesPage() {
         <p className="text-muted-foreground">
           Everything you organize or join, upcoming and past.
         </p>
+        {/* PO kararı (#166): iki sayfa menüden kalktı, buradan açılır. Teklif yanıtlama, istek geri
+            çekme ve etkinlikten ayrılma /my-requests'te kalır. */}
+        <ul aria-label="Related pages" className="grid gap-1 text-sm">
+          <li>
+            <Link to="/my-requests" className="font-medium underline underline-offset-4">
+              My requests
+            </Link>{' '}
+            <span className="text-muted-foreground">
+              · Respond to offers, withdraw a request or leave an activity.
+            </span>
+          </li>
+          <li>
+            <Link to="/my-listings" className="font-medium underline underline-offset-4">
+              My listings
+            </Link>{' '}
+            <span className="text-muted-foreground">· Edit or cancel the listings you created.</span>
+          </li>
+        </ul>
       </div>
 
       <div role="group" aria-label="Filter" className="flex flex-wrap gap-2">

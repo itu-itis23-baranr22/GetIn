@@ -185,3 +185,6 @@ Kutu yalnızca oluşturma sayfasında var, düzenleme sayfasında yok.
   edilenleri göstermez, web gösterir (issue #166). Bekleyen istek ilanın başlangıç saati geçince `expired` sayılır
   ve listeden düşer.
 - All / Joined / Organized filtresi istemcide uygulanır ve adreste (`?filter=`) tutulur.
+- Menüde yalnızca "My activities" var (PO kararı): "My listings" (`/my-listings`) ve "My requests"
+  (`/my-requests`) menüden kalktı, rotaları duruyor ve bu sayfanın üstünden bağlanıyor. Teklif yanıtlama, istek
+  geri çekme ve etkinlikten ayrılma `/my-requests`'te.

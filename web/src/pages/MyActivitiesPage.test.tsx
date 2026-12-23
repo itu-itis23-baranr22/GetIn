@@ -163,6 +163,20 @@ describe('MyActivitiesPage (#166)', () => {
     expect(requestUrl.searchParams.getAll('status')).toEqual(['pending', 'approved', 'waitlisted', 'offered'])
   })
 
+  it('menüden kalkan My requests ve My listings sayfalarına bağlantı verir (PO kararı)', async () => {
+    const user = userEvent.setup()
+    await open(
+      () => pageOf([]),
+      () => pageOf([]),
+    )
+    const related = screen.getByRole('list', { name: 'Related pages' })
+    expect(within(related).getByRole('link', { name: 'My listings' })).toHaveAttribute('href', '/my-listings')
+
+    // Teklif yanıtlama ve istek geri çekme My requests'te kalır.
+    await user.click(within(related).getByRole('link', { name: 'My requests' }))
+    expect(await screen.findByRole('heading', { name: 'My requests' })).toBeInTheDocument()
+  })
+
   it('başlamış etkinlik yaklaşanlarda kalır', async () => {
     await open(
       () => pageOf([mine('l-now', 'Morning run', '2026-12-23T08:00:00+03:00', 'started')]),
