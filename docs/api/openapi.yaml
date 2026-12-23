@@ -1926,7 +1926,15 @@ paths:
       tags: [message-board]
       operationId: deleteMessage
       summary: Delete a message
-      description: '**FR:** FR-32. **Detaylandırılacak.** The author or the organizer.'
+      description: |
+        **FR:** FR-32, US-37. The author or the organizer; others get 403 `FORBIDDEN`.
+
+        Time limit (#164): the author can delete a message only within
+        `BOARD_DELETE_WINDOW_HOURS` (server setting, default 3) after it was sent (`createdAt`).
+        From that moment on, 403 `DELETE_WINDOW_PASSED`. With `BOARD_ORGANIZER_DELETES_ANYTIME`
+        (default `true`) the organizer deletes any message at any time; when it is `false`, the
+        same limit applies to the organizer for every message, their own included. Clients read
+        `canDelete` and `deletableUntil` of the message instead of computing this themselves.
       x-requirements: [FR-32]
       responses:
         '204':
@@ -1934,7 +1942,30 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: |
+            Not the author or the organizer (`FORBIDDEN`), the delete window has passed
+            (`DELETE_WINDOW_PASSED`), or the caller cannot use the board (`BOARD_ACCESS_DENIED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                notYourMessage:
+                  summary: Another participant's message
+                  value:
+                    type: about:blank
+                    title: Not allowed
+                    status: 403
+                    code: FORBIDDEN
+                    detail: You can only delete your own messages.
+                windowPassed:
+                  summary: Sent more than 3 hours ago
+                  value:
+                    type: about:blank
+                    title: Delete window passed
+                    status: 403
+                    code: DELETE_WINDOW_PASSED
+                    detail: You can delete a message only within 3 hours after sending it.
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -3079,6 +3110,7 @@ components:
         - NOT_A_MEMBER
         - LAST_ADMIN
         - BOARD_ACCESS_DENIED
+        - DELETE_WINDOW_PASSED
         - ATTENDANCE_WINDOW_CLOSED
         - RATING_WINDOW_CLOSED
         - NOT_AN_ATTENDEE
@@ -4357,7 +4389,7 @@ components:
     Message:
       type: object
       description: '**Detaylandırılacak.** `author` is `null` for a deleted user (FR-06).'
-      required: [id, author, body, moderationStatus, createdAt, updatedAt]
+      required: [id, author, body, moderationStatus, createdAt, updatedAt, canDelete, deletableUntil]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4380,6 +4412,22 @@ components:
           $ref: '#/components/schemas/DateTime'
         updatedAt:
           $ref: '#/components/schemas/DateTime'
+        canDelete:
+          type: boolean
+          description: |
+            Whether the caller can delete this message now (FR-32, #164): the author within the
+            delete window, the organizer (see `deleteMessage`). `false` for deleted messages.
+          examples: [true]
+        deletableUntil:
+          description: |
+            End of the caller's delete window (exclusive): `createdAt` + `BOARD_DELETE_WINDOW_HOURS`.
+            `null` when `canDelete` is `false` (never, or no longer) and when the caller can delete
+            without a time limit (the organizer while `BOARD_ORGANIZER_DELETES_ANYTIME` is on).
+            Computed at the time of the answer; a client hides the delete action at this time.
+            ISO 8601 with `+03:00`, like `DateTime`.
+          type: [string, 'null']
+          format: date-time
+          examples: ['2026-11-28T12:00:00+03:00']
 
     MessageList:
       type: object
