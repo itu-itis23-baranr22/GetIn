@@ -2,7 +2,7 @@
 
 ## Sprint planning: 2026-12-23
 
-Participants: _to be filled in_
+Participants: Elif Işıl Özhan, Aleyna Polat, Elif Züleyha Taçyıldız, Hakan Taha Işık, Rojhat Baran.
 
 Scope of the sprint:
 

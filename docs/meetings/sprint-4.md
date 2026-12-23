@@ -2,7 +2,7 @@
 
 The review and the retrospective were held on the Wednesday after the sprint ended, as described in the [meeting pattern](README.md#team-meetings).
 
-Participants of the meetings on 9 and 16 December: Elif Işıl Özhan, Aleyna Polat, Elif Züleyha Taçyıldız, Hakan Taha Işık, Rojhat Baran.
+Participants of all meetings below: Elif Işıl Özhan, Aleyna Polat, Elif Züleyha Taçyıldız, Hakan Taha Işık, Rojhat Baran.
 
 ## Sprint planning: 2026-12-09
 
@@ -26,8 +26,6 @@ State of the project:
 - Still open: Android build and push test on a device ([#37](https://github.com/itu-itis23-baranr22/GetIn/issues/37), [#42](https://github.com/itu-itis23-baranr22/GetIn/issues/42)), Software Test Report ([#55](https://github.com/itu-itis23-baranr22/GetIn/issues/55)).
 
 ## Sprint review: 2026-12-23
-
-Participants: _to be filled in_
 
 State of the milestone on 23 Dec: 21 issues closed and 8 open. Pull requests are not included in these numbers. GitHub shows 28 closed and 9 open, because it also counts 7 merged pull requests and the open pull request [#75](https://github.com/itu-itis23-baranr22/GetIn/pull/75).
 

@@ -5,7 +5,7 @@ Minutes of the GetIn team meetings and customer meetings (WBS-2.4, [#18](https:/
 ## Team meetings
 
 - **When:** every Wednesday, starting between 17:00 and 18:00, about 1.5 hours.
-- **Participants (all meetings up to 2026-12-16):** Elif Işıl Özhan, Aleyna Polat, Elif Züleyha Taçyıldız, Hakan Taha Işık, Rojhat Baran.
+- **Participants (all meetings):** Elif Işıl Özhan, Aleyna Polat, Elif Züleyha Taçyıldız, Hakan Taha Işık, Rojhat Baran.
 - **Pattern:** the first Wednesday of a sprint closes the previous sprint (review, retrospective, carry-over) and plans the new one. The second Wednesday is the weekly sync.
 
 | Date | Meeting | Minutes |
