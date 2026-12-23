@@ -252,8 +252,9 @@ tamamını SQLite'ta (yabancı anahtar denetimi açık) ileri ve geri çalışt�
 - Demo verisi: `python backend/scripts/seed_demo.py`. 4 kullanıcı (ilgi alanlarıyla, biri
   geçmişli, biri ilgi alanısız), 2 organizatör ve 10 kategoride 20 Türkçe ve İngilizce ilan
   yazar. Tekrar çalıştırılabilir; yalnızca yerel veritabanına yazar (`--allow-remote` ile başka
-  bir veritabanına da). Seed kullanıcılarının şifresi `seed-pass-123`; embedding'leri çalışan
-  API'nin arka plan görevi hesaplar.
+  bir veritabanına da). Seed kullanıcılarının yereldeki şifresi `seed-pass-123`. Bu şifre herkese
+  açık olduğundan uzak veritabanında `SEED_DEMO_PASSWORD` ortam değişkeni (en az 12 karakter)
+  zorunludur. Embedding'leri çalışan API'nin arka plan görevi hesaplar.
 - Yapay zekâ değerlendirmesi (pytest dışında, gerçek servisle):
   `python backend/scripts/eval_recommendations.py`. Seed verisini bellek içi veritabanına yazar,
   gerçek embedding'leri üretir ve her seed kullanıcısının ilk 5 önerisinden ilgi alanıyla eşleşen
