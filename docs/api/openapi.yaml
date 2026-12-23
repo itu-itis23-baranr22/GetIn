@@ -2123,7 +2123,13 @@ paths:
       tags: [notifications]
       operationId: listNotifications
       summary: List my in-app notifications
-      description: '**FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.'
+      description: |
+        **FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.
+
+        `group` (#165) returns only the types of that group (see `NotificationGroup`); it works
+        together with `unreadOnly` and the paging, and `totalItems` counts the filtered list.
+        `unreadCount` and `unreadByGroup` always count all unread notifications of the caller,
+        whatever the filters.
       x-requirements: [FR-27, FR-29]
       parameters:
         - name: unreadOnly
@@ -2131,6 +2137,11 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: group
+          in: query
+          description: Only this group's notifications. Unknown values get 422 (`VALIDATION_FAILED`, field `group`).
+          schema:
+            $ref: '#/components/schemas/NotificationGroup'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -2140,8 +2151,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationPage'
+              examples:
+                requestsGroup:
+                  summary: '`?group=requests&pageSize=1`'
+                  value:
+                    page: 1
+                    pageSize: 1
+                    totalItems: 4
+                    unreadCount: 6
+                    unreadByGroup:
+                      requests: 2
+                      activities: 1
+                      messages: 3
+                      ratings: 0
+                      account: 0
+                    items:
+                      - id: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                        type: join_request_approved
+                        group: requests
+                        title: Request approved
+                        body: 'Your request to join "Belgrad Ormanı sabah yürüyüşü" was approved (21 Nov 2026, 09:00).'
+                        target:
+                          listingId: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                          clubId: null
+                          joinRequestId: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                        readAt: null
+                        createdAt: '2026-11-20T12:00:00+03:00'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Unknown `group` or invalid paging values (`VALIDATION_FAILED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid input
+                status: 422
+                code: VALIDATION_FAILED
+                detail: Some fields are invalid. Correct them and try again.
+                instance: /api/v1/notifications
+                errors:
+                  - field: group
+                    code: enum
+                    message: "Input should be 'requests', 'activities', 'messages', 'ratings' or 'account'"
 
   /notifications/{notificationId}/read:
     parameters:
@@ -4535,15 +4589,61 @@ components:
         - account_reinstated
       examples: [join_request_approved]
 
+    NotificationGroup:
+      type: string
+      description: |
+        Groups of notification types (#165), e.g. for tabs, icons and labels. Every type is in
+        exactly one group:
+
+        * `requests`: join_request_received, join_request_approved, join_request_rejected,
+          join_request_expired, join_request_waitlisted, waitlist_offer, waitlist_offer_expired,
+          membership_request_received
+        * `activities`: listing_changed, listing_cancelled, listing_removed, participant_left,
+          participant_removed, activity_reminder
+        * `messages`: new_message
+        * `ratings`: rating_window_opened, marked_no_show, dispute_decided
+        * `account`: club_request_decided, content_under_review, content_restored,
+          content_removed, account_suspended, account_banned, account_reinstated
+      enum: [requests, activities, messages, ratings, account]
+      examples: [requests]
+
+    UnreadByGroup:
+      type: object
+      description: Unread notifications per group; the values add up to `unreadCount` (#165).
+      required: [requests, activities, messages, ratings, account]
+      properties:
+        requests:
+          type: integer
+          minimum: 0
+          examples: [2]
+        activities:
+          type: integer
+          minimum: 0
+          examples: [1]
+        messages:
+          type: integer
+          minimum: 0
+          examples: [3]
+        ratings:
+          type: integer
+          minimum: 0
+          examples: [0]
+        account:
+          type: integer
+          minimum: 0
+          examples: [0]
+
     Notification:
       type: object
       description: '**Detaylandırılacak.**'
-      required: [id, type, title, body, target, readAt, createdAt]
+      required: [id, type, group, title, body, target, readAt, createdAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         type:
           $ref: '#/components/schemas/NotificationType'
+        group:
+          $ref: '#/components/schemas/NotificationGroup'
         title:
           type: string
           examples: [Request approved]
@@ -4577,12 +4677,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
         - type: object
-          required: [items, unreadCount]
+          required: [items, unreadCount, unreadByGroup]
           properties:
             unreadCount:
               type: integer
               minimum: 0
-              examples: [3]
+              description: All unread notifications of the caller, whatever the filters.
+              examples: [6]
+            unreadByGroup:
+              $ref: '#/components/schemas/UnreadByGroup'
             items:
               type: array
               items:

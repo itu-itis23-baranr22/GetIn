@@ -59,6 +59,59 @@ class NotificationType(StrEnum):
     ACCOUNT_REINSTATED = "account_reinstated"
 
 
+class NotificationGroup(StrEnum):
+    """Bildirim listesindeki sekmeler (#165). Türler `NOTIFICATION_GROUPS`'ta gruplanır."""
+
+    REQUESTS = "requests"
+    ACTIVITIES = "activities"
+    MESSAGES = "messages"
+    RATINGS = "ratings"
+    ACCOUNT = "account"
+
+
+_T = NotificationType
+# Her tür tam bir gruptadır (tests/backend/notifications/test_165_groups.py denetler); yeni bir
+# tür eklenince buraya da eklenmeli.
+NOTIFICATION_GROUPS: dict[NotificationGroup, tuple[NotificationType, ...]] = {
+    NotificationGroup.REQUESTS: (
+        _T.JOIN_REQUEST_RECEIVED,
+        _T.JOIN_REQUEST_APPROVED,
+        _T.JOIN_REQUEST_REJECTED,
+        _T.JOIN_REQUEST_EXPIRED,
+        _T.JOIN_REQUEST_WAITLISTED,
+        _T.WAITLIST_OFFER,
+        _T.WAITLIST_OFFER_EXPIRED,
+        _T.MEMBERSHIP_REQUEST_RECEIVED,
+    ),
+    NotificationGroup.ACTIVITIES: (
+        _T.LISTING_CHANGED,
+        _T.LISTING_CANCELLED,
+        _T.LISTING_REMOVED,
+        _T.PARTICIPANT_LEFT,
+        _T.PARTICIPANT_REMOVED,
+        _T.ACTIVITY_REMINDER,
+    ),
+    NotificationGroup.MESSAGES: (_T.NEW_MESSAGE,),
+    NotificationGroup.RATINGS: (
+        _T.RATING_WINDOW_OPENED,
+        _T.MARKED_NO_SHOW,
+        _T.DISPUTE_DECIDED,
+    ),
+    NotificationGroup.ACCOUNT: (
+        _T.CLUB_REQUEST_DECIDED,
+        _T.CONTENT_UNDER_REVIEW,
+        _T.CONTENT_RESTORED,
+        _T.CONTENT_REMOVED,
+        _T.ACCOUNT_SUSPENDED,
+        _T.ACCOUNT_BANNED,
+        _T.ACCOUNT_REINSTATED,
+    ),
+}
+GROUP_OF: dict[str, NotificationGroup] = {
+    type_.value: group for group, members in NOTIFICATION_GROUPS.items() for type_ in members
+}
+
+
 class PushStatus(StrEnum):
     PENDING = "pending"  # gönderilecek (veya yeniden denenecek)
     SENT = "sent"

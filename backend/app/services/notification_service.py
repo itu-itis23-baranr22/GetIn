@@ -22,8 +22,11 @@ from app.core import clock
 from app.core.errors import ApiError
 from app.models.listing import Listing, ListingStatus, ModerationStatus
 from app.models.notification import (
+    GROUP_OF,
+    NOTIFICATION_GROUPS,
     DisabledPushType,
     Notification,
+    NotificationGroup,
     NotificationType,
     PushDelivery,
     PushStatus,
@@ -400,25 +403,44 @@ def _retry_push(notification: Notification, now: datetime) -> None:
 # ───────── kullanıcı uç noktaları ─────────
 
 
+def unread_counts(db: Session, user_id: uuid.UUID) -> tuple[int, dict[NotificationGroup, int]]:
+    """(tüm okunmamışlar, grup başına okunmamışlar); tür başına tek bir GROUP BY sorgusu (#165)."""
+    by_group = dict.fromkeys(NotificationGroup, 0)
+    total = 0
+    rows = db.execute(
+        select(Notification.type, func.count())
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .group_by(Notification.type)
+    )
+    for type_, count in rows:
+        total += count
+        if type_ in GROUP_OF:
+            by_group[GROUP_OF[type_]] += count
+    return total, by_group
+
+
 def list_for_user(
-    db: Session, user_id: uuid.UUID, unread_only: bool, page: int, page_size: int
-) -> tuple[list[Notification], int, int]:
-    """(sayfadaki bildirimler, toplam, okunmamış sayısı); en yeni önce."""
+    db: Session,
+    user_id: uuid.UUID,
+    unread_only: bool,
+    page: int,
+    page_size: int,
+    group: NotificationGroup | None = None,
+) -> tuple[list[Notification], int]:
+    """(sayfadaki bildirimler, toplam); en yeni önce. `group` verilirse yalnızca o grubun
+    türleri (#165); filtre sorguda uygulanır, böylece sayfa ve toplam doğru kalır."""
     base = select(Notification).where(Notification.user_id == user_id)
     if unread_only:
         base = base.where(Notification.read_at.is_(None))
+    if group is not None:
+        base = base.where(Notification.type.in_([t.value for t in NOTIFICATION_GROUPS[group]]))
     total = db.scalar(select(func.count()).select_from(base.subquery()))
-    unread = db.scalar(
-        select(func.count())
-        .select_from(Notification)
-        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
-    )
     items = db.scalars(
         base.order_by(Notification.created_at.desc(), Notification.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    return list(items), total, unread
+    return list(items), total
 
 
 def mark_read(db: Session, user_id: uuid.UUID, notification_id: uuid.UUID) -> None:
