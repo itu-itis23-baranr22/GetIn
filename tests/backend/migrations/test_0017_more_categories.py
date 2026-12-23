@@ -54,7 +54,8 @@ def test_0017_is_the_single_head(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0017_more_categories"]
+    # 0018 (#171) follows it; the head is checked in test_0018_min_participants.py.
+    assert script.get_revision("0018_min_participants").down_revision == "0017_more_categories"
     assert script.get_revision("0017_more_categories").down_revision == "0016_moderation_recheck"
 
 
@@ -74,7 +75,7 @@ def test_0017_list_matches_the_default_categories_and_is_self_contained():
 def test_upgrade_adds_the_categories_and_downgrade_removes_only_them(database):  # noqa: F811
     config, engine = database
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "0017_more_categories")
     after = categories(engine)
     assert set(after) == {c.category_id for c in DEFAULT_CATEGORIES}
     assert len(after) == 18
@@ -86,7 +87,7 @@ def test_upgrade_adds_the_categories_and_downgrade_removes_only_them(database): 
     assert len(before) == 10 and set(before).isdisjoint(NEW_KEYS)
     assert {key: value for key, value in after.items() if key not in NEW_KEYS} == before
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "0017_more_categories")
     assert categories(engine) == after
     assert foreign_key_problems(engine) == []
 
@@ -105,7 +106,7 @@ def _add_user(connection) -> uuid.UUID:
 
 def test_downgrade_stops_when_a_new_category_is_in_use(database):  # noqa: F811
     config, engine = database
-    command.upgrade(config, "head")
+    command.upgrade(config, "0017_more_categories")
     with engine.begin() as connection:
         user_id = _add_user(connection)
         connection.execute(

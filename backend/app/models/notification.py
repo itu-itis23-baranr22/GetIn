@@ -44,6 +44,8 @@ class NotificationType(StrEnum):
     PARTICIPANT_LEFT = "participant_left"
     LISTING_CHANGED = "listing_changed"
     LISTING_CANCELLED = "listing_cancelled"
+    # #171: başlangıca 24 saat kala en az katılımcı sayısına ulaşılmadıysa organizatöre.
+    PARTICIPANTS_NEEDED = "participants_needed"
     LISTING_REMOVED = "listing_removed"
     NEW_MESSAGE = "new_message"
     ACTIVITY_REMINDER = "activity_reminder"

@@ -403,6 +403,8 @@ def test_items_are_listing_summaries(client, session_factory, organizer_id, cate
         "capacity": 8,
         "placesLeft": 7,
         "waitlistOnly": False,
+        "minParticipants": None,
+        "participantCount": 1,
         "difficulty": "beginner",
         "cost": {"type": "free", "amountPerPerson": None, "currency": None},
         "joinMode": "approval_required",

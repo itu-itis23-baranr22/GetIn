@@ -18,7 +18,7 @@ from app.schemas.listing import (
     UniversityRef,
     ViewerRelation,
 )
-from app.services import listing_service, participation_service
+from app.services import listing_service, min_participants, participation_service
 from app.services.geo import distance_km
 
 
@@ -38,6 +38,8 @@ def _summary_values(listing: Listing, status: ListingStatus) -> dict:
         "capacity": listing.capacity,
         "places_left": max(listing.capacity - listing_service.taken_places(listing), 0),
         "waitlist_only": status is ListingStatus.FULL,
+        "min_participants": listing.min_participants,
+        "participant_count": min_participants.participant_count(listing),
         "difficulty": listing.difficulty,
         "cost": CostOut(
             type=listing.cost_type,
@@ -95,6 +97,7 @@ def listing_detail(listing: Listing, viewer: User | None) -> ListingDetail:
         created_at=listing.created_at,
         updated_at=listing.updated_at,
         cancelled_at=listing.cancelled_at,
+        cancel_reason=min_participants.REASON if listing.cancelled_by_system else None,
     )
 
 
