@@ -30,9 +30,11 @@ class Settings(BaseSettings):
     # docker-compose `postgresql://...@db:5432/...` verir; yerelde localhost varsayılır.
     database_url: str = "postgresql+psycopg://getin:getin@localhost:5432/getin"
     jwt_secret: str = DEFAULT_JWT_SECRET
-    # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür).
+    # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür). 12, Render'ın
+    # ücretsiz CPU'sunda yanlış şifre yanıtını 2-7 saniyeye çıkarıyordu (#163); 10 OWASP'ın alt
+    # sınırıdır. Eski maliyetle saklanan hash'ler ilk başarılı girişte yenilenir.
     access_token_ttl_hours: int = 24
-    bcrypt_rounds: int = 12
+    bcrypt_rounds: int = Field(default=10, ge=4, le=31)
 
     # E-postadaki doğrulama ve şifre sıfırlama linklerinin açılacağı istemci adresi (#29).
     frontend_url: str = "http://localhost:5173"
