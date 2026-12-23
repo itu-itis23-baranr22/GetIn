@@ -17,6 +17,7 @@ import {
   JOIN_MODE_LABEL,
   joinStart,
   mapServerErrors,
+  minParticipantsLocked,
   nowInIstanbul,
   REQUIREMENTS_MAX,
   splitStart,
@@ -24,6 +25,7 @@ import {
   type ListingFormErrors,
   type ListingFormNotes,
   type ListingFormValues,
+  type MinParticipantsRules,
 } from '@/lib/listing-form'
 import { getUniversities, type ListingDetail, type University } from '@/lib/listings-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
@@ -114,6 +116,8 @@ interface ListingFormProps {
   fill?: ListingFormFill
   /** Form değerleri her değiştiğinde çağrılır (ör. doldurmadan önce mevcut değerleri bilmek için). */
   onValuesChange?: (values: ListingFormValues) => void
+  /** Yalnızca `edit`: en az katılımcı sayısının düzenleme kuralları (#171). */
+  minParticipantsRules?: MinParticipantsRules
 }
 
 export interface ListingFormFill {
@@ -135,6 +139,7 @@ export default function ListingForm({
   club = null,
   fill,
   onValuesChange,
+  minParticipantsRules,
 }: ListingFormProps) {
   const id = useId()
   const [values, setValues] = useState<ListingFormValues>(fill?.values ?? initial)
@@ -262,7 +267,7 @@ export default function ListingForm({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const found = validateListing(values)
+    const found = validateListing(values, new Date(), minParticipantsRules)
     setErrors(found)
     setFormError(null)
     if (Object.keys(found).length > 0) {
@@ -283,6 +288,8 @@ export default function ListingForm({
   }
 
   const fieldId = (field: keyof ListingFormValues) => `${id}-${field}`
+  const minimumLocked =
+    mode === 'edit' && minParticipantsRules !== undefined && minParticipantsLocked(minParticipantsRules)
   const start = splitStart(values.start)
   // Yalnızca saat eksikse hata saat alanının altında, diğer durumlarda tarih alanının altında.
   const startErrorOnTime = Boolean(start.date) && !start.time
@@ -437,6 +444,25 @@ export default function ListingForm({
           />
         </Noted>
       </div>
+
+      {/* #171: boş bırakılırsa kural yok. Düzenlemede başlangıca 3 saatten az kala değiştirilemez. */}
+      <TextField
+        label="Minimum participants (optional)"
+        type="number"
+        inputMode="numeric"
+        min={CAPACITY_MIN}
+        max={Number(values.capacity) || CAPACITY_MAX}
+        hint={
+          minimumLocked
+            ? 'It can no longer be changed: the activity starts in less than 3 hours.'
+            : 'Including you. If fewer people have joined 3 hours before the start, the activity is cancelled automatically.'
+        }
+        value={values.minParticipants}
+        readOnly={minimumLocked}
+        aria-readonly={minimumLocked || undefined}
+        onChange={(event) => update('minParticipants', event.target.value)}
+        error={errors.minParticipants}
+      />
 
       <Noted note={notes.difficulty}>
         <FieldShell

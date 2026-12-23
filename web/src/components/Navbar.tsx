@@ -54,11 +54,10 @@ export default function Navbar() {
             <Button asChild size="sm">
               <Link to="/listings/new">Create listing</Link>
             </Button>
+            {/* PO kararı (#166): "My listings" ve "My requests" menüden kalktı; sayfalar duruyor ve
+                "My activities" sayfasından bağlanıyor. */}
             <Button asChild variant="ghost" size="sm">
-              <Link to="/my-listings">My listings</Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/my-requests">My requests</Link>
+              <Link to="/my-activities">My activities</Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
               <Link
