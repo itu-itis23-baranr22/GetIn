@@ -371,3 +371,48 @@ describe('ListingDetailPage', () => {
     })
   })
 })
+
+describe('ListingDetailPage: en az katılımcı (#171)', () => {
+  const row = () => screen.getByText('Minimum').closest('div')!
+
+  it('kural yoksa satır gösterilmez', async () => {
+    await open(othersListing())
+    expect(screen.queryByText('Minimum')).not.toBeInTheDocument()
+  })
+
+  it('"X / Y needed" sayısı participantCount\'tan gelir (placesLeft\'ten türetilmez)', async () => {
+    await open(othersListing({ minParticipants: 11, participantCount: 6, capacity: 14, placesLeft: 2 }))
+
+    expect(within(row()).getByText('6 / 11 needed')).toBeInTheDocument()
+    expect(
+      within(row()).getByText(/If fewer people have joined 3 hours before the start/),
+    ).toBeInTheDocument()
+  })
+
+  it('sayıya ulaşıldıysa "Minimum reached" gösterir', async () => {
+    await open(othersListing({ minParticipants: 4, participantCount: 4 }))
+    expect(within(row()).getByText('Minimum reached')).toBeInTheDocument()
+  })
+
+  it('sistemin iptal ettiği ilanda iptal nedenini gösterir', async () => {
+    await open(
+      othersListing({
+        status: 'cancelled',
+        minParticipants: 6,
+        participantCount: 3,
+        cancelReason: 'Not enough participants',
+        cancelledAt: '2027-01-10T06:00:00+03:00',
+      }),
+    )
+
+    expect(
+      screen.getByText('This activity was cancelled automatically: Not enough participants.'),
+    ).toBeInTheDocument()
+    expect(within(row()).getByText('6 people')).toBeInTheDocument()
+  })
+
+  it('organizatörün iptalinde (neden yok) bu mesaj çıkmaz', async () => {
+    await open(othersListing({ status: 'cancelled', cancelledAt: '2027-01-09T10:00:00+03:00' }))
+    expect(screen.queryByText(/cancelled automatically/)).not.toBeInTheDocument()
+  })
+})

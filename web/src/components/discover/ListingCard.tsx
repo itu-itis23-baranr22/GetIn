@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { costLabel, DIFFICULTIES, formatStart, type ListingSummary } from '@/lib/discover'
-import { LISTING_STATUS_LABEL } from '@/lib/listings-api'
+import { LISTING_STATUS_LABEL, minimumLabel } from '@/lib/listings-api'
 import { trustLabel } from '@/lib/profile'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +35,7 @@ export default function ListingCard({
   showStatus?: boolean
 }) {
   const active = listing.status === 'open' || listing.status === 'full'
+  const minimum = active ? minimumLabel(listing) : null
   const { organizer } = listing
   return (
     <article
@@ -56,6 +57,8 @@ export default function ListingCard({
                 {listing.placesLeft} {listing.placesLeft === 1 ? 'place' : 'places'} left
               </Pill>
             ))}
+          {/* #171: en az katılımcı sayısı varsa. */}
+          {minimum && <Pill tone={minimum === 'Minimum reached' ? 'ok' : 'warn'}>{minimum}</Pill>}
         </div>
       </div>
       <p className="text-sm text-muted-foreground">

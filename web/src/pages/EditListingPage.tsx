@@ -74,6 +74,12 @@ export default function EditListingPage() {
         cancelTo={`/listings/${listing.id}`}
         mode="edit"
         club={listing.club}
+        minParticipantsRules={{
+          initial: listing.minParticipants,
+          initialStart: listing.startTime,
+          // Sayılan kişi organizatörü de içerir; 1'den fazlaysa biri katılmıştır.
+          someoneJoined: listing.participantCount > 1,
+        }}
         onSubmit={async (values) => {
           const patch = toUpdateInput(initial, values)
           if (Object.keys(patch).length > 0) await updateListing(listing.id, patch)

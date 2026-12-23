@@ -52,6 +52,8 @@ export interface ListingFormValues {
   start: string
   durationMinutes: string
   capacity: string
+  /** #171: en az katılımcı, organizatör dahil; `''` = kural yok. */
+  minParticipants: string
   difficulty: Difficulty
   requirements: string
   costType: 'free' | 'estimated'
@@ -75,6 +77,7 @@ export const EMPTY_LISTING: ListingFormValues = {
   start: '',
   durationMinutes: '120',
   capacity: '8',
+  minParticipants: '',
   difficulty: 'beginner',
   requirements: '',
   costType: 'free',
@@ -120,8 +123,42 @@ function wholeNumber(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : null
 }
 
+/** #171: başlangıca bundan az kala en az katılımcı sayısı konamaz ve değiştirilemez. */
+export const MIN_PARTICIPANTS_LOCK_MS = 3 * 60 * 60 * 1000
+
+/** Formdaki en az katılımcı değeri; boşsa null. */
+export function minParticipantsOf(values: ListingFormValues): number | null {
+  return values.minParticipants.trim() === '' ? null : Number(values.minParticipants.trim())
+}
+
+/**
+ * Düzenlemede en az katılımcı kuralları (#171; backend services/min_participants.check_update):
+ * başlangıca 3 saatten az kala değiştirilemez, biri katıldıktan sonra yükseltilemez.
+ */
+export interface MinParticipantsRules {
+  /** İlanın kayıtlı değeri. */
+  initial: number | null
+  /** İlanın kayıtlı başlangıcı (ISO). */
+  initialStart: string
+  /** Onaylı katılımcı var mı (sayılan kişi > 1, yalnız organizatör değil). */
+  someoneJoined: boolean
+}
+
+/** Düzenlemede alan kilitli mi: kayıtlı başlangıca 3 saatten az kaldı. */
+export function minParticipantsLocked(rules: MinParticipantsRules, now: Date = new Date()): boolean {
+  return new Date(rules.initialStart).getTime() - now.getTime() < MIN_PARTICIPANTS_LOCK_MS
+}
+
+const MIN_TOO_LATE =
+  'The minimum number of participants cannot be set or changed less than 3 hours before the start.'
+
 /** Sunucuya gitmeden yakalanabilen hatalar; mesajlar backend'inkilerle aynı anlamda. */
-export function validateListing(values: ListingFormValues, now: Date = new Date()): ListingFormErrors {
+export function validateListing(
+  values: ListingFormValues,
+  now: Date = new Date(),
+  /** Yalnızca düzenlemede (#171). */
+  rules?: MinParticipantsRules,
+): ListingFormErrors {
   const errors: ListingFormErrors = {}
   const title = values.title.trim()
   if (title.length < TITLE_MIN || title.length > TITLE_MAX) {
@@ -147,6 +184,36 @@ export function validateListing(values: ListingFormValues, now: Date = new Date(
   const capacity = wholeNumber(values.capacity)
   if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
     errors.capacity = `Capacity must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`
+  }
+  const minimumText = values.minParticipants.trim()
+  if (minimumText !== '') {
+    const minimum = wholeNumber(minimumText)
+    if (minimum === null || minimum < CAPACITY_MIN || minimum > CAPACITY_MAX) {
+      errors.minParticipants = `Minimum must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`
+    } else if (capacity !== null && !errors.capacity && minimum > capacity) {
+      errors.minParticipants = 'The minimum number of participants cannot be higher than the capacity.'
+    } else if (!errors.start) {
+      const startMs = new Date(istanbulToIso(values.start)).getTime()
+      if (!rules) {
+        if (startMs - now.getTime() < MIN_PARTICIPANTS_LOCK_MS) errors.minParticipants = MIN_TOO_LATE
+      } else if (minimum !== rules.initial) {
+        // Backend gibi: eski ya da yeni başlangıçtan hangisi yakınsa ona bakılır.
+        const earliest = Math.min(startMs, new Date(rules.initialStart).getTime())
+        if (earliest - now.getTime() < MIN_PARTICIPANTS_LOCK_MS) {
+          errors.minParticipants = MIN_TOO_LATE
+        } else if (rules.someoneJoined && minimum > (rules.initial ?? 0)) {
+          errors.minParticipants =
+            'The minimum number of participants cannot be raised after someone has joined. You can still lower it.'
+        }
+      }
+    }
+  } else if (rules && rules.initial !== null && !errors.start) {
+    // Kuralı kaldırmak da değiştirmektir: başlangıca 3 saatten az kala yapılamaz.
+    const earliest = Math.min(
+      new Date(istanbulToIso(values.start)).getTime(),
+      new Date(rules.initialStart).getTime(),
+    )
+    if (earliest - now.getTime() < MIN_PARTICIPANTS_LOCK_MS) errors.minParticipants = MIN_TOO_LATE
   }
   if (values.requirements.trim().length > REQUIREMENTS_MAX) {
     errors.requirements = `Requirements must be at most ${REQUIREMENTS_MAX} characters.`
@@ -190,6 +257,8 @@ export function toCreateInput(values: ListingFormValues): ListingCreateInput {
     restrictedUniversityId: values.audience === 'one_university' ? values.universityId : null,
     // Kişisel ilanda alan hiç gönderilmez.
     ...(values.clubId && { clubId: values.clubId }),
+    // #171: boşsa gönderilmez (kural yok).
+    ...(minParticipantsOf(values) !== null && { minParticipants: minParticipantsOf(values) }),
   }
 }
 
@@ -202,6 +271,7 @@ export function toFormValues(listing: ListingDetail): ListingFormValues {
     start: isoToIstanbul(listing.startTime),
     durationMinutes: String(listing.durationMinutes),
     capacity: String(listing.capacity),
+    minParticipants: listing.minParticipants === null ? '' : String(listing.minParticipants),
     difficulty: listing.difficulty,
     requirements: listing.requirements ?? '',
     costType: listing.cost.type,
@@ -247,6 +317,9 @@ export function toUpdateInput(
     patch.location = after.location
   }
   if (JSON.stringify(before.cost) !== JSON.stringify(after.cost)) patch.cost = after.cost
+  // #171: boşaltılırsa null gönderilir, kural kalkar.
+  const minimum = minParticipantsOf(values)
+  if (minParticipantsOf(initial) !== minimum) patch.minParticipants = minimum
   if (
     before.audience !== after.audience ||
     before.restrictedUniversityId !== after.restrictedUniversityId
@@ -379,6 +452,7 @@ export const FIELD_LABEL: Record<keyof ListingFormValues, string> = {
   start: 'Date and time',
   durationMinutes: 'Duration',
   capacity: 'Capacity',
+  minParticipants: 'Minimum participants',
   difficulty: 'Difficulty',
   requirements: 'Requirements',
   costType: 'Cost',
@@ -400,6 +474,7 @@ export function mapServerErrors(fields: Record<string, string>): ListingFormErro
     startTime: 'start',
     durationMinutes: 'durationMinutes',
     capacity: 'capacity',
+    minParticipants: 'minParticipants',
     difficulty: 'difficulty',
     requirements: 'requirements',
     cost: 'costAmount',
