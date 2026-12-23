@@ -10,7 +10,7 @@ Bu klasörde dört parça var:
 | Smoke | Her deploy'dan sonra birkaç saniyede: API, veritabanı, web ve CORS ayakta mı | [`../smoke/`](../smoke/README.md) |
 | API senaryoları | Requirements Spec'teki kabul senaryolarını (US-xx-Sy) canlı API'ye gerçek HTTP istekleriyle dener | [`api/scenarios.py`](api/scenarios.py) |
 | Web senaryoları | Playwright ile gerçek tarayıcıda; masaüstü ve telefon ekranında | [`web/`](web/) |
-| Claude in Chrome senaryoları | Playwright'in kapsamadığı ilan, katılım, pano, puanlama, kulüp, moderasyon ve hesap silme akışları; Claude in Chrome'a yapıştırılan istemler | [`chrome/`](chrome/README.md) |
+| Claude in Chrome kontrolü | Tek hesapla kısa görsel gezinti: bozuk görünüm, anlaşılmayan metin, konsol hataları; Claude in Chrome'a yapıştırılan istemler | [`chrome/`](chrome/README.md) |
 
 Kaynak: Requirements Analysis PR'ındaki (#87) `tests/features/*.feature` dosyaları. Oradaki
 senaryoların tamamı backend testlerinde tek tek var (`tests/backend/**/test_usXX_*`). Buradaki
@@ -35,6 +35,17 @@ python tests/e2e/api/scenarios.py --only US-04
 ```
 
 Playwright raporu: `npx playwright show-report` (hata olan testlerde ekran görüntüsü ve trace).
+Adım adım izlemek için `npx playwright test --ui` ya da `--headed`.
+
+Yoklama testi (R-01) etkinliğin bitmesini beklediği için ~20 dakika sürer ve varsayılan
+çalıştırmada atlanır:
+
+```bash
+E2E_SLOW=1 npx playwright test specs/attendance.spec.ts --project=desktop
+```
+
+Etkinlik bitince ilanı arka plan görevi tamamlar. Canlıda görev açık; yerel yığında
+`local_stack.py --background-jobs` ile başlatılmalı.
 
 ### Yerelde, develop'a karşı
 
@@ -89,7 +100,8 @@ Kurallar:
   - A: onaylı katılım
   - B: açık ilan ve bekleme listesi
 
-  Tam bir çalıştırma organizatörden 2 ilan harcar, smoke 1 ilan. Sınır dolarsa ilgili adımlar
+  Tam bir API çalıştırması organizatörden 2 ilan harcar, smoke 1, web akışları 2 (R-01 ile 3).
+  Smoke + API + web birlikte günde bir kez çalıştırılabilir (5 ilan). Sınır dolarsa ilgili adımlar
   başarısız değil, atlandı sayılır.
 - **Temizlik:**
   - Açılan ilanlar sonunda iptal edilir. İptal edilenler aramada çıkmaz ama veritabanında kalır;
@@ -174,9 +186,38 @@ atlanır.
 
 (1) Canlı web develop'un gerisinde; bkz. Bulgu 1.
 
-Web arayüzünde ilan, katılım, pano, puanlama ve kulüp ekranları henüz develop'ta yok (#30 PR
-#105'te, #46 PR #99'da, #47 branch'te). Bu ekranlar merge edildikçe `web/specs/` altına senaryo
-eklenmeli. API tarafı bu akışları yukarıda zaten uçtan uca deniyor.
+### Web, çok hesaplı akışlar (12 senaryo, yalnızca masaüstü)
+
+[`web/specs/flows.spec.ts`](web/specs/flows.spec.ts). Üç hesabın her biri kendi tarayıcı
+oturumunda açık kalır, böylece hesaplar arasında çıkış yapmadan geçilir. Testler sırayla birbirinin
+bıraktığı durumdan devam eder. Organizatörden 2 ilan harcar (R-01 ile 3). İlanlar sonda iptal
+edilir, engeller kaldırılır. Telefon projesinde çalışmaz, yoksa aynı ilanlar iki kez açılırdı.
+
+| No | Kabul senaryosu | Ne deneniyor | Hesap | Yerel |
+|---|---|---|---|---|
+| F-01 | US-09-S2…S4 | Geçmiş tarih, kapasite 1, süre 10 dk: form yayımlamıyor, alan işaretleniyor | 1 | geçti |
+| F-02 | US-09-S1, US-12-S1 | Haritadan nokta seçilerek onaylı ilan açılıyor; ziyaretçi tam konumu görmüyor | 1 | geçti |
+| F-03 | US-18-S1, US-18-S3, US-19-S1, US-12-S2 | İstek, "My requests", organizatör onayı, onaydan sonra tam konum | 2 | geçti |
+| F-04 | US-19-S2, US-18-S6 | Reddedilen kullanıcı tekrar istek gönderemiyor, konumu görmüyor | 3 | geçti |
+| F-05 | US-10-S1 | Organizatör saati değiştiriyor | 1 | geçti |
+| F-06 | US-23, US-37 | Pano: onaylı katılımcı yazıp siliyor, reddedilen göremiyor, organizatör başkasının mesajını siliyor | 3 | geçti |
+| F-07 | US-36-S2, US-36-S3, US-20-S1, US-20-S2, US-21-S1, US-19-S5 | Açık ilan: hemen katılım, dolunca bekleme listesi, ayrılınca yer teklifi ve kabul, organizatör çıkarıyor | 3 | geçti |
+| F-08 | FR-27, NFR-10.2 | Sekiz olayın İngilizce bildirimi doğru kişiye gidiyor; okundu, tümü okundu, bildirimden ilana | 3 | geçti |
+| F-09 | US-39 | Herkese açık profilden engelleme, "Blocked users" listesinden kaldırma | 3 | geçti |
+| F-10 | US-06 | Yeni açılan geçici hesap panoya yazıp siliniyor; mesaj "Deleted user" olarak kalıyor, giriş yapılamıyor | 1 + geçici | geçti |
+| F-11 | US-11-S1 | Organizatör ilanı iptal ediyor, katılımcıya bildiriliyor | 2 | geçti |
+| R-01 | US-24, US-45 | `E2E_SLOW=1`: etkinlik bitince yoklama alınıyor; no-show işaretlenen itiraz formunu görüyor (göndermiyor) | 3 | kısmen (2) |
+
+Sonuçlar 23 Aralık 2026, develop (`test/54-claude-in-chrome`) yerel yığına karşı. Canlıda henüz
+çalıştırılmadı.
+
+(2) Yoklamanın açılması ve kaydedilmesi geçti. Test, yanlış bir kontrolden (işaretlenmeyen
+katılımcının "Attended" düğmesi basılı sanılmıştı) sonra düştü; o kontrol kaldırıldı. Son adım
+(no-show işaretlenenin itiraz formunu görmesi) henüz bir çalıştırmada doğrulanmadı.
+
+Puanlama burada yok: yoklama kesinleştikten sonra, etkinlik bittikten 24 saat sonra açılıyor
+(`tests/backend/ratings`). No-show itirazı ve şikâyet canlıda moderasyon kuyruğuna düşeceği için
+gönderilmiyor.
 
 ### Mobil (elle, bloklu)
 

@@ -51,3 +51,31 @@ export async function whoIs(request: APIRequestContext, who: Account) {
   })
   return { id: body.user.id as string, name: body.user.displayName as string }
 }
+
+// ───────── çok hesaplı akışlar (#54) ─────────
+
+export const API = `${API_URL}/api/v1`
+/** Testlerin açtığı ilanların başlık öneki; smoke ve API senaryolarıyla aynı. */
+export const PREFIX = '[smoke]'
+
+export type Session = { token: string; id: string; name: string }
+
+/** API'den giriş: kurulum ve temizlik için (arayüzde denenen adımlar arayüzden yapılır). */
+export async function apiSession(request: APIRequestContext, who: Account): Promise<Session> {
+  const response = await request.post(`${API}/auth/login`, {
+    data: { email: who.email, password: who.password },
+  })
+  expect(response.status(), `${who.email} API girişi`).toBe(200)
+  const body = await response.json()
+  return { token: body.accessToken, id: body.user.id, name: body.user.displayName }
+}
+
+export function auth(session: Session) {
+  return { Authorization: `Bearer ${session.token}` }
+}
+
+/** İstanbul saatine göre bugünden `days` gün sonrası, YYYY-MM-DD. */
+export function istanbulDate(days: number): string {
+  const date = new Date(Date.now() + days * 86_400_000)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(date)
+}
