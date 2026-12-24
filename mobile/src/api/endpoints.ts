@@ -21,6 +21,7 @@ import type {
   RatingTasks,
   Recommendations,
   RegisterRequest,
+  ReportInput,
   TokenResponse,
   UpdateProfileRequest,
   UserSummaryPage,
@@ -39,6 +40,7 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 export const DISPUTE_MIN = 10;
 export const DISPUTE_MAX = 500;
+export const REPORT_COMMENT_MAX = 500;
 
 // ───────── oturum ve profil ─────────
 
@@ -98,6 +100,13 @@ export function unblockUser(userId: string): Promise<void> {
 /** Engellediğim kullanıcılar, en son engellenen önce. */
 export function getMyBlocks(): Promise<UserSummaryPage> {
   return apiFetch<UserSummaryPage>('/users/me/blocks?page=1&pageSize=50');
+}
+
+// ───────── şikâyet (US-29) ─────────
+
+/** Aynı hedefi yeniden şikâyet etmek 409 ALREADY_EXISTS döner. */
+export function createReport(input: ReportInput): Promise<void> {
+  return apiFetch<void>('/reports', post(input));
 }
 
 // ───────── etkinlikler ─────────
