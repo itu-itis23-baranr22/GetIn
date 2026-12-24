@@ -154,6 +154,7 @@ def test_declared_type_is_not_trusted(client):
         (image_bytes("BMP"), "photo.png", "image/png"),  # other format, misleading name
         (b"", "empty.jpg", "image/jpeg"),
     ],
+    ids=["text", "truncated-jpeg", "gif", "bmp", "empty"],
 )
 def test_not_a_jpeg_or_png(client, data, filename, content_type):
     headers = signed_in(client)
