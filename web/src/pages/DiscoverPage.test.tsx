@@ -107,6 +107,9 @@ async function openDiscover(path = '/discover') {
 }
 
 const activities = () => screen.findByRole('list', { name: 'Activities' })
+const filtersButton = () => screen.getByRole('button', { name: /^Filters/ })
+/** Search dışındaki filtreler "Filters" düğmesinin açtığı paneldedir. */
+const openFilters = () => userEvent.click(filtersButton())
 const card = (title: string) => screen.getByRole('article', { name: title })
 
 function stubGeolocation(result: { lat: number; lng: number } | 'denied') {
@@ -140,6 +143,91 @@ describe('US-16: keşif listesi', () => {
     // İptal edilen ve başlamış ilanları backend süzer; istek yalnızca sayfayı içerir.
     expect(last(queries)).toEqual({ page: '1', pageSize: '20' })
     expect(screen.getByText('2 activities · sorted by start time')).toBeInTheDocument()
+  })
+
+  it('Search dışındaki filtreler, arama kutusunun yanındaki "Filters" düğmesinin altında toplanır', async () => {
+    fakeApi()
+    await openDiscover()
+    await activities()
+
+    const search = screen.getByRole('search', { name: 'Filter activities' })
+    const button = within(search).getByRole('button', { name: 'Filters' })
+    // Düğme, Search düğmesiyle aynı satırda, hemen ardından gelir.
+    expect(within(search).getByRole('button', { name: 'Search' }).nextElementSibling).toBe(button)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    for (const label of ['From', 'To', 'Difficulty', 'Distance', 'Max cost (₺)']) {
+      expect(screen.getByLabelText(label)).not.toBeVisible()
+    }
+    expect(screen.queryByRole('checkbox', { name: 'Free only' })).not.toBeInTheDocument()
+
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Difficulty')).toBeVisible()
+    expect(await screen.findByRole('checkbox', { name: 'Hiking' })).toBeVisible()
+
+    // Seçilen filtre sayısı düğmede görünür.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Free only' }))
+    await waitFor(() => expect(filtersButton()).toHaveAccessibleName('Filters (1 active)'))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Free only' }))
+    await waitFor(() => expect(filtersButton()).toHaveAccessibleName('Filters'))
+
+    // Ücret metin kutusu URL'ye yazılınca form yeniden kurulur; panel yine açık kalır.
+    await userEvent.type(screen.getByLabelText('Max cost (₺)'), '50')
+    await userEvent.click(screen.getByRole('searchbox', { name: 'Search' }))
+    await waitFor(() => expect(filtersButton()).toHaveAccessibleName('Filters (1 active)'))
+    expect(screen.getByLabelText('Max cost (₺)')).toBeVisible()
+
+    await userEvent.click(filtersButton())
+    expect(screen.getByLabelText('Difficulty')).not.toBeVisible()
+  })
+
+  it('etkin filtreler arama satırının altında etiket olarak görünür; ✕ ve "Clear all" ile kaldırılır', async () => {
+    const queries = fakeApi()
+    const router = await openDiscover(
+      `/discover?q=hike&category=${HIKING}&from=2026-12-10&to=2026-12-12&difficulty=beginner` +
+        '&maxCost=100&lat=41.01&lng=29.02&radiusKm=10',
+    )
+    await activities()
+
+    // Panel kapalıyken de neyin uygulandığı görünür; Search metni etiket olmaz (kutuda görünüyor).
+    expect(filtersButton()).toHaveAttribute('aria-expanded', 'false')
+    const chips = screen.getByRole('list', { name: 'Active filters' })
+    await waitFor(() =>
+      expect(within(chips).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Hiking',
+        'From 10 Dec 2026',
+        'Until 12 Dec 2026',
+        'Beginner',
+        'Within 10 km',
+        'Up to ₺100',
+        'Clear all',
+      ]),
+    )
+
+    await userEvent.click(within(chips).getByRole('button', { name: 'Remove filter: Beginner' }))
+    await waitFor(() => expect(router.state.location.search).not.toContain('difficulty'))
+    expect(last(queries)).not.toHaveProperty('difficulty')
+    expect(last(queries)).toMatchObject({ q: 'hike', category: HIKING, radiusKm: '10' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Up to ₺100' }))
+    await waitFor(() => expect(router.state.location.search).not.toContain('maxCost'))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    // Search metni ve seçilen nokta kalır; diğer filtreler kalkar ve etiketler kaybolur.
+    await waitFor(() => expect(router.state.location.search).toBe('?q=hike&lat=41.01&lng=29.02'))
+    expect(screen.queryByRole('list', { name: 'Active filters' })).not.toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('hike')
+    expect(filtersButton()).toHaveAccessibleName('Filters')
+  })
+
+  it('tek etkin filtrede yalnızca etiketi görünür ("Clear all" yok)', async () => {
+    fakeApi()
+    await openDiscover('/discover?freeOnly=true')
+    await activities()
+
+    const chips = screen.getByRole('list', { name: 'Active filters' })
+    expect(within(chips).getByText('Free only')).toBeInTheDocument()
+    expect(within(chips).queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument()
   })
 
   it('kart: başlık bağlantısı, kategori, zaman, ilçe, ücret, organizatör, güven puanı ve rozetler', async () => {
@@ -178,6 +266,7 @@ describe('US-16: keşif listesi', () => {
     const router = await openDiscover()
     await activities()
 
+    await openFilters()
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Hiking' }))
     await userEvent.selectOptions(screen.getByLabelText('Difficulty'), 'beginner')
     await userEvent.click(screen.getByRole('checkbox', { name: 'Free only' }))
@@ -217,6 +306,9 @@ describe('US-16: keşif listesi', () => {
       }),
     )
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('laser tag')
+    // q dışında 7 etkin filtre: 2 kategori, from, to, zorluk, ücret, mesafe.
+    expect(filtersButton()).toHaveAccessibleName('Filters (7 active)')
+    await openFilters()
     expect(await screen.findByRole('checkbox', { name: 'Chess' })).toBeChecked()
     expect(screen.getByLabelText('From')).toHaveValue('2026-12-10')
     expect(screen.getByLabelText('Distance')).toHaveValue('10')
@@ -227,6 +319,7 @@ describe('US-16: keşif listesi', () => {
     const queries = fakeApi()
     const router = await openDiscover()
     await activities()
+    await openFilters()
     expect(screen.getByLabelText('Distance')).toBeDisabled()
     expect(screen.getByText(/Choose your location first/)).toBeInTheDocument()
 
@@ -236,6 +329,27 @@ describe('US-16: keşif listesi', () => {
 
     await waitFor(() => expect(last(queries)).toMatchObject({ lat: '41.01', lng: '29.02', radiusKm: '10' }))
     expect(screen.getByText('Measured from the centre of each district.')).toBeInTheDocument()
+  })
+
+  it('filtre panelindeki "Use my location", mesafe filtresini açar', async () => {
+    stubGeolocation({ lat: 41.04321, lng: 29.00987 })
+    const queries = fakeApi()
+    await openDiscover()
+    await activities()
+    await openFilters()
+
+    const panel = screen.getByRole('region', { name: 'Filter options' })
+    expect(within(panel).getByLabelText('Distance')).toBeDisabled()
+    await userEvent.click(within(panel).getByRole('button', { name: 'Use my location' }))
+
+    await waitFor(() => expect(within(panel).getByLabelText('Distance')).toBeEnabled())
+    expect(last(queries)).toMatchObject({ lat: '41.04321', lng: '29.00987' })
+    // Konum alındıktan sonra paneldeki düğme kalkar; panel açık kalır.
+    expect(within(panel).queryByRole('button', { name: 'Use my location' })).not.toBeInTheDocument()
+    expect(within(panel).getByText('Measured from the centre of each district.')).toBeVisible()
+
+    await userEvent.selectOptions(within(panel).getByLabelText('Distance'), '10')
+    await waitFor(() => expect(last(queries)).toMatchObject({ lat: '41.04321', lng: '29.00987', radiusKm: '10' }))
   })
 
   it('US-16-S4: sonuç yoksa "No activities found" ve filtreleri temizleme seçeneği', async () => {
@@ -271,6 +385,9 @@ describe('US-16: keşif listesi', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Some fields are invalid.')
     expect(screen.getByText('Input should be greater than or equal to 0')).toBeInTheDocument()
+    // Hatalı alan paneldeyse panel kendiliğinden açılır.
+    expect(filtersButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Max cost (₺)')).toBeVisible()
     expect(screen.getByLabelText('Max cost (₺)')).toHaveAttribute('aria-invalid', 'true')
   })
 
@@ -285,6 +402,7 @@ describe('US-16: keşif listesi', () => {
     const queries = fakeApi()
     const router = await openDiscover()
     await activities()
+    await openFilters()
 
     const maxCost = screen.getByLabelText('Max cost (₺)')
     const chess = await screen.findByRole('checkbox', { name: 'Chess' })
@@ -313,12 +431,19 @@ describe('US-16: keşif listesi', () => {
     )
     expect(hiking).toBeChecked()
     expect(maxCost).toHaveValue(-50)
+    // Etiketler panelin altında; panel yerinde ve açık kalır.
+    const panel = screen.getByRole('region', { name: 'Filter options' })
+    expect(panel).toBeVisible()
+    expect(panel.compareDocumentPosition(screen.getByRole('list', { name: 'Active filters' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('ters tarih aralığında (From > To) uyarı gösterir ve "No activities found" göstermez', async () => {
     const queries = fakeApi()
     await openDiscover()
     await activities()
+    await openFilters()
     const callsBefore = queries.length
 
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2027-01-10' } })
@@ -347,6 +472,7 @@ describe('US-16: keşif listesi', () => {
     const queries = fakeApi()
     const router = await openDiscover()
     await activities()
+    await openFilters()
 
     const maxCost = screen.getByLabelText('Max cost (₺)')
     await userEvent.type(maxCost, '250')
@@ -404,6 +530,7 @@ describe('US-17: harita', () => {
     expect(await within(map).findByRole('button', { name: 'Area: Belgrad Forest walk' })).toBeInTheDocument()
       expect(router.state.location.search).toBe('?view=map')
     expect(screen.getByText('Centre: 41.043, 29.010')).toBeInTheDocument()
+      await openFilters()
       await userEvent.selectOptions(screen.getByLabelText('Distance'), '10')
       await waitFor(() =>
         expect(last(queries)).toMatchObject({ lat: '41.04321', lng: '29.00987', radiusKm: '10' }),
@@ -421,6 +548,7 @@ describe('US-17: harita', () => {
 
     expect(await screen.findByText(/Location not allowed\. Click on the map to choose a point/)).toBeInTheDocument()
     expect(screen.getByText('Choose a point on the map to see activities around it.')).toBeInTheDocument()
+    await openFilters()
     expect(screen.getByLabelText('Distance')).toBeDisabled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Pick a point on the map' }))
@@ -561,6 +689,7 @@ describe('US-26: önerilen etkinlikler', () => {
     await screen.findByRole('list', { name: 'Recommended activities' })
     expect(recCalls()).toBe(1)
 
+    await openFilters()
     await userEvent.click(screen.getByRole('checkbox', { name: 'Free only' }))
     expect(screen.queryByRole('heading', { name: 'Recommended for you' })).not.toBeInTheDocument()
 

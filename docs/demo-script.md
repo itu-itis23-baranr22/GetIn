@@ -179,8 +179,10 @@ Render + Vercel + Neon. No clicking.
 
 ### Step 4 — Discover: filters, map, district privacy (Işıl) · UC-08
 - **Device / account:** laptop 1, E.
-- **Discover** → "Find your next activity". Filter panel: **Search** ("Hiking, laser tag, chess…"),
-  **Category**, **Cost**, distance ("Measured from the centre of each district.").
+- **Discover** → "Find your next activity". **Search** ("Hiking, laser tag, chess…"); next to it,
+  **Filters** opens the panel with **Category**, dates, difficulty, **Cost** and distance ("Measured
+  from the centre of each district.", with its own **Use my location**); the button shows how many
+  filters are active, and each one appears as a removable tag under the search row (**Clear all**).
 - Switch **View** to the map → **Use my location** (or click a point on the map, FR-20.2) → select an
   area → **View details**.
 - On the listing detail (not approved), **Where** shows only the district, not the meeting point.
