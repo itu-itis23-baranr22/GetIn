@@ -4,6 +4,7 @@ import Avatar from '@/components/Avatar'
 import BlockedUsers from '@/components/BlockedUsers'
 import DeleteAccount from '@/components/DeleteAccount'
 import { Button } from '@/components/ui/button'
+import { StudentBadge } from '@/components/UserBadges'
 import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -33,11 +34,7 @@ export default function ProfilePage() {
         <div className="grid gap-1">
           <h1 className="font-display text-4xl font-bold tracking-tight">{user.displayName}</h1>
           <p className="text-muted-foreground">{user.email}</p>
-          {user.verifiedStudent && (
-            <p className="text-sm font-semibold text-secondary">
-              ✓ Verified student · {user.verifiedStudent.universityName}
-            </p>
-          )}
+          <StudentBadge student={user.verifiedStudent} />
         </div>
       </div>
 

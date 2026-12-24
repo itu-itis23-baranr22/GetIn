@@ -9,6 +9,7 @@ import PageLoader from '@/components/PageLoader'
 import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { OftenCancelsBadge, StudentBadge } from '@/components/UserBadges'
 import {
   AUDIENCE_LABEL,
   DIFFICULTY_LABEL,
@@ -357,16 +358,8 @@ export default function ListingDetailPage() {
               {organizer.displayName}
             </Link>
             <span className="text-muted-foreground">{trustLabel(organizer.trust)}</span>
-            {organizer.verifiedStudent && (
-              <span className="font-semibold text-secondary">
-                ✓ Verified student · {organizer.verifiedStudent.universityName}
-              </span>
-            )}
-            {organizer.trust.oftenCancels && (
-              <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
-                Often cancels
-              </span>
-            )}
+            <StudentBadge student={organizer.verifiedStudent} />
+            <OftenCancelsBadge trust={organizer.trust} />
           </span>
         </Row>
       </dl>

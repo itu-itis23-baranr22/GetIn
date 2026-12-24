@@ -141,7 +141,7 @@ describe('StudentVerificationPage', () => {
     renderApp('/profile')
 
     expect(
-      await screen.findByText('✓ Verified student · Istanbul Technical University'),
+      await screen.findByText('Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
     expect(screen.getByText('Verified at Istanbul Technical University')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Verify your student status' })).not.toBeInTheDocument()
@@ -346,7 +346,7 @@ describe('geç gelen yanıtlar (oturum değişimi)', () => {
 
     expect(await screen.findByText('Hello')).toBeInTheDocument()
     expect(
-      screen.getByText('✓ Verified student · Istanbul Technical University'),
+      screen.getByText('Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
   })
 })
