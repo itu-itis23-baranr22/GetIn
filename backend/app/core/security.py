@@ -31,6 +31,14 @@ def verify_password(password: str, password_hash: str) -> bool:
     return bcrypt.checkpw(encoded, password_hash.encode())
 
 
+def password_hash_needs_update(password_hash: str) -> bool:
+    """Hash ayardaki bcrypt maliyetinden farklı bir maliyetle mi üretilmiş (`$2b$12$...`)?"""
+    parts = password_hash.split("$")
+    if len(parts) < 4 or not parts[2].isdigit():
+        return False
+    return int(parts[2]) != get_settings().bcrypt_rounds
+
+
 @lru_cache
 def _dummy_hash(rounds: int) -> str:
     return bcrypt.hashpw(b"timing-equaliser", bcrypt.gensalt(rounds=rounds)).decode()

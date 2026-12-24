@@ -162,6 +162,28 @@ describe('ListingDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Cancel listing' })).toBeInTheDocument()
   })
 
+  it('organizatör kendi ilanını şikayet edemez', async () => {
+    await open(listing())
+    expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['onaylı katılımcı', viewerWith('participant', 'approved')],
+    ['isteği olmayan kullanıcı', othersListing()],
+  ])('%s ilanı şikayet edebilir (US-29)', async (_name, current) => {
+    await open(current)
+    expect(screen.getByRole('button', { name: 'Report listing' })).toBeInTheDocument()
+  })
+
+  it('oturumsuz ziyaretçi mesaj panosunu ve ilan şikayet düğmesini görmez', async () => {
+    stubApi({ [`GET /listings/${LISTING_ID}`]: jsonResponse(othersListing()) })
+    renderApp(`/listings/${LISTING_ID}`)
+    await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+
+    expect(screen.queryByRole('region', { name: 'Message board' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument()
+  })
+
   describe('mesaj panosu (US-23)', () => {
     const board = () => screen.queryByRole('region', { name: 'Message board' })
     const messageCalls = (fetchMock: ReturnType<typeof setup>) =>
@@ -180,6 +202,9 @@ describe('ListingDetailPage', () => {
               deleted: false,
               createdAt: '2026-12-04T11:00:00+03:00',
               updatedAt: '2026-12-04T11:00:00+03:00',
+              // #164: organizatör süresiz siler.
+              canDelete: true,
+              deletableUntil: null,
             },
           ],
         }),
@@ -344,5 +369,50 @@ describe('ListingDetailPage', () => {
       expect(listingCalls).toHaveLength(1)
       expect(new Headers(listingCalls[0][1]?.headers).has('Authorization')).toBe(true)
     })
+  })
+})
+
+describe('ListingDetailPage: en az katılımcı (#171)', () => {
+  const row = () => screen.getByText('Minimum').closest('div')!
+
+  it('kural yoksa satır gösterilmez', async () => {
+    await open(othersListing())
+    expect(screen.queryByText('Minimum')).not.toBeInTheDocument()
+  })
+
+  it('"X / Y needed" sayısı participantCount\'tan gelir (placesLeft\'ten türetilmez)', async () => {
+    await open(othersListing({ minParticipants: 11, participantCount: 6, capacity: 14, placesLeft: 2 }))
+
+    expect(within(row()).getByText('6 / 11 needed')).toBeInTheDocument()
+    expect(
+      within(row()).getByText(/If fewer people have joined 3 hours before the start/),
+    ).toBeInTheDocument()
+  })
+
+  it('sayıya ulaşıldıysa "Minimum reached" gösterir', async () => {
+    await open(othersListing({ minParticipants: 4, participantCount: 4 }))
+    expect(within(row()).getByText('Minimum reached')).toBeInTheDocument()
+  })
+
+  it('sistemin iptal ettiği ilanda iptal nedenini gösterir', async () => {
+    await open(
+      othersListing({
+        status: 'cancelled',
+        minParticipants: 6,
+        participantCount: 3,
+        cancelReason: 'Not enough participants',
+        cancelledAt: '2027-01-10T06:00:00+03:00',
+      }),
+    )
+
+    expect(
+      screen.getByText('This activity was cancelled automatically: Not enough participants.'),
+    ).toBeInTheDocument()
+    expect(within(row()).getByText('6 people')).toBeInTheDocument()
+  })
+
+  it('organizatörün iptalinde (neden yok) bu mesaj çıkmaz', async () => {
+    await open(othersListing({ status: 'cancelled', cancelledAt: '2027-01-09T10:00:00+03:00' }))
+    expect(screen.queryByText(/cancelled automatically/)).not.toBeInTheDocument()
   })
 })

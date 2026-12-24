@@ -39,11 +39,11 @@ async function openDialog() {
   return screen.getByRole('dialog', { name: 'Report this user' })
 }
 
-const CREATED = jsonResponse({ id: 'r1', status: 'open', createdAt: '2026-12-09T10:00:00+03:00' }, 201)
+const created = () => jsonResponse({ id: 'r1', status: 'open', createdAt: '2026-12-09T10:00:00+03:00' }, 201)
 
 describe('US-29: şikayet', () => {
   it('US-29-S1: kullanıcıyı neden ve açıklamayla şikayet eder', async () => {
-    const sent = setup(CREATED)
+    const sent = setup(created)
     await openDialog()
 
     await userEvent.click(screen.getByLabelText('Harassment'))
@@ -70,7 +70,7 @@ describe('US-29: şikayet', () => {
   })
 
   it('neden seçilmeden gönderilmez; açıklama isteğe bağlıdır ve boşsa null gider', async () => {
-    const sent = setup(CREATED)
+    const sent = setup(created)
     await openDialog()
 
     await userEvent.click(screen.getByRole('button', { name: 'Send report' }))
@@ -110,7 +110,7 @@ describe('US-29: şikayet', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await userEvent.click(screen.getByRole('button', { name: 'Report user' }))
-    pending[0]!(CREATED.clone())
+    pending[0]!(created())
     await act(() => Promise.resolve())
 
     // Yeni form olduğu gibi kalır: "Thank you" yok, düğme kilitli değil, seçim boş.
@@ -121,7 +121,7 @@ describe('US-29: şikayet', () => {
     // Yeni açılıştaki istek normal sonuçlanır.
     await userEvent.click(screen.getByLabelText('Harassment'))
     await userEvent.click(screen.getByRole('button', { name: 'Send report' }))
-    pending[1]!(CREATED.clone())
+    pending[1]!(created())
     expect(await screen.findByRole('status')).toHaveTextContent('Thank you. Moderators will review your report.')
     expect(sent.map((body) => (body as { reason: string }).reason)).toEqual(['spam', 'harassment'])
   })
@@ -143,7 +143,7 @@ describe('US-29: şikayet', () => {
   })
 
   it('açıklama en fazla 500 karakterdir', async () => {
-    setup(CREATED)
+    setup(created)
     await openDialog()
 
     expect(screen.getByLabelText(/Details/)).toHaveAttribute('maxLength', '500')

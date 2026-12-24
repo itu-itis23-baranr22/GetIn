@@ -2,11 +2,13 @@
 
 One request per description, with a JSON answer schema and temperature 0. Any error, timeout,
 quota error, refusal or answer that is not a JSON object raises ExtractionUnavailable; the API
-then answers 503 and the client falls back to the manual form.
+then answers 503 and the client falls back to the manual form. A failure that comes back quickly
+and may pass (server error, dropped connection, answer that is not JSON) is tried once more.
 """
 
 import json
 import logging
+import time
 from collections.abc import Sequence
 from datetime import date
 from typing import Any, Protocol
@@ -21,6 +23,13 @@ DEFAULT_TIMEOUT_SECONDS = 10.0
 # The Gemini API rejects shorter request deadlines with HTTP 400 ("Minimum allowed deadline is
 # 10s"); the SDK sends the timeout to the server as the deadline.
 MIN_TIMEOUT_SECONDS = 10.0
+# The second request is sent only when the first one failed within this time, so that the organizer
+# does not wait for two slow requests (NFR-07: 5 seconds in 90% of attempts).
+RETRY_WITHIN_SECONDS = 2.0
+
+
+class UnreadableAnswer(ExtractionUnavailable):
+    """The model answered, but not with a JSON object."""
 
 
 class ListingExtractor(Protocol):
@@ -32,15 +41,15 @@ class ListingExtractor(Protocol):
 def parse_response(raw: str | None) -> Answer:
     """Accept only a JSON object; the values are checked by service.build_draft."""
     if not raw:
-        raise ExtractionUnavailable("empty answer")
+        raise UnreadableAnswer("empty answer")
     try:
         data = json.loads(raw)
     # JSONDecodeError is a ValueError. A plain ValueError comes from an integer longer than
     # Python's limit (4300 digits), RecursionError from arrays or objects nested too deep.
     except (ValueError, RecursionError) as exc:
-        raise ExtractionUnavailable("answer is not JSON") from exc
+        raise UnreadableAnswer("answer is not JSON") from exc
     if not isinstance(data, dict):
-        raise ExtractionUnavailable("answer is not a JSON object")
+        raise UnreadableAnswer("answer is not a JSON object")
     return data
 
 
@@ -81,6 +90,16 @@ class GeminiListingExtractor:
         )
 
     def extract(self, text: str, *, today: date, categories: Sequence[CategoryOption]) -> Answer:
+        started = time.monotonic()
+        try:
+            return self._request(text, today=today, categories=categories)
+        except ExtractionUnavailable as exc:
+            if not _may_pass(exc) or time.monotonic() - started > RETRY_WITHIN_SECONDS:
+                raise
+        log.info("AI extraction failed, trying once more")
+        return self._request(text, today=today, categories=categories)
+
+    def _request(self, text: str, *, today: date, categories: Sequence[CategoryOption]) -> Answer:
         try:
             response = self._client.models.generate_content(
                 model=self.model,
@@ -99,6 +118,17 @@ class GeminiListingExtractor:
 
         _check_finished(response)
         return parse_response(getattr(response, "text", None))
+
+
+def _may_pass(exc: ExtractionUnavailable) -> bool:
+    """Whether the same request may succeed when it is sent again. Not for HTTP 4xx (quota, wrong
+    key), a refused description or an answer that was stopped."""
+    if isinstance(exc, UnreadableAnswer):
+        return True
+    if exc.__cause__ is None:
+        return False
+    status = getattr(exc.__cause__, "code", None)
+    return not (isinstance(status, int) and 400 <= status < 500)
 
 
 def _check_finished(response: Any) -> None:
