@@ -21,7 +21,7 @@ Feature: T-15 Admin & moderation panel
 
   @US-29 @FR-47.3 @should
   Scenario: US-29-S3 Report a soft-deleted board message
-    Given a board message I saw was deleted by its author less than 7 days ago
+    Given a board message I saw was sent less than 7 days ago and then deleted by its author
     When I report that message
     Then the report is accepted and appears in the moderation queue
     And a message already removed by a moderator cannot be reported

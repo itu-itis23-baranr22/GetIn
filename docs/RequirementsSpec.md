@@ -91,7 +91,7 @@ Requirements are grouped by Project Plan task (D-01 server, D-02 web application
 | FR-53.2 | T-04 | D-01, D-02, D-03 | The system **shall not** show user profiles to visitors who are not signed in. | Must | US-05-S3 |
 | FR-58 | T-04 | D-01, D-02, D-03 | The system **shall not** create an account unless the visitor declares being at least 18 years old. | Must | US-01-S4 |
 
-Sources: CH; PO for FR-04, FR-05, FR-53, FR-58 (PO decision, 23 Dec 2026, #167: file upload only for FR-04.2; manual URL input is removed while profile responses retain a photo reference). FR-06 follows the right to erasure of KVKK/GDPR; FR-58 keeps the platform for adults without storing a date of birth (NFR-05.1).
+Sources: CH; PO for FR-04, FR-05, FR-53, FR-58 (PO decision, 23 Dec 2026, #167: file upload only for FR-04.2; manual URL input is removed while profile responses retain a photo reference; PO decision, 24 Dec 2026: uploaded profile photo thumbnails — EXIF-stripped, UUID-keyed, returning 404 after account deletion — may be served without sign-in so client image elements can render them, while user profile metadata remains restricted by FR-53.2). FR-06 follows the right to erasure of KVKK/GDPR; FR-58 keeps the platform for adults without storing a date of birth (NFR-05.1).
 
 **T-05 — School email verification**
 
@@ -278,7 +278,7 @@ Sources: CH; PO for FR-45.3; TM for FR-46.2.
 |---|---|---|---|---|---|
 | FR-47.1 | T-15 | D-01, D-02, D-03 | The system **shall** let users report a listing, a message or a user with a reason (spam, harassment, unsafe behaviour, fake listing, other) and an optional comment. | Must | US-29-S1 |
 | FR-47.2 | T-15 | D-01, D-02, D-03 | A repeated report of the same item by the same user **shall not** create a second report. | Must | US-29-S2 |
-| FR-47.3 | T-15, T-10 | D-01, D-02, D-03 | The system **should** allow a board member to report a soft-deleted message within 7 days after it was deleted by its author or the organizer; messages removed by a moderator **shall not** be reportable. | Should | US-29-S3 |
+| FR-47.3 | T-15, T-10 | D-01, D-02, D-03 | The system **should** allow a board member to report a soft-deleted message within 7 days after it was sent (even if deleted by its author or the organizer); messages removed by a moderator **shall not** be reportable. | Should | US-29-S3 |
 | FR-48.1 | T-15 | D-01, D-02 | The system **shall** show moderators one queue with reports, flagged content, club requests and no-show disputes, each once, ordered by date, with its status, content or reason and the person concerned. | Must | US-30-S1 |
 | FR-48.2 | T-15, T-10 | D-01, D-02 | While a report or automatic flag on a listing or one of its board messages is open, the system **should** give moderators read-only access to that listing's message board, showing hidden and deleted messages with their status; access **shall** end once the case is resolved, and every access **shall** be logged (NFR-20). | Should | US-30-S3, US-30-S4 |
 | FR-49.1 | T-15 | D-01, D-02 | The system **shall** let a moderator restore reported or flagged content. | Must | US-30-S2 |
@@ -1309,7 +1309,7 @@ The matrix lists, for each task, every requirement that names the task in Sectio
 
 **Alternative flows:**
 
-- **A1 — Deleted board message (from step 1):** A board member may also report a message soft-deleted by its author or the organizer within 7 days of deletion (FR-47.3); messages removed by a moderator cannot be reported.
+- **A1 — Deleted board message (from step 1):** A board member may also report a message soft-deleted by its author or the organizer within 7 days of sending (FR-47.3); messages removed by a moderator cannot be reported.
 
 **Exception / error flows:**
 
