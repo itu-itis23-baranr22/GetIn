@@ -25,5 +25,14 @@ export const STATUS_LABEL: Record<JoinRequestStatus, string> = {
   removed: 'Removed by the organizer',
 };
 
+export function requestStatusLabel(
+  request: Pick<JoinRequest, 'status' | 'removalReason'>,
+): string {
+  if (request.status === 'removed' && request.removalReason) {
+    return 'Removed for flagged messages';
+  }
+  return STATUS_LABEL[request.status];
+}
+
 /** Kullanıcının hâlâ ilgilendiği istekler. */
 export const ACTIVE_STATUSES: JoinRequestStatus[] = ['pending', 'approved', 'waitlisted', 'offered'];

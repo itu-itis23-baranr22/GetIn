@@ -161,6 +161,7 @@ export type JoinRequest = {
   /** Yalnızca `offered` durumunda (US-20). */
   offer: { offeredAt: string; expiresAt: string } | null;
   promotedFromWaitlist: boolean;
+  removalReason?: string | null;
   createdAt: string;
   updatedAt: string;
 };

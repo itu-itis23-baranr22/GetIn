@@ -52,6 +52,8 @@ class JoinRequestOut(CamelModel):
     waitlist_position: int | None
     offer: WaitlistOffer | None
     promoted_from_waitlist: bool
+    # Yalnızca tekrarlanan işaretli mesajlar nedeniyle otomatik çıkarılmada dolu.
+    removal_reason: str | None = None
     created_at: IstanbulDateTime
     updated_at: IstanbulDateTime
 

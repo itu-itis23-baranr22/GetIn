@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Club } from '@/lib/club-api'
 import { jsonResponse, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
@@ -40,31 +40,56 @@ describe('kulüp listesi (FR-17)', () => {
     expect(screen.queryByRole('link', { name: 'Request a club' })).not.toBeInTheDocument()
   })
 
-  it('ada göre arar; sonuç yoksa söyler', async () => {
+  it('ada göre arar, sorguyu URL’ye yazar; sonuç yoksa söyler', async () => {
     const fetchMock = stubApi({
       'GET /clubs?page=1&pageSize=20': page([club('c1', 'ITU Outdoor Club', 12)]),
       'GET /clubs?page=1&pageSize=20&q=da%C4%9Fc%C4%B1l%C4%B1k': page([]),
     })
-    renderApp('/clubs')
+    const router = renderApp('/clubs')
     await screen.findByRole('list', { name: 'Clubs' })
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Search clubs' }), '  dağcılık ')
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
 
     expect(await screen.findByText('No clubs match “dağcılık”.')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?q=da%C4%9Fc%C4%B1l%C4%B1k')
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('sayfalar arasında gezinir', async () => {
-    stubApi({
-      'GET /clubs?page=1&pageSize=20': page([club('c1', 'ITU Outdoor Club', 12)], 21),
-      'GET /clubs?page=2&pageSize=20': page([club('c21', 'Last Club', 3)], 21, 2),
-    })
-    renderApp('/clubs')
+  it('sayfalar arasında gezinir, sayfayı URL’ye yazar ve sayfa başına kaydırır', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    try {
+      stubApi({
+        'GET /clubs?page=1&pageSize=20': page([club('c1', 'ITU Outdoor Club', 12)], 21),
+        'GET /clubs?page=2&pageSize=20': page([club('c21', 'Last Club', 3)], 21, 2),
+      })
+      const router = renderApp('/clubs')
 
-    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
-    expect(await screen.findByRole('link', { name: 'Last Club' })).toBeInTheDocument()
+      expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
+      scrollTo.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+      expect(await screen.findByRole('link', { name: 'Last Club' })).toBeInTheDocument()
+      expect(router.state.location.search).toBe('?page=2')
+      expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    } finally {
+      scrollTo.mockRestore()
+    }
+  })
+
+  it('URL’deki arama ve sayfa numarasıyla açılır; kart açıklaması iki satırla sınırlı kalır', async () => {
+    stubApi({
+      'GET /clubs?page=2&pageSize=20&q=bisiklet': page([club('c2', 'İTÜ Bisiklet Kulübü', 24)], 25, 2),
+    })
+    renderApp('/clubs?q=bisiklet&page=2')
+
+    expect(await screen.findByRole('link', { name: 'İTÜ Bisiklet Kulübü' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Search clubs' })).toHaveValue('bisiklet')
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+
+    const card = screen.getByRole('link', { name: 'İTÜ Bisiklet Kulübü' }).closest('li')!
+    expect(card).toHaveClass('content-start')
+    const desc = within(card).getByText('İTÜ Bisiklet Kulübü description.')
+    expect(desc).toHaveClass('line-clamp-2', 'self-start', 'max-h-10')
   })
 
   it('giriş yapmış kullanıcı "Request a club" bağlantısını ve navbar’daki "Clubs" bağlantısını görür', async () => {
