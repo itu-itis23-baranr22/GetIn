@@ -69,6 +69,18 @@ def test_us09_s2_start_time_in_the_past(client, organizer, session_factory):
     assert listing_count(session_factory) == 0
 
 
+@pytest.mark.parametrize("start", ["9999-12-31T23:59:59Z", "2206-11-28T09:00:00Z"])
+def test_start_time_more_than_a_year_ahead(client, organizer, session_factory, start):
+    """9999 yılı İstanbul saatine çevrilemiyor ve Discover'ı herkes için 500'e düşürüyordu."""
+    response = create_listing(client, organizer, startTime=start)
+
+    assert field_errors(response) == {
+        "startTime": "The start time can be at most one year from now."
+    }
+    assert listing_count(session_factory) == 0
+    assert client.get(LISTINGS).status_code == 200
+
+
 @pytest.mark.parametrize("capacity", [1, 0, -3])
 def test_us09_s3_capacity_below_two(client, organizer, capacity, session_factory):
     response = create_listing(client, organizer, capacity=capacity)

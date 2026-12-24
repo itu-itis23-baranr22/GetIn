@@ -4236,7 +4236,7 @@ components:
         startTime:
           type: string
           format: date-time
-          description: Must be in the future. Any offset is accepted.
+          description: Must be in the future, at most one year from now. Any offset is accepted.
           examples: ['2026-11-28T06:00:00Z']
         durationMinutes:
           type: integer

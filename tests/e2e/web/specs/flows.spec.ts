@@ -357,14 +357,14 @@ test.describe.serial('çok hesaplı akışlar', () => {
     // Tek bildirim okundu işaretlenir.
     await c.page.goto('/notifications')
     const item = notification(c.page, 'Removed from the activity', openTitle).first()
-    await item.getByRole('button', { name: /^Mark “.+” as read$/ }).click()
+    await item.getByRole('button', { name: /^Mark as read/ }).click()
     await expect(item.getByText('(unread)')).toHaveCount(0)
 
     // Hepsi okundu işaretlenir; okunmamış filtresi boş kalır.
     await a.page.goto('/notifications')
     await a.page.getByRole('button', { name: 'Mark all as read' }).click()
     await expect(a.page.getByText('You are all caught up.')).toBeVisible()
-    await a.page.getByRole('group', { name: 'Filter' }).getByRole('button', { name: 'Unread' }).click()
+    await a.page.getByRole('group', { name: 'Filter' }).getByRole('button', { name: 'Unread only' }).click()
     await expect(a.page.getByText('No unread notifications.')).toBeVisible()
 
     // Bildirimden ilana gidilir.
