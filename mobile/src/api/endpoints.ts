@@ -65,6 +65,34 @@ export function updateMe(data: UpdateProfileRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>('/users/me', { method: 'PATCH', body: JSON.stringify(data) });
 }
 
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png'] as const;
+
+export type PhotoAssetInput = {
+  uri: string;
+  mimeType?: string | null;
+  fileName?: string | null;
+};
+
+/**
+ * Profil fotoğrafını yükler ya da değiştirir (#167): JPEG veya PNG, en fazla 5 MB, alan adı "file".
+ * Sunucu resmi 256×256 JPEG'e çevirip güncel kullanıcıyı döner.
+ */
+export function uploadPhoto(asset: PhotoAssetInput): Promise<CurrentUser> {
+  const rawType = asset.mimeType?.toLowerCase();
+  const isPng = rawType === 'image/png' || asset.fileName?.toLowerCase().endsWith('.png') || asset.uri.toLowerCase().endsWith('.png');
+  const type = isPng ? 'image/png' : 'image/jpeg';
+  const name = asset.fileName ?? (isPng ? 'profile.png' : 'profile.jpg');
+  const form = new FormData();
+  form.append('file', { uri: asset.uri, name, type } as unknown as Blob);
+  return apiFetch<CurrentUser>('/users/me/photo', { method: 'PUT', body: form });
+}
+
+/** Profil fotoğrafını siler (#167); photoUrl null olur. */
+export function deletePhoto(): Promise<void> {
+  return apiFetch<void>('/users/me/photo', { method: 'DELETE' });
+}
+
 /** Hesabı siler (US-06; FR-06). Onay için şu anki şifre gerekir; yanlışsa 422 `password` alan hatası.
  * Başarılı olunca (204) bu oturumun token'ı ve cihazın push token'ları sunucuda geçersizdir. */
 export function deleteMe(password: string): Promise<void> {

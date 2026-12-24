@@ -6,7 +6,7 @@ import type { UserSummary } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
 import { DeleteAccount } from '../../components/DeleteAccount';
 import { LoginForm } from '../../components/LoginForm';
-import { Person, TrustBadge } from '../../components/Person';
+import { Avatar, Person, TrustBadge } from '../../components/Person';
 import { StudentVerification } from '../../components/StudentVerification';
 import { ProfileEditor } from '../../components/ProfileEditor';
 import { RegisterForm } from '../../components/RegisterForm';
@@ -91,6 +91,7 @@ export default function Profile() {
     <Screen>
       <Heading>Profile</Heading>
       <Section title={user.displayName}>
+        <Avatar name={user.displayName} photoUrl={user.photoUrl} size={64} />
         <Body muted>{user.email}</Body>
         {user.bio && <Body>{user.bio}</Body>}
         {user.interests.map((interest) => (

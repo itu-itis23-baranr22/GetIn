@@ -61,7 +61,6 @@ export type CurrentUser = ProfileFields & {
 
 export type UpdateProfileRequest = {
   displayName?: string;
-  photoUrl?: string | null;
   bio?: string | null;
   interests?: InterestInput[];
 };

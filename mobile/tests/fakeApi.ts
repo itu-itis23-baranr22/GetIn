@@ -1,7 +1,13 @@
 type Fixture = { status: number; body?: unknown; headers?: Record<string, string> };
 type Handler = Fixture | ((body: unknown) => Fixture);
 
-export type Call = { method: string; path: string; body: unknown; authorization: string | null };
+export type Call = {
+  method: string;
+  path: string;
+  body: unknown;
+  authorization: string | null;
+  contentType: string | null;
+};
 
 /**
  * `globalThis.fetch` yerine geçen sahte backend. Rotalar `"GET /api/v1/users/me"` biçimindedir; sorgu
@@ -13,8 +19,19 @@ export function fakeApi(routes: Record<string, Handler>) {
     const { pathname, search } = new URL(url);
     const method = init.method ?? 'GET';
     const key = `${method} ${pathname}${search}`;
-    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-    calls.push({ method, path: `${pathname}${search}`, body, authorization: new Headers(init.headers).get('Authorization') });
+    const body = typeof init.body === 'string'
+      ? JSON.parse(init.body)
+      : init.body instanceof FormData
+        ? init.body
+        : undefined;
+    const headers = new Headers(init.headers);
+    calls.push({
+      method,
+      path: `${pathname}${search}`,
+      body,
+      authorization: headers.get('Authorization'),
+      contentType: headers.get('Content-Type'),
+    });
     const handler = routes[key];
     if (!handler) throw new Error(`Unexpected request: ${key}`);
     const fixture = typeof handler === 'function' ? handler(body) : handler;

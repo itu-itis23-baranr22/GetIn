@@ -27,6 +27,13 @@ jest.mock('expo-location', () => ({
 // Push (#42): testlerde simülatör gibi davranır; push testleri bu mock'ları kendisi değiştirir.
 jest.mock('expo-device', () => ({ isDevice: false }));
 
+jest.mock('expo-image-picker', () => ({
+  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted', canAskAgain: true })),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: null })),
+  launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: null })),
+}));
+
 jest.mock('expo-notifications', () => {
   // Düz fonksiyon: jest.resetAllMocks kullanan dosyalarda da abonelik nesnesi döner.
   const responseListeners: ((response: unknown) => void)[] = [];

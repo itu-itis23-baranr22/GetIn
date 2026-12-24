@@ -1,7 +1,35 @@
 import { Link } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import type { Trust, UserSummary, VerifiedStudentBadge } from '../api/types';
 import { theme } from '../theme';
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => [...part][0]!.toUpperCase())
+    .join('') || '?';
+}
+
+/** Profil fotoğrafı ya da baş harfler (#167). */
+export function Avatar({ name, photoUrl, size = 64 }: { name: string; photoUrl: string | null; size?: number }) {
+  const frame = { width: size, height: size, borderRadius: size / 2 };
+  if (photoUrl) {
+    return (
+      <Image
+        source={{ uri: photoUrl }}
+        accessibilityLabel={`${name} profile photo`}
+        style={[styles.avatarImage, frame]}
+      />
+    );
+  }
+  return (
+    <View accessibilityLabel={`${name} initials`} style={[styles.avatarFallback, frame]}>
+      <Text style={[styles.avatarInitials, { fontSize: Math.round(size * 0.36) }]}>{initials(name)}</Text>
+    </View>
+  );
+}
 
 /** Güven puanı etiketi; en az 3 puan sayılana kadar "New member" (FR-35, US-25). */
 export function trustLabel(trust: Pick<Trust, 'score' | 'isNewMember'>): string {
@@ -48,6 +76,12 @@ export function Person({ user }: { user: UserSummary }) {
 
 const { colors, typography } = theme;
 const styles = StyleSheet.create({
+  avatarImage: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  avatarFallback: {
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+  },
+  avatarInitials: { color: colors.foreground, fontWeight: '700' },
   person: { gap: 2, flexShrink: 1 },
   name: { color: colors.foreground, fontSize: 16, fontWeight: '600', textDecorationLine: 'underline' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
