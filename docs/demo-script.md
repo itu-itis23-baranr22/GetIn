@@ -35,24 +35,12 @@ marked TBD.
 
 ## 2. Preparation checklist
 
-### 2.1 Release (before the rehearsal on 25 Dec, owner: Aleyna / TBD)
+### 2.1 Release (completed 24 Dec via PR #193; Android preview APK pending)
 
-- [ ] **Release `develop` → `main`.** On 24 Dec `main` was still at 16 Dec (#149). Everything
-      merged to `develop` since then is **not live**, among others: #143 (My listings fix), #147
-      (message board navigation), #150 (English notification texts), #151 (web account
-      deletion), #152 (trust badges), #153 and #155 (mobile fixes), #154 (Android deployment),
-      #158 (AI fixes), #161 (18 categories), #164/#172/#179 (message delete window), #165/#174/#181
-      (notification groups), #166/#178 (web My activities), #171/#175/#180 (minimum
-      participants), #173 (faster sign-in), #139 (E2E fixes of Sprint 4), and #157 once it is
-      merged (not merged on 24 Dec). The steps in section 3 that use these features
-      need this release.
-- [ ] After the release: migrations ran on Render start up to `0018_min_participants` (up to
-      `0020_user_photos` if #170 and #167 are merged), `/health/db` is OK, and
-      `python tests/smoke/smoke.py` passes against live.
-- [ ] If #167 is merged: `PUBLIC_API_URL` is set on Render; otherwise photo links point to
-      localhost.
-- [ ] Android **preview APK** built from the released code (`npx eas-cli build --platform android
-      --profile preview`) and installed on the demo phone (owner: Hakan).
+- [x] **Release `develop` → `main`.** Merged via PR #193 on 24 December (`main@55b28d6`, Neon backup branch `backup-pre-sprint5-2026-12-24` created beforehand). Everything through `develop@4fa57f9` is now live (#139, #143, #147, #150–#162, #164/#172/#179, #165/#174/#181, #166/#178, #167/#186/#189, #170/#176/#184/#188, #171/#175/#180/#185, #173, #187, #190, #191). Sprint 5 mobile features (#195) are merged into `develop@9206f96`.
+- [x] After the release: migrations ran on Render start up to `0020_user_photos` (18 categories, `minParticipants`, moderator case board, profile photo upload verified on `/openapi.json`), Render auto-deploy `dep-dcmioh7b9u1s73cvlie0` succeeded, `/health/db` returned 200 OK, `python tests/smoke/smoke.py` passed 12/12 read-only checks against live, and live web flows were smoke-checked.
+- [x] `PUBLIC_API_URL=https://getin-api.onrender.com` is set on Render (verified with live photo upload).
+- [ ] Android **preview APK** built from `develop@9206f96` (including PR #195 native modules) via `npx eas-cli build --platform android --profile preview` and installed on the demo phone (owner: Hakan).
 
 ### 2.2 Accounts
 
