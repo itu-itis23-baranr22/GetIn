@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-11: acceptance criteria of the user stories below.
 
 Feature: T-11 Ratings & trust score
@@ -84,6 +84,13 @@ Feature: T-11 Ratings & trust score
     Given a no-show of a user was disputed and the dispute was accepted
     When the trust score is recalculated
     Then the penalty for that no-show is removed
+
+  @US-25 @FR-37.2 @FR-54.1 @must
+  Scenario: US-25-S8 No organizer penalty for automatic minimum-not-reached cancellation
+    Given my activity with approved participants was automatically cancelled 3 hours before the start because the minimum number of participants was not reached
+    When my trust score and "Often cancels" count are calculated
+    Then no last-minute cancellation penalty is recorded for me
+    And the automatic cancellation does not count towards the "Often cancels" badge
 
   # US-39 — Mark attendance
   # As an organizer,

@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-08: acceptance criteria of the user stories below.
 
 Feature: T-08 Discovery & search
@@ -33,6 +33,14 @@ Feature: T-08 Discovery & search
     When I apply the filters
     Then I see a "No activities found" message with an option to clear the filters
 
+  @US-16 @FR-60 @should
+  Scenario: US-16-S5 Unified "My activities" view
+    Given I have upcoming and past activities that I created or joined
+    When I open "My activities"
+    Then I see separate Upcoming and Past sections with status labels for each activity
+    And I can filter by All, Joined and Organized
+    And on web "My activities" replaces the separate "My listings" and "My requests" navigation links
+
   # US-17 — See nearby activities on a map
   # As a participant,
   # I want to see nearby activities on a map
@@ -56,6 +64,13 @@ Feature: T-08 Discovery & search
     Given the map shows listings
     When I tap a marker
     Then I see a short summary of the activity with a link to its details
+
+  @US-17 @FR-20.2 @NFR-05.2 @must
+  Scenario: US-17-S4 Explanation before requesting location permission
+    Given I tap "Use my location" on Discover or the listing form
+    When the app prepares to read my location
+    Then it first explains why location is needed and asks me to choose "Continue" or "Not now"
+    And if I choose "Not now" or deny permission, no location is read and I can still pick a point on the map
 
   # US-35 — Search by keyword
   # As a participant,

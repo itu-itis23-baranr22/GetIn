@@ -1,4 +1,4 @@
-# GetIn — Requirements Specification v1.1, Appendix A
+# GetIn — Requirements Specification v1.2, Appendix A
 # Task T-04: acceptance criteria of the user stories below.
 
 Feature: T-04 User management, authentication & authorization
@@ -107,23 +107,37 @@ Feature: T-04 User management, authentication & authorization
   # As a user,
   # I want to edit my profile with interests and experience levels
   # so that others know me and I get suitable recommendations.
-  @US-04 @FR-04 @must
+  @US-04 @FR-04.1 @must
   Scenario: US-04-S1 Add interests with experience levels
     Given I am signed in
     When I add "hiking" with the experience level "intermediate" to my profile
     Then my profile shows "hiking — intermediate"
 
-  @US-04 @FR-04 @must
+  @US-04 @FR-04.1 @must
   Scenario: US-04-S2 Update profile details
     Given I am signed in
     When I change my display name and short bio and save
     Then the new values are shown on my profile on web and mobile
 
-  @US-04 @FR-04 @must
+  @US-04 @FR-04.1 @must
   Scenario: US-04-S3 Invalid experience level
     Given I am editing an interest
     When I submit an experience level that is not "beginner", "intermediate" or "advanced"
     Then the change is rejected with a validation message
+
+  @US-04 @FR-04.2 @should
+  Scenario: US-04-S4 Upload and remove a profile photo
+    Given I am signed in on the profile edit page
+    When I upload a valid JPEG or PNG image of at most 5 MB
+    Then EXIF metadata is stripped and a resized square thumbnail is saved and shown on my profile
+    And when I remove my photo or delete my account, the stored image is removed
+
+  @US-04 @FR-04.2 @should
+  Scenario: US-04-S5 Invalid or oversized photo file
+    Given I am signed in and already have a profile photo
+    When I upload a non-image file (even renamed to .jpg) or a file larger than 5 MB
+    Then the upload is rejected with an error message
+    And my previous profile photo is kept
 
   # US-05 — View another user's public profile
   # As a participant,
