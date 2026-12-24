@@ -20,6 +20,7 @@
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
 | 1.0 | 2026-12-24 | Elif Işıl Özhan, Rojhat Baran, Hakan Taha Işık, Elif Züleyha Taçyıldız, Aleyna Polat, AI Agent | All | Added | First release, following the course template. Restructures the Software Test Report draft (PR #140) into a test plan (2–3) and test results (4). The automated suites, local E2E runs, security checks and the NFR-06 benchmark were re-run on `develop@be5a243`; earlier QA runs (QA04–QA08, iPhone sessions, AI evaluation) are kept as references on their own revisions. |
+| 1.0 | 2026-12-24 | Hakan Taha Işık | 3.4, 4.2, 4.3 | Modified | Recorded the Android emulator observations, the Android defects DEF-MOB-03 (map without key) and DEF-MOB-04 (preview APK launch crash, #191), and the UAT-02 status; UAT-02 now uses the EAS preview build. |
 
 ---
 
@@ -342,7 +343,7 @@ Automated cases run in the backend suite; the scans run on the release candidate
 | Test ID | Scope | Procedure | Pass criterion |
 |---|---|---|---|
 | UAT-01 | Mobile on iOS (Expo Go): M-01–M-08 | Tester follows the checklist in `tests/e2e/README.md` on an iPhone against the local stack, with the web client on a second device for cross-client cases | All checks pass; each message arrives within 10 s |
-| UAT-02 | Mobile on Android (EAS development build): M-01–M-08, including push (M-05) | Same checklist on an Android device | All checks pass |
+| UAT-02 | Mobile on Android (EAS preview build, APK): M-01–M-08, including push (M-05) and the Google map | Same checklist on a physical Android phone against the deployed API, with the web client for cross-client cases | All checks pass |
 | UAT-03 | NFR-08 usability | At least 5 students who have not used GetIn find and join an activity and create a listing without help | Each task under 2 minutes |
 | UAT-04 | Course demo | Product owner and team present the demo script (`docs/demo-script.md`, PR #160) to the assistant on the deployed system | Every scripted step works as described |
 
@@ -416,6 +417,8 @@ Overall: 9,959 ÷ 10,322 × 100 = 96.48%, from totals. The backend target of 70%
 | DEF-03 | BB-07, BB-20, BB-27, BB-29, BB-31 | No test for registration name length and email format (BB-07) or for the listing boundaries on publish (BB-20; only the extraction draft checks them). The accepted limits of 300 (join message) and 1000 characters (board message) and a 1-star rating are not asserted | #187 adds BB-07 and BB-20 (except 14 minutes); the other values remain | CI of #187: passed | Partly resolved |
 | DEF-04 | IT-21, IT-22 | Sprint 4 E2E scenarios were not in this build; live E2E needs the release | #139 merged, released on 24 December (#193); configure secrets, run `e2e-live.yml` | IT-21: RUN-16 passed; IT-22: live | IT-22 pending |
 | DEF-MOB-01, DEF-MOB-02 | UAT-01 | Back button showed "(tabs)"; keyboard hid the message input on iPhone | Fixed in #155 (merged 2026-12-22); retested on iPhone on 2026-12-19 before the merge | iOS retest passed; Android pending | Resolved (iOS) |
+| DEF-MOB-03 | UAT-02 | Android emulator, build `2b9ed2fc`: opening Discover → Map or the new-listing map crashed with `API key not found` (Google Maps SDK) | Maps SDK for Android key, restricted to `edu.itu.getin` and the EAS keystore SHA-1, added as an EAS environment variable on 23 December | Next Android preview build, UAT-02 | Fix applied, not verified |
+| DEF-MOB-04 | UAT-02 | Preview APK `dd103d11` (`develop@be5a243`) closed right after launch on two phones and the emulator: `Unable to get provider androidx.startup.InitializationProvider`, caused by `Failed to create an instance of class androidx.work.impl.WorkDatabase` (R8-obfuscated frames). The Expo SDK 58 template enables R8 minification for release builds, which breaks WorkManager's database used by `expo-notifications`; development builds are not minified | R8 minification disabled for Android release builds (#191, merged 2026-12-24) | Preview build `c513cecf`: opened on the emulator; physical-device launch pending | Fixed, device retest pending |
 | DEF-WEB-01 | IT-20, UNIT-11 | Message board reachable only by typing `/board` | Board embedded in the listing page (#147); its 41 component tests pass in RUN-02 | RUN-02 | Resolved |
 
 All functional automated tests on this build pass; the dependency scan (DEF-01) and the load test (DEF-02) failed. The open risks are the deployed performance (DEF-02), the availability of the deployed API (HTTP 502 on 18 December, healthy after the release of 24 December), the live E2E run (DEF-04), and the acceptance tests that need devices or people (UAT-02, UAT-03). Because these were not executed, the results do not show that NFR-06, NFR-08 and NFR-14.2 (Android) are met on the deployed system; the same holds for the requirements without a test ID in Section 2.2.
@@ -432,7 +435,7 @@ All functional automated tests on this build pass; the dependency scan (DEF-01) 
 | LOAD-01 | ≥ 95% within 500 ms | Repeats 1–3: combined p50/p95/p99 351/989/1,097, 343/959/1,114 and 381/1,056/1,227 ms; within 500 ms: search 83, 87, 85 of 1,000; detail 991, 981, 983 of 1,000; join 471, 477, 449 of 500 | Failed (DEF-02) |
 | LOAD-02 | ≥ 95% within 500 ms on the deployment | Not executed | Not run |
 | UAT-01 | All M-01–M-08 checks pass | Not run on this build. On `b45c447` (16 Dec, iPhone 16 Pro Max, iOS 18.7.8): 41 of 42 checks passed, 0 failed, 1 blocked (live Gemini not configured); M-05 not applicable on iOS; messages arrived in 5.8–7.0 s | Not run |
-| UAT-02 | All checks pass on Android | Development build `2b9ed2fc` completed on 19 Dec; not yet installed on a device | Not run |
+| UAT-02 | All checks pass on Android | Not run on a physical device yet. Emulator only: development build `2b9ed2fc` (19 Dec) started, signed in and navigated against the local stack, but opening a map crashed (DEF-MOB-03); push is skipped on emulators by design. Preview build `dd103d11` (23 Dec) crashed at launch on two phones and the emulator (DEF-MOB-04); preview build `c513cecf` with the fix opened on the emulator (24 Dec). A preview build including #195 is needed for the device run | Not run |
 | UAT-03 | Each task under 2 minutes | No session held | Not run |
 | UAT-04 | Scripted demo works | Planned for 25 December 2026 | Not run |
 
