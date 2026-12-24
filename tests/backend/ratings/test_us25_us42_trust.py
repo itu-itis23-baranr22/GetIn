@@ -216,3 +216,44 @@ def test_ratings_count_only_after_their_window_closes(client, people, activity):
     second.close_window()
     assert me(client, people, "Deniz")["trust"]["ratingCount"] == 4
     assert first.end < second.end - timedelta(days=1)
+
+
+def test_automatic_moderation_removal_penalises_trust_score(client, people, activity, clock):
+    rated_activity(activity, "Deniz", [5, 5, 5])
+    assert me(client, people, "Deniz")["trust"]["score"] == 5.0
+
+    people.add("Org2")
+    listing = new_listing(
+        client, people.h("Org2"), joinMode="open", startTime=starts_in(clock, days=3)
+    )
+    joined(client, people.h("Deniz"), listing["id"])
+    board = f"{LISTINGS}/{listing['id']}/messages"
+    for n in range(3):
+        posted = client.post(
+            board, json={"body": f"Salak gibi davranmayın #{n + 1}"}, headers=people.h("Deniz")
+        )
+        assert posted.status_code == 201, posted.text
+        clock.advance(seconds=1)
+
+    kicked = client.post(
+        board, json={"body": "Salak gibi davranmayın #4"}, headers=people.h("Deniz")
+    )
+    assert kicked.status_code == 403
+    assert kicked.json()["code"] == "REMOVED_FOR_FLAGGED_MESSAGES"
+
+    trust = me(client, people, "Deniz")["trust"]
+    assert trust["score"] == 4.5
+    assert trust["oftenCancels"] is False
+
+
+def test_manual_organizer_removal_does_not_penalise_trust_score(client, people, activity, clock):
+    rated_activity(activity, "Deniz", [5, 5, 5])
+    people.add("Org2")
+    listing = new_listing(
+        client, people.h("Org2"), joinMode="open", startTime=starts_in(clock, days=3)
+    )
+    request = joined(client, people.h("Deniz"), listing["id"])
+
+    removed = act(client, people.h("Org2"), request["id"], "remove")
+    assert removed.status_code == 200, removed.text
+    assert me(client, people, "Deniz")["trust"]["score"] == 5.0
