@@ -55,6 +55,11 @@ export function register(data: RegisterRequest): Promise<TokenResponse> {
   return apiFetch<TokenResponse>('/auth/register', post(data));
 }
 
+/** Şifre sıfırlama linki ister (US-32, FR-05). Yanıt, adres kayıtlı olsun olmasın aynıdır (202). */
+export function requestPasswordReset(email: string): Promise<void> {
+  return apiFetch<void>('/auth/password-reset/request', post({ email }));
+}
+
 export function logout(): Promise<void> {
   return apiFetch<void>('/auth/logout', { method: 'POST' });
 }

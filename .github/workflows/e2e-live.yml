@@ -100,6 +100,8 @@ jobs:
           SMOKE_PASSWORD: ${{ !inputs.read_only && secrets.SMOKE_PASSWORD || '' }}
           SMOKE_EMAIL_2: ${{ !inputs.read_only && secrets.SMOKE_EMAIL_2 || '' }}
           SMOKE_PASSWORD_2: ${{ !inputs.read_only && secrets.SMOKE_PASSWORD_2 || '' }}
+          SMOKE_EMAIL_3: ${{ !inputs.read_only && secrets.SMOKE_EMAIL_3 || '' }}
+          SMOKE_PASSWORD_3: ${{ !inputs.read_only && secrets.SMOKE_PASSWORD_3 || '' }}
         run: npx playwright test
       - name: Raporu yükle
         if: ${{ !cancelled() }}

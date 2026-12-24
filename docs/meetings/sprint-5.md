@@ -31,7 +31,12 @@ The Project Plan keeps this week as a stabilisation buffer. The new features wer
 - Moderators can read a board only while a report or flag on it is open, and every access is logged ([#170](https://github.com/itu-itis23-baranr22/GetIn/issues/170)).
 - The Product Owner's decisions are recorded in [#169](https://github.com/itu-itis23-baranr22/GetIn/issues/169) and go into the Requirements Specification v1.2 ([#182](https://github.com/itu-itis23-baranr22/GetIn/pull/182)).
 
-Dates: code freeze on 25 Dec, final demo on 26 Dec, final presentation on 28 Dec.
+**Decisions of 24 Dec (PO)**
+
+- After 3 consecutive flagged board messages across all listings by the same user, the 4th+ flagged message is rejected without creating a new moderation case; approved participants are automatically removed from the activity (`-0.5` trust score penalty, waitlist spot offered on upcoming activities), while organizers only have their message rejected ([#204](https://github.com/itu-itis23-baranr22/GetIn/pull/204), [#205](https://github.com/itu-itis23-baranr22/GetIn/pull/205)).
+- Web listing cards show icon-only badges (`Verified student`, `Often cancels`) with hover/screen-reader labels, keeping the full badge with university name on listing details and profiles ([#207](https://github.com/itu-itis23-baranr22/GetIn/pull/207)).
+
+Dates: code freeze and final demo on **25 Dec (17:00 Istanbul)**, final presentation on **28 Dec**.
 
 ## Sprint review
 
