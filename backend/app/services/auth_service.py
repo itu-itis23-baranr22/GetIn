@@ -13,6 +13,7 @@ from app.core.security import (
     TokenClaims,
     create_access_token,
     hash_password,
+    password_hash_needs_update,
     spend_password_check_time,
     verify_password,
 )
@@ -80,6 +81,9 @@ def login(db: Session, data: LoginRequest) -> tuple[User, AccessToken]:
         succeeded = False
     else:
         succeeded = verify_password(data.password, user.password_hash)
+        # #163: maliyeti değişmiş hash, şifre elimizdeyken yeni maliyetle yeniden üretilir.
+        if succeeded and password_hash_needs_update(user.password_hash):
+            user.password_hash = hash_password(data.password)
 
     auth_records.add_login_attempt(db, data.email, succeeded, now)
     db.commit()

@@ -48,6 +48,17 @@ export interface CostInput {
   amountPerPerson?: number | null
 }
 
+/**
+ * #171: en az katılımcı göstergesi, ör. "6 / 11 needed"; sayıya ulaşıldıysa "Minimum reached".
+ * Kural yoksa null. Sayı `participantCount`'tan gelir (placesLeft'ten türetilmez).
+ */
+export function minimumLabel(listing: Pick<ListingDetail, 'minParticipants' | 'participantCount'>): string | null {
+  if (listing.minParticipants === null) return null
+  return listing.participantCount >= listing.minParticipants
+    ? 'Minimum reached'
+    : `${listing.participantCount} / ${listing.minParticipants} needed`
+}
+
 export interface ListingCreateInput {
   title: string
   categoryId: string
@@ -57,6 +68,8 @@ export interface ListingCreateInput {
   durationMinutes: number
   location: LocationInput
   capacity: number
+  /** #171: organizatör dahil en az kişi (2 – capacity); null = kural yok. Düzenlemede null kuralı kaldırır. */
+  minParticipants?: number | null
   difficulty: Difficulty
   requirements: string | null
   cost: CostInput
@@ -86,6 +99,10 @@ export interface ListingDetail {
   capacity: number
   placesLeft: number
   waitlistOnly: boolean
+  /** #171: başlangıca 3 saat kala bu sayıya ulaşılmazsa ilan kendiliğinden iptal edilir. */
+  minParticipants: number | null
+  /** #171: şu an sayılan kişi, organizatör + onaylı katılımcılar (kapasitedekiyle aynı sayım). */
+  participantCount: number
   difficulty: Difficulty
   cost: {
     type: CostType
@@ -112,6 +129,8 @@ export interface ListingDetail {
   createdAt: string
   updatedAt: string
   cancelledAt: string | null
+  /** #171: yalnızca sistemin iptalinde ("Not enough participants"); organizatörün gerekçesi gelmez. */
+  cancelReason: string | null
 }
 
 export interface CancelListingResponse {

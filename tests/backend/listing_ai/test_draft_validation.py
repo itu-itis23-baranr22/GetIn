@@ -208,3 +208,45 @@ def test_cost(answer, cost):
 
     assert result["cost"] == cost
     assert result["unfilledFields"] == ([] if cost else ["cost"])
+
+
+@pytest.mark.parametrize(
+    "text,written,expected",
+    [
+        # Live test of 22 Dec 2026: "ö" came back as "f".
+        ("Board game night in Kadıköy at 19:00", "Board game in Kadıkfy", "Board game in Kadıköy"),
+        ("Kadıköy'de kutu oyunu", "Kadikoy", "Kadıköy"),
+        ("KADIKÖY'de kutu oyunu", "KADIKfY", "KADIKÖY"),
+        ("Şişli'de koşu", "Sisli koşusu", "Şişli koşusu"),
+    ],
+)
+def test_damaged_turkish_letters_are_restored_from_the_description(text, written, expected):
+    result = build_draft(
+        {**EMPTY_ANSWER, "title": written, "location": written},
+        text=text,
+        now=NOW,
+        category_keys=KEYS,
+    )
+
+    assert (result.title, result.location_query) == (expected, expected)
+
+
+@pytest.mark.parametrize(
+    "text,written",
+    [
+        ("Moda coast bike ride", "Moda sahili"),  # translated
+        ("Belgrad Ormanı'nda yürüyüş", "Belgrad Ormanı yürüyüşü"),  # inflected
+        ("Kadıköy ve Kadikoy", "Kadikoy"),  # stated as written
+        ("Kadıköy'de buluşma", "Karakoy"),  # another place
+        ("masa ve maşa, mesa", "mosa"),  # not only a Turkish letter
+    ],
+)
+def test_other_words_of_the_title_and_the_place_are_not_changed(text, written):
+    result = build_draft(
+        {**EMPTY_ANSWER, "title": written, "location": written},
+        text=text,
+        now=NOW,
+        category_keys=KEYS,
+    )
+
+    assert (result.title, result.location_query) == (written, written)

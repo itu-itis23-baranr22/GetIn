@@ -907,6 +907,15 @@ paths:
         (`DAILY_LIMIT_REACHED`). If the text is flagged by moderation the listing is created with
         `status: under_review` and is not shown in discovery.
 
+        **Minimum participants (#171).** `minParticipants` is optional (2 to `capacity`, organizer
+        included). If fewer people (organizer and approved participants) have joined 3 hours before
+        the start, the listing is cancelled automatically (`cancelReason: Not enough participants`)
+        without a late-cancellation penalty, and everyone involved gets `listing_cancelled`. At
+        start − 24 h the organizer gets `participants_needed` once, unless the listing was created
+        less than 24 h before the start. It cannot be set less than 3 h before the start
+        (422, field `minParticipants`, code `min_participants_too_late`) or above the capacity
+        (`min_participants_above_capacity`).
+
         **Official club events (FR-16).** With `clubId` the listing is published for that club and
         carries its `club` badge. The clubs the caller may choose are listed by
         `GET /users/me/clubs?role=admin`.
@@ -1077,6 +1086,11 @@ paths:
         places are free (FR-23). `clubId` cannot be changed here. For a club event, changing
         `audience` to or from `club_members` is refused with 422 (field `audience`, code
         `club_members_fixed`).
+
+        `minParticipants` (#171) cannot be set or changed less than 3 hours before the start
+        (`min_participants_too_late`), and cannot be raised once someone has joined
+        (`min_participants_raised`); it can be lowered, or removed with `null`. A capacity below
+        `minParticipants` is refused (field `capacity`, code `min_participants_above_capacity`).
       x-requirements: [FR-11, FR-23, FR-44, FR-45, FR-26]
       requestBody:
         required: true
@@ -1912,7 +1926,15 @@ paths:
       tags: [message-board]
       operationId: deleteMessage
       summary: Delete a message
-      description: '**FR:** FR-32. **Detaylandırılacak.** The author or the organizer.'
+      description: |
+        **FR:** FR-32, US-37. The author or the organizer; others get 403 `FORBIDDEN`.
+
+        Time limit (#164): the author can delete a message only within
+        `BOARD_DELETE_WINDOW_HOURS` (server setting, default 3) after it was sent (`createdAt`).
+        From that moment on, 403 `DELETE_WINDOW_PASSED`. With `BOARD_ORGANIZER_DELETES_ANYTIME`
+        (default `true`) the organizer deletes any message at any time; when it is `false`, the
+        same limit applies to the organizer for every message, their own included. Clients read
+        `canDelete` and `deletableUntil` of the message instead of computing this themselves.
       x-requirements: [FR-32]
       responses:
         '204':
@@ -1920,7 +1942,30 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: |
+            Not the author or the organizer (`FORBIDDEN`), the delete window has passed
+            (`DELETE_WINDOW_PASSED`), or the caller cannot use the board (`BOARD_ACCESS_DENIED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                notYourMessage:
+                  summary: Another participant's message
+                  value:
+                    type: about:blank
+                    title: Not allowed
+                    status: 403
+                    code: FORBIDDEN
+                    detail: You can only delete your own messages.
+                windowPassed:
+                  summary: Sent more than 3 hours ago
+                  value:
+                    type: about:blank
+                    title: Delete window passed
+                    status: 403
+                    code: DELETE_WINDOW_PASSED
+                    detail: You can delete a message only within 3 hours after sending it.
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -2123,7 +2168,13 @@ paths:
       tags: [notifications]
       operationId: listNotifications
       summary: List my in-app notifications
-      description: '**FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.'
+      description: |
+        **FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.
+
+        `group` (#165) returns only the types of that group (see `NotificationGroup`); it works
+        together with `unreadOnly` and the paging, and `totalItems` counts the filtered list.
+        `unreadCount` and `unreadByGroup` always count all unread notifications of the caller,
+        whatever the filters.
       x-requirements: [FR-27, FR-29]
       parameters:
         - name: unreadOnly
@@ -2131,6 +2182,11 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: group
+          in: query
+          description: Only this group's notifications. Unknown values get 422 (`VALIDATION_FAILED`, field `group`).
+          schema:
+            $ref: '#/components/schemas/NotificationGroup'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -2140,8 +2196,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationPage'
+              examples:
+                requestsGroup:
+                  summary: '`?group=requests&pageSize=1`'
+                  value:
+                    page: 1
+                    pageSize: 1
+                    totalItems: 4
+                    unreadCount: 6
+                    unreadByGroup:
+                      requests: 2
+                      activities: 1
+                      messages: 3
+                      ratings: 0
+                      account: 0
+                    items:
+                      - id: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                        type: join_request_approved
+                        group: requests
+                        title: Request approved
+                        body: 'Your request to join "Belgrad Ormanı sabah yürüyüşü" was approved (21 Nov 2026, 09:00).'
+                        target:
+                          listingId: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                          clubId: null
+                          joinRequestId: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                        readAt: null
+                        createdAt: '2026-11-20T12:00:00+03:00'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Unknown `group` or invalid paging values (`VALIDATION_FAILED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid input
+                status: 422
+                code: VALIDATION_FAILED
+                detail: Some fields are invalid. Correct them and try again.
+                instance: /api/v1/notifications
+                errors:
+                  - field: group
+                    code: enum
+                    message: "Input should be 'requests', 'activities', 'messages', 'ratings' or 'account'"
 
   /notifications/{notificationId}/read:
     parameters:
@@ -3065,6 +3164,7 @@ components:
         - NOT_A_MEMBER
         - LAST_ADMIN
         - BOARD_ACCESS_DENIED
+        - DELETE_WINDOW_PASSED
         - ATTENDANCE_WINDOW_CLOSED
         - RATING_WINDOW_CLOSED
         - NOT_AN_ATTENDEE
@@ -3696,6 +3796,8 @@ components:
         - capacity
         - placesLeft
         - waitlistOnly
+        - minParticipants
+        - participantCount
         - difficulty
         - cost
         - joinMode
@@ -3738,6 +3840,16 @@ components:
           type: boolean
           description: '`true` when the listing is full (FR-18).'
           examples: [false]
+        minParticipants:
+          type: [integer, 'null']
+          minimum: 2
+          description: Minimum number of people, organizer included (#171). `null` when not set.
+          examples: [11]
+        participantCount:
+          type: integer
+          minimum: 1
+          description: Organizer and approved participants; compared with `minParticipants` ("6 / 11 needed").
+          examples: [6]
         difficulty:
           $ref: '#/components/schemas/Level'
         cost:
@@ -3805,6 +3917,10 @@ components:
               oneOf:
                 - $ref: '#/components/schemas/DateTime'
                 - type: 'null'
+            cancelReason:
+              type: [string, 'null']
+              description: Set when the system cancelled the listing because the minimum number of participants was not reached (#171). The organizer's own reason is not shown.
+              examples: [Not enough participants]
 
     ListingPage:
       allOf:
@@ -3872,6 +3988,12 @@ components:
           maximum: 100
           description: Total places including the organizer.
           examples: [8]
+        minParticipants:
+          type: [integer, 'null']
+          minimum: 2
+          maximum: 100
+          description: Optional minimum number of people, organizer included; at most `capacity` (#171).
+          examples: [4]
         difficulty:
           $ref: '#/components/schemas/Level'
         requirements:
@@ -3929,6 +4051,12 @@ components:
           minimum: 2
           maximum: 100
           examples: [10]
+        minParticipants:
+          type: [integer, 'null']
+          minimum: 2
+          maximum: 100
+          description: '`null` removes the rule (#171).'
+          examples: [4]
         difficulty:
           $ref: '#/components/schemas/Level'
         requirements:
@@ -4315,7 +4443,7 @@ components:
     Message:
       type: object
       description: '**Detaylandırılacak.** `author` is `null` for a deleted user (FR-06).'
-      required: [id, author, body, moderationStatus, createdAt, updatedAt]
+      required: [id, author, body, moderationStatus, createdAt, updatedAt, canDelete, deletableUntil]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4338,6 +4466,22 @@ components:
           $ref: '#/components/schemas/DateTime'
         updatedAt:
           $ref: '#/components/schemas/DateTime'
+        canDelete:
+          type: boolean
+          description: |
+            Whether the caller can delete this message now (FR-32, #164): the author within the
+            delete window, the organizer (see `deleteMessage`). `false` for deleted messages.
+          examples: [true]
+        deletableUntil:
+          description: |
+            End of the caller's delete window (exclusive): `createdAt` + `BOARD_DELETE_WINDOW_HOURS`.
+            `null` when `canDelete` is `false` (never, or no longer) and when the caller can delete
+            without a time limit (the organizer while `BOARD_ORGANIZER_DELETES_ANYTIME` is on).
+            Computed at the time of the answer; a client hides the delete action at this time.
+            ISO 8601 with `+03:00`, like `DateTime`.
+          type: [string, 'null']
+          format: date-time
+          examples: ['2026-11-28T12:00:00+03:00']
 
     MessageList:
       type: object
@@ -4506,7 +4650,7 @@ components:
     # ───────── notifications (Detaylandırılacak) ─────────
     NotificationType:
       type: string
-      description: Event types of FR-27, and `participant_left` (US-21-S1).
+      description: Event types of FR-27, `participant_left` (US-21-S1) and `participants_needed` (#171).
       enum:
         - join_request_received
         - membership_request_received
@@ -4520,6 +4664,7 @@ components:
         - participant_left
         - listing_changed
         - listing_cancelled
+        - participants_needed
         - listing_removed
         - new_message
         - activity_reminder
@@ -4535,15 +4680,61 @@ components:
         - account_reinstated
       examples: [join_request_approved]
 
+    NotificationGroup:
+      type: string
+      description: |
+        Groups of notification types (#165), e.g. for tabs, icons and labels. Every type is in
+        exactly one group:
+
+        * `requests`: join_request_received, join_request_approved, join_request_rejected,
+          join_request_expired, join_request_waitlisted, waitlist_offer, waitlist_offer_expired,
+          membership_request_received
+        * `activities`: listing_changed, listing_cancelled, listing_removed, participant_left,
+          participant_removed, activity_reminder
+        * `messages`: new_message
+        * `ratings`: rating_window_opened, marked_no_show, dispute_decided
+        * `account`: club_request_decided, content_under_review, content_restored,
+          content_removed, account_suspended, account_banned, account_reinstated
+      enum: [requests, activities, messages, ratings, account]
+      examples: [requests]
+
+    UnreadByGroup:
+      type: object
+      description: Unread notifications per group; the values add up to `unreadCount` (#165).
+      required: [requests, activities, messages, ratings, account]
+      properties:
+        requests:
+          type: integer
+          minimum: 0
+          examples: [2]
+        activities:
+          type: integer
+          minimum: 0
+          examples: [1]
+        messages:
+          type: integer
+          minimum: 0
+          examples: [3]
+        ratings:
+          type: integer
+          minimum: 0
+          examples: [0]
+        account:
+          type: integer
+          minimum: 0
+          examples: [0]
+
     Notification:
       type: object
       description: '**Detaylandırılacak.**'
-      required: [id, type, title, body, target, readAt, createdAt]
+      required: [id, type, group, title, body, target, readAt, createdAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         type:
           $ref: '#/components/schemas/NotificationType'
+        group:
+          $ref: '#/components/schemas/NotificationGroup'
         title:
           type: string
           examples: [Request approved]
@@ -4577,12 +4768,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
         - type: object
-          required: [items, unreadCount]
+          required: [items, unreadCount, unreadByGroup]
           properties:
             unreadCount:
               type: integer
               minimum: 0
-              examples: [3]
+              description: All unread notifications of the caller, whatever the filters.
+              examples: [6]
+            unreadByGroup:
+              $ref: '#/components/schemas/UnreadByGroup'
             items:
               type: array
               items:

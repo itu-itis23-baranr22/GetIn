@@ -9,6 +9,7 @@ import {
   istanbulToIso,
   joinStart,
   mapServerErrors,
+  minParticipantsLocked,
   overwrittenFields,
   splitStart,
   toCreateInput,
@@ -16,6 +17,7 @@ import {
   toUpdateInput,
   validateListing,
   type ListingFormValues,
+  type MinParticipantsRules,
 } from '@/lib/listing-form'
 import { listing } from '@/test/listings'
 
@@ -375,5 +377,95 @@ describe('overwrittenFields', () => {
     const full = { ...EMPTY_LISTING, start: '2027-01-10T18:00' }
     const otherTime = draftToFormValues({ ...EMPTY_DRAFT, startTimeOfDay: '09:00' }, full)
     expect(overwrittenFields(full, otherTime)).toEqual(['start'])
+  })
+})
+
+describe('en az katılımcı (#171)', () => {
+  const HOUR = 60 * 60 * 1000
+  // VALID'in başlangıcı İstanbul 2026-12-10 09:00 = 06:00Z.
+  const START = new Date('2026-12-10T06:00:00Z').getTime()
+  const at = (ms: number) => new Date(ms)
+  const minimum = (value: string) => ({ ...VALID, minParticipants: value })
+  const error = (values: ListingFormValues, now = NOW, rules?: MinParticipantsRules) =>
+    validateListing(values, now, rules).minParticipants
+
+  it('boş bırakılırsa hata yok ve oluştururken gönderilmez', () => {
+    expect(error(minimum(''))).toBeUndefined()
+    expect(error(minimum('   '))).toBeUndefined()
+    expect(toCreateInput(minimum(''))).not.toHaveProperty('minParticipants')
+    expect(toCreateInput(minimum(' 4 ')).minParticipants).toBe(4)
+  })
+
+  it('sınırlar: en az 2, en çok kapasite, tam sayı', () => {
+    expect(error(minimum('1'))).toBe('Minimum must be 2–100 people, including you.')
+    expect(error(minimum('2'))).toBeUndefined()
+    expect(error(minimum('8'))).toBeUndefined() // kapasite 8
+    expect(error(minimum('9'))).toBe(
+      'The minimum number of participants cannot be higher than the capacity.',
+    )
+    expect(error({ ...minimum('11'), capacity: '12' })).toBeUndefined()
+    expect(error(minimum('2.5'))).toBe('Minimum must be 2–100 people, including you.')
+    expect(error(minimum('abc'))).toBe('Minimum must be 2–100 people, including you.')
+  })
+
+  it('oluştururken başlangıca 3 saatten az kala konamaz', () => {
+    const tooLate =
+      'The minimum number of participants cannot be set or changed less than 3 hours before the start.'
+    expect(error(minimum('4'), at(START - 3 * HOUR))).toBeUndefined()
+    expect(error(minimum('4'), at(START - 3 * HOUR + 1))).toBe(tooLate)
+    expect(error(minimum(''), at(START - HOUR))).toBeUndefined()
+  })
+
+  describe('düzenleme kuralları', () => {
+    const rules = (overrides: Partial<MinParticipantsRules> = {}): MinParticipantsRules => ({
+      initial: 6,
+      initialStart: '2026-12-10T09:00:00+03:00',
+      someoneJoined: true,
+      ...overrides,
+    })
+    const tooLate =
+      'The minimum number of participants cannot be set or changed less than 3 hours before the start.'
+    const raised =
+      'The minimum number of participants cannot be raised after someone has joined. You can still lower it.'
+
+    it('biri katıldıktan sonra yükseltilemez, düşürülebilir', () => {
+      expect(error(minimum('7'), NOW, rules())).toBe(raised)
+      expect(error(minimum('4'), NOW, rules())).toBeUndefined()
+      expect(error(minimum('6'), NOW, rules())).toBeUndefined()
+      // Kuralı olmayan ilana sonradan koymak da yükseltmektir.
+      expect(error(minimum('3'), NOW, rules({ initial: null }))).toBe(raised)
+      // Kimse katılmadıysa yükseltilebilir.
+      expect(error(minimum('7'), NOW, rules({ someoneJoined: false }))).toBeUndefined()
+    })
+
+    it('başlangıca 3 saatten az kala değiştirilemez; değişmeyen değer sorun değil', () => {
+      const late = at(START - 2 * HOUR)
+      expect(minParticipantsLocked(rules(), late)).toBe(true)
+      expect(minParticipantsLocked(rules(), at(START - 3 * HOUR))).toBe(false)
+      expect(error(minimum('6'), late, rules())).toBeUndefined()
+      expect(error(minimum('4'), late, rules())).toBe(tooLate)
+      expect(error(minimum(''), late, rules())).toBe(tooLate)
+    })
+
+    it('başlangıç yaklaştırılırsa yeni başlangıca da bakılır', () => {
+      // Yeni başlangıç 12-04 14:00 İstanbul, NOW 12:00: 2 saat kaldı.
+      expect(error({ ...minimum('4'), start: '2026-12-04T14:00' }, NOW, rules())).toBe(tooLate)
+    })
+
+    it('değişmezse gönderilmez; boşaltılırsa null gönderilir', () => {
+      const initial = minimum('6')
+      expect(toUpdateInput(initial, { ...initial, title: 'Yeni başlık' })).not.toHaveProperty(
+        'minParticipants',
+      )
+      expect(toUpdateInput(initial, minimum('4')).minParticipants).toBe(4)
+      expect(toUpdateInput(initial, minimum('')).minParticipants).toBeNull()
+      expect(toUpdateInput(minimum(''), minimum('5')).minParticipants).toBe(5)
+    })
+  })
+
+  it('kayıtlı değer forma, sunucu hatası alana gelir', () => {
+    expect(toFormValues(listing({ minParticipants: 5 })).minParticipants).toBe('5')
+    expect(toFormValues(listing()).minParticipants).toBe('')
+    expect(mapServerErrors({ minParticipants: 'Too late.' })).toEqual({ minParticipants: 'Too late.' })
   })
 })

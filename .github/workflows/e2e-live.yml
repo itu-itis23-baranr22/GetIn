@@ -19,6 +19,11 @@ on:
 permissions:
   contents: read
 
+# Bütün çalıştırmalar aynı test hesaplarını kullanır; ikisi üst üste binmesin.
+concurrency:
+  group: e2e-live
+  cancel-in-progress: false
+
 env:
   SMOKE_API_URL: ${{ inputs.api_url }}
   SMOKE_WEB_URL: ${{ inputs.web_url }}
@@ -64,7 +69,10 @@ jobs:
 
   web:
     name: Web (Playwright)
-    needs: smoke
+    # API senaryolarından sonra başlar: ikisi de aynı hesaplarla engelleme yapar (A-43, W-18).
+    # API job'ı düşse ya da read_only yüzünden atlansa da web testleri çalışır.
+    needs: [smoke, api]
+    if: ${{ !cancelled() && needs.smoke.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
