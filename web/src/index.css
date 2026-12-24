@@ -31,11 +31,12 @@
   --muted: #f3eee7;
   --muted-foreground: #6f655d;
   --border: #e8e1d8;
-  --primary: #ff5a3c;
+  /* WCAG 1.4.3 (#54): beyaz yazı, zemin, kart ve %10 tint üzerinde en az 4.5:1. */
+  --primary: #c03518;
   --primary-foreground: #ffffff;
-  --secondary: #0e9f72;
+  --secondary: #0a7554;
   --secondary-foreground: #ffffff;
-  --ring: #ff5a3c;
+  --ring: #c03518;
 }
 
 @theme inline {
@@ -69,5 +70,11 @@
     font-family: var(--font-sans);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /* WebKit, tarih ve saat alanlarında :focus-visible'ı eşleştirmiyor (#54); odak halkası
+     her motorda görünsün diye :focus da aynı halkayı çizer. */
+  input:is([type='date'], [type='time']):focus {
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }

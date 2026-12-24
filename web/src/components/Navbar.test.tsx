@@ -12,7 +12,7 @@ describe('Navbar (US-22)', () => {
     stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
     renderApp('/profile')
 
-    expect(await screen.findByRole('link', { name: 'Notifications, 3 unread' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Notifications 3 unread' })).toHaveAttribute(
       'href',
       '/notifications',
     )
@@ -29,6 +29,16 @@ describe('Navbar (US-22)', () => {
     renderApp('/profile')
 
     expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument()
+  })
+
+  it('bildirim bağlantısının adı görünen metni içerir; ayrı aria-label yoktur (WCAG 2.5.3, #54)', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
+    renderApp('/profile')
+
+    const link = await screen.findByRole('link', { name: 'Notifications 3 unread' })
+    expect(link).not.toHaveAttribute('aria-label')
+    expect(link.textContent).toBe('Notifications 3 unread')
   })
 
   it('yalnızca md ve üstünde yapışıktır; dar ekranda normal akıştadır', () => {
@@ -64,7 +74,7 @@ describe('Navbar (US-22)', () => {
       },
     })
     renderApp('/notifications')
-    expect(await screen.findByRole('link', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Notifications 2 unread' })).toBeInTheDocument()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Mark all as read' }))
 

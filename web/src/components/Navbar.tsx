@@ -60,15 +60,18 @@ export default function Navbar() {
               <Link to="/my-activities">My activities</Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
-              <Link
-                to="/notifications"
-                aria-label={unread ? `Notifications, ${unread} unread` : undefined}
-              >
+              {/* WCAG 2.5.3 (#54): erişilebilir ad görünen metinle başlar ("Notifications 3 unread"). */}
+              <Link to="/notifications">
                 Notifications
                 {unread !== null && unread > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
-                    {unread}
-                  </span>
+                  <>
+                    {' '}
+                    <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+                      {unread}
+                    </span>
+                    {' '}
+                    <span className="sr-only">unread</span>
+                  </>
                 )}
               </Link>
             </Button>
