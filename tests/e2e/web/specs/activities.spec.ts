@@ -242,11 +242,15 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
         participantPage.getByText('Your request is waiting for the organizer’s decision.'),
       ).toBeVisible()
 
-      // İsteklerim sayfasında bekleyen olarak görünür.
-      await navLink(participantPage, 'My requests').click()
-      const requestCard = participantPage.locator('li', { hasText: initialTitle })
+      // "My activities" sayfasında, yaklaşan etkinlikler arasında bekleyen istek olarak görünür.
+      // Menüdeki "My requests" ve "My listings" #178 ile kalktı (PO kararı, #166).
+      await navLink(participantPage, 'My activities').click()
+      await expect(participantPage).toHaveURL(/\/my-activities(\?|$)/)
+      const requestCard = participantPage
+        .getByRole('region', { name: 'Upcoming' })
+        .getByRole('article', { name: initialTitle, exact: true })
       await expect(requestCard).toBeVisible()
-      await expect(requestCard.getByText('Waiting for approval')).toBeVisible()
+      await expect(requestCard.getByText('Waiting for approval', { exact: true })).toBeVisible()
 
       // Onaylanmadan pano engellenir (US-23-S2).
       await participantPage.goto(`/listings/${listingId}/board`)
