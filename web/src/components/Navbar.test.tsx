@@ -41,6 +41,45 @@ describe('Navbar (US-22)', () => {
     expect(link.textContent).toBe('Notifications 3 unread')
   })
 
+  it('bulunulan sayfanın menü öğesi turuncudur ve aria-current alır; diğerleri, Create listing dahil, sade kalır', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(0)) })
+    renderApp('/profile')
+
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    const profile = await within(nav).findByRole('link', { name: 'Profile' })
+    expect(profile).toHaveAttribute('aria-current', 'page')
+    expect(profile).toHaveClass('bg-primary')
+
+    const create = within(nav).getByRole('link', { name: 'Create listing' })
+    expect(create).not.toHaveAttribute('aria-current')
+    expect(create).not.toHaveClass('bg-primary')
+    expect(within(nav).getAllByRole('link').filter((link) => link.hasAttribute('aria-current'))).toEqual([profile])
+  })
+
+  it.each([
+    ['/listings/new', 'Create listing'],
+    ['/profile/edit', 'Profile'],
+    ['/my-listings', 'My activities'],
+    ['/notifications', 'Notifications'],
+  ])('%s adresinde "%s" öğesi seçili görünür', async (path, name) => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(0)) })
+    renderApp(path)
+
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    expect(await within(nav).findByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('ziyaretçide Discover sayfasında yalnızca Discover seçilidir', async () => {
+    stubApi({})
+    renderApp('/discover')
+
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
+    expect(await within(nav).findByRole('link', { name: 'Sign up' })).not.toHaveAttribute('aria-current')
+  })
+
   it('yalnızca md ve üstünde yapışıktır; dar ekranda normal akıştadır', () => {
     stubApi({})
     renderApp('/')
