@@ -5,8 +5,7 @@ https://getin-api.onrender.com (Render), database on Neon. All three deploy from
 
 - **Goal:** show one realistic end-to-end story (sign up → find → organise → join → talk →
   moderate → rate) on the live system, covering the Must requirements, in about **15 minutes**.
-- **Date / time:** **25 December 2026, 17:00** (Istanbul). The README still says 26 Dec; this
-  file is the reference. **Room:** TBD.
+- **Date / time:** **25 December 2026, 17:00** (Istanbul). **Room:** TBD.
 - **Rehearsal:** 25 December, around 12:00, full run with a timer on the live system.
 - **Coordinator:** Işıl (demo script and coordination). Demo scenario acceptance: Rojhat (PO).
 - Everything marked **TBD** must be filled in before the rehearsal. Do not guess these values.
@@ -35,12 +34,12 @@ marked TBD.
 
 ## 2. Preparation checklist
 
-### 2.1 Release (completed 24 Dec via PR #193; Android preview APK pending)
+### 2.1 Release (completed 24 Dec via PRs #193, #203, #206, #210; Android preview APK pending)
 
-- [x] **Release `develop` → `main`.** Merged via PR #193 on 24 December (`main@55b28d6`, Neon backup branch `backup-pre-sprint5-2026-12-24` created beforehand). Everything through `develop@4fa57f9` is now live (#139, #143, #147, #150–#162, #164/#172/#179, #165/#174/#181, #166/#178, #167/#186/#189, #170/#176/#184/#188, #171/#175/#180/#185, #173, #187, #190, #191). Sprint 5 mobile features (#195) are merged into `develop@9206f96`.
-- [x] After the release: migrations ran on Render start up to `0020_user_photos` (18 categories, `minParticipants`, moderator case board, profile photo upload verified on `/openapi.json`), Render auto-deploy `dep-dcmioh7b9u1s73cvlie0` succeeded, `/health/db` returned 200 OK, `python tests/smoke/smoke.py` passed 12/12 read-only checks against live, and live web flows were smoke-checked.
-- [x] `PUBLIC_API_URL=https://getin-api.onrender.com` is set on Render (verified with live photo upload).
-- [ ] Android **preview APK** built from `develop@9206f96` (including PR #195 native modules) via `npx eas-cli build --platform android --profile preview` and installed on the demo phone (owner: Hakan).
+- [x] **Release `develop` → `main`.** Merged via PRs #193 (`main@55b28d6`, Neon backup `backup-pre-sprint5-2026-12-24`), #203 (`main@9a7ced4`: web accessibility #199, club notifications & own clubs first #201, DEF-03 tests #200, repeated flagged chat auto-removal #204, mobile Sprint 5 #195), #206 (`main@056d431`: `-0.5` trust penalty on moderation removal #205), and #210 (`main@86730d9`: icon badges #207, sole club admin fix #208, multi-account E2E #202, effort log #209). Mobile password reset request (#211) and closing docs (`docs/user-guide.md`) follow on `develop`.
+- [x] After the releases: migrations ran on Render start up to `0020_user_photos`, Render auto-deploy (`dep-dcmkfmnb9u1s73d2ghg0`) and Vercel Production succeeded, `/health/db` returned `200 OK`, and live `e2e-live.yml` (run `51625728019`) passed **27/27** authenticated Smoke checks end to end on production.
+- [x] `PUBLIC_API_URL=https://getin-api.onrender.com` and `PUSH_SENDER=expo` are set on Render and in `render.yaml` (live photo upload verified).
+- [ ] Android **preview APK** built from latest `develop` (including #195 and #211) via `npx eas-cli build --platform android --profile preview` and installed on the demo phone (owner: Hakan).
 
 ### 2.2 Accounts
 

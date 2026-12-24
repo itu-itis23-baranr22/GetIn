@@ -75,9 +75,11 @@ AI-powered features enhance the experience through personalized activity recomme
 
 ## Project Structure
 
-Project documentation is maintained in the `docs/` directory, while automated tests are organized under `tests/`.
-
-The repository will be expanded with backend, web, mobile, and AI-related components as development progresses.
+- `backend/` — FastAPI REST API, SQLAlchemy models, Alembic migrations, AI services (Gemini moderation, embeddings, listing extraction)
+- `web/` — React, TypeScript, Vite, Tailwind CSS, shadcn/ui web client
+- `mobile/` — React Native / Expo mobile client (iOS & Android)
+- `docs/` — Project reports, API specification ([OpenAPI](docs/api/openapi.yaml)), [User Guide](docs/user-guide.md), [Demo Script](docs/demo-script.md), [Deployment Guide](docs/deployment.md), [AI Evaluation](docs/ai-evaluation.md), meeting minutes, and effort log
+- `tests/` — Gherkin feature specs, backend pytest suite, E2E smoke/API/Playwright suites, and k6 load tests
 
 ## Development Workflow
 
@@ -101,14 +103,14 @@ The project follows a collaborative development process using GitHub.
 | Software Design | 7 December 2026 |
 | Software Test | 21 December 2026 |
 | Code Freeze | 25 December 2026 |
-| Final Demo | 26 December 2026 |
+| Final Demo | 25 December 2026 (17:00 Istanbul) |
 | Final Presentation | 28 December 2026 |
 
 ## Project Status
 
-**Under Development**
+**Deployed (Pre-Demo Release)**
 
-GetIn is being developed as a collaborative software engineering project at Istanbul Technical University.
+GetIn is live on Vercel, Render, and Neon, and is being finalized for the 25 December 2026 final demo as a collaborative software engineering project at Istanbul Technical University.
 
 ## Repository
 

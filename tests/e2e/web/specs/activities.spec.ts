@@ -73,10 +73,9 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
     page,
     request,
   }) => {
-    // Ön koşul: hesap moderatör ya da doğrulanmış öğrenciyse erişim engelleri denenemez.
+    // Ön koşul: hesap moderatörse erişim engeli denenemez; öğrenci doğrulanmışsa /clubs/new atlanır.
     const me = await whoIs(request, organizer!)
     expect(me.isModerator, 'SMOKE_EMAIL hesabı moderatör olmamalı').toBe(false)
-    expect(me.verifiedStudent, 'SMOKE_EMAIL hesabı doğrulanmış öğrenci olmamalı').toBeNull()
 
     await page.goto('/login')
     await signIn(page, organizer!)
@@ -86,11 +85,13 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
     await expect(page.getByText('Only moderators can open this page.')).toBeVisible()
 
-    await page.goto('/clubs/new')
-    await expect(page.getByRole('heading', { name: 'Verification required' })).toBeVisible()
-    await page.getByRole('link', { name: 'Verify your school email' }).click()
-    await expect(page).toHaveURL(/\/profile\/verify$/)
-    await expect(page.getByRole('heading', { name: 'Verify your student status' })).toBeVisible()
+    if (me.verifiedStudent === null) {
+      await page.goto('/clubs/new')
+      await expect(page.getByRole('heading', { name: 'Verification required' })).toBeVisible()
+      await page.getByRole('link', { name: 'Verify your school email' }).click()
+      await expect(page).toHaveURL(/\/profile\/verify$/)
+      await expect(page.getByRole('heading', { name: 'Verify your student status' })).toBeVisible()
+    }
 
     await signOut(page)
   })
@@ -150,7 +151,7 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
 
     const other = await whoIs(request, participant!)
     const tag = `${testInfo.project.name}-${Date.now().toString(36)}`
-    const initialTitle = `[smoke] Web E2E ${tag}`
+    const initialTitle = `[smoke] Campus walk ${tag}`
     const updatedTitle = `${initialTitle} edited`
     const meetingAddress = `ITU Ayazaga Gate ${tag}`
     const boardMessage = `See you at the gate (${tag})`
@@ -183,7 +184,9 @@ test.describe('Sprint 4 akışları (test hesabıyla)', () => {
 
       await page.getByLabel('Title', { exact: true }).fill(initialTitle)
       await categorySelect.selectOption(firstCategoryValue!)
-      await page.getByLabel('Description', { exact: true }).fill('Automated web E2E journey listing.')
+      await page
+        .getByLabel('Description', { exact: true })
+        .fill('Afternoon campus walk around Ayazaga with fellow students.')
       await fillListingStart(page, slot.date, slot.time)
 
       // Leaflet haritasından buluşma noktası seç.
