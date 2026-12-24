@@ -81,7 +81,8 @@ people"), or null.
 - is_free: true when the description says the activity is free (ücretsiz, bedava, free), \
 false when it states a cost, otherwise null.
 - amount_per_person: the cost per person as a number when it is stated, otherwise null. Do \
-not compute it from a total.
+not compute it from a total. If the description states a negative amount (such as -20 TL), \
+keep the negative sign or return null; never drop a minus sign to make it positive.
 - currency: "TRY" when the amount is in Turkish lira (TL, ₺, lira) or has no currency, \
 "OTHER" for any other currency, null when no amount is stated.
 

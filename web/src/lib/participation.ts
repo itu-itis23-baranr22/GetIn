@@ -25,3 +25,13 @@ export const STATUS_LABEL: Record<JoinRequestStatus, string> = {
   withdrawn: 'Withdrawn',
   removed: 'Removed by the organizer',
 }
+
+/** Katılım isteğinin durum etiketi; otomatik moderasyon çıkarmasını organizatörden ayırır. */
+export function requestStatusLabel(
+  request: Pick<JoinRequest, 'status' | 'removalReason'>,
+): string {
+  if (request.status === 'removed' && request.removalReason) {
+    return 'Removed for flagged messages'
+  }
+  return STATUS_LABEL[request.status]
+}

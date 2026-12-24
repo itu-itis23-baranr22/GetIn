@@ -247,13 +247,37 @@ export default function DiscoverPage() {
           </ul>
           {pages > 1 && (
             <nav aria-label="Pagination" className="flex items-center gap-3 text-sm">
-              <Button variant="outline" size="sm" disabled={filters.page <= 1} onClick={() => update({ page: filters.page - 1 }, true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={filters.page <= 1}
+                onClick={() => {
+                  update({ page: filters.page - 1 }, true)
+                  try {
+                    window.scrollTo(0, 0)
+                  } catch {
+                    // jsdom does not implement window.scrollTo
+                  }
+                }}
+              >
                 Previous
               </Button>
               <span className="text-muted-foreground">
                 Page {filters.page} of {pages}
               </span>
-              <Button variant="outline" size="sm" disabled={filters.page >= pages} onClick={() => update({ page: filters.page + 1 }, true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={filters.page >= pages}
+                onClick={() => {
+                  update({ page: filters.page + 1 }, true)
+                  try {
+                    window.scrollTo(0, 0)
+                  } catch {
+                    // jsdom does not implement window.scrollTo
+                  }
+                }}
+              >
                 Next
               </Button>
             </nav>

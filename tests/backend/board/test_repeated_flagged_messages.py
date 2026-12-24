@@ -59,6 +59,9 @@ def test_fourth_consecutive_flagged_message_rejects_removes_participant_and_prom
     # Katılım isteği `removed` olmuş; yeniden başvuru reddedilir, moderasyon gerekçesi döner.
     ali_requests = client.get(f"{API}/users/me/join-requests", headers=ali).json()["items"]
     assert ali_requests[0]["status"] == "removed"
+    assert ali_requests[0]["removalReason"] == (
+        "Removed automatically after repeated flagged messages."
+    )
     ali_detail = client.get(f"{API}/listings/{item['id']}", headers=ali).json()
     assert ali_detail["viewer"]["joinRequestStatus"] == "removed"
     assert ali_detail["viewer"]["removalReason"] == (
@@ -90,6 +93,9 @@ def test_organizer_manual_removal_leaves_viewer_removal_reason_empty(client, peo
     detail = client.get(f"{API}/listings/{item['id']}", headers=ali).json()
     assert detail["viewer"]["joinRequestStatus"] == "removed"
     assert detail["viewer"]["removalReason"] is None
+    requests = client.get(f"{API}/users/me/join-requests", headers=ali).json()["items"]
+    assert requests[0]["status"] == "removed"
+    assert requests[0]["removalReason"] is None
 
 
 def test_streak_counts_across_different_listings(client, people, session_factory, clock):

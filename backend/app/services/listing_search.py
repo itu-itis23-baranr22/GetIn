@@ -110,6 +110,13 @@ def _check(filters: ListingFilters) -> None:
             raise field_error("radiusKm", "point_required", "Send lat and lng with radiusKm.")
     if filters.statuses and not filters.own_only:
         raise field_error("status", "organizer_required", "Use status only with organizer=me.")
+    if filters.start_from is not None and filters.start_to is not None:
+        if _utc("from", filters.start_from) > _utc("to", filters.start_to):
+            raise field_error(
+                "to",
+                "invalid_date_range",
+                "End date must be on or after the start date.",
+            )
 
 
 def _utc(field: str, value: datetime) -> datetime:

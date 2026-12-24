@@ -89,6 +89,33 @@ describe('Navbar (US-22)', () => {
     expect(header).not.toHaveClass('sticky')
   })
 
+  it('dar ekranda açılır menü düğmesi erişilebilir durumları yönetir ve Escape ile kapanıp odağı döndürür', async () => {
+    stubApi({})
+    renderApp('/')
+
+    const toggle = screen.getByRole('button', { name: 'Open navigation menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const menuId = toggle.getAttribute('aria-controls')
+    expect(menuId).toBeTruthy()
+    const menu = document.getElementById(menuId!)!
+    expect(menu).toHaveClass('hidden')
+
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveAccessibleName('Close navigation menu')
+    expect(menu).not.toHaveClass('hidden')
+
+    await userEvent.keyboard('{Escape}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveFocus()
+    expect(menu).toHaveClass('hidden')
+
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(within(menu).getByRole('link', { name: 'Clubs' }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('ziyaretçide bu bağlantılar yoktur ve sayı istenmez', () => {
     const fetchMock = stubApi({})
     renderApp('/')

@@ -331,6 +331,34 @@ describe('US-16: keşif listesi', () => {
     expect(screen.queryByText('No activities found')).not.toBeInTheDocument()
     // Geçerli aralık verilmeden fazladan ters sorgu gitmez (From tek başına 1 kez sorulur).
     expect(queries.length).toBe(callsBefore + 1)
+
+    // Aynı günün seçilmesi geçerli kalır ve istek gönderir.
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2027-01-10' } })
+    await waitFor(() =>
+      expect(last(queries)).toMatchObject({
+        from: '2027-01-10T00:00:00+03:00',
+        to: '2027-01-10T23:59:59+03:00',
+      }),
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('Max cost yazıp hemen zorluk veya tarih seçince iki filtre de korunur', async () => {
+    const queries = fakeApi()
+    const router = await openDiscover()
+    await activities()
+
+    const maxCost = screen.getByLabelText('Max cost (₺)')
+    await userEvent.type(maxCost, '250')
+    await userEvent.selectOptions(screen.getByLabelText('Difficulty'), 'intermediate')
+
+    await waitFor(() =>
+      expect(last(queries)).toMatchObject({
+        difficulty: 'intermediate',
+        maxCost: '250',
+      }),
+    )
+    expect(router.state.location.search).toBe('?difficulty=intermediate&maxCost=250')
   })
 })
 

@@ -77,6 +77,15 @@ describe('listing form rules', () => {
     );
     expect(validateListing({ ...filled, date: '2000-01-01' }, new Date('2026-12-10T12:00:00Z')).time).toBe('The start time must be in the future.');
     expect(validateListing({ ...filled, costType: 'estimated', costAmount: '' }).costAmount).toBe('Enter the estimated cost per person.');
+    expect(validateListing({ ...filled, durationMinutes: '30.5' }).durationMinutes).toBe(
+      'Duration must be a whole number of minutes (15–1440).',
+    );
+    expect(validateListing({ ...filled, capacity: '4.5' }).capacity).toBe(
+      'Capacity must be a whole number of people (2–100, including you).',
+    );
+    expect(validateListing({ ...filled, minParticipants: '2.5' }).minParticipants).toBe(
+      'The minimum must be a whole number of people (at least 2, including you).',
+    );
     expect(validateListing(filled)).toEqual({});
   });
 
