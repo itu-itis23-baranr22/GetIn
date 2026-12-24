@@ -101,6 +101,11 @@ class Listing(Base):
     __tablename__ = "listings"
     __table_args__ = (
         CheckConstraint("capacity >= 2", name="ck_listings_capacity"),
+        # #171: organizatör dahil en az bu kadar kişi; kapasiteyi aşamaz.
+        CheckConstraint(
+            "min_participants IS NULL OR (min_participants >= 2 AND min_participants <= capacity)",
+            name="ck_listings_min_participants",
+        ),
         CheckConstraint("duration_minutes >= 15", name="ck_listings_duration"),
         CheckConstraint(
             "(cost_type = 'free' AND cost_amount IS NULL) "
@@ -141,6 +146,9 @@ class Listing(Base):
     start_time: Mapped[datetime] = mapped_column(UtcDateTime)
     duration_minutes: Mapped[int] = mapped_column(Integer)
     capacity: Mapped[int] = mapped_column(Integer)
+    # #171: başlangıca 3 saat kala organizatör + onaylı katılımcı sayısı bunun altındaysa ilan
+    # sistem tarafından iptal edilir. Boşsa kural yoktur.
+    min_participants: Mapped[int | None] = mapped_column(Integer)
     difficulty: Mapped[Difficulty] = mapped_column(_enum(Difficulty))
 
     # Tam buluşma noktası: yalnızca organizatör ve onaylı katılımcılar görür (FR-13).
@@ -177,6 +185,10 @@ class Listing(Base):
     # FR-37.2: organizatör, onaylı katılımcısı varken başlangıca 24 saatten az kala iptal etti;
     # güven puanında ceza (#49).
     late_cancellation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # #171: en az katılımcı sayısına ulaşılmadığı için sistem iptal etti (cezasız, FR-37.2).
+    cancelled_by_system: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, default=lambda: clock.now(), server_default=func.now()
     )

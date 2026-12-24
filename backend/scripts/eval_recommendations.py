@@ -73,7 +73,10 @@ class KeywordEmbedder:
 
 
 def evaluation_users() -> list[seed_demo.SeedUser]:
-    """One user per category, interested in that category only, with no joined activity."""
+    """One user per category that has demo listings, interested in that category only, with no
+    joined activity. Categories without a demo listing (those of migration 0017, #56) have
+    nothing to recommend, so a user for them would measure nothing."""
+    with_listings = {item.category for item in seed_demo.LISTINGS}
     return [
         seed_demo.SeedUser(
             email=f"eval-{c.category_id}@example.com",
@@ -81,6 +84,7 @@ def evaluation_users() -> list[seed_demo.SeedUser]:
             interests=(c.category_id,),
         )
         for c in DEFAULT_CATEGORIES
+        if c.category_id in with_listings
     ]
 
 

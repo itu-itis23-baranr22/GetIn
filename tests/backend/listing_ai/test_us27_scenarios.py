@@ -10,6 +10,7 @@ import pytest
 
 from app.api.deps import get_listing_extractor
 from app.models.category import category_id_for
+from app.recommendations import DEFAULT_CATEGORIES
 
 from .conftest import assert_problem, created, listing_count, parse, sign_up
 
@@ -178,18 +179,8 @@ def test_fr43_2_relative_dates_are_resolved_against_the_istanbul_date(
 def test_the_model_gets_the_category_keys(client, organizer, extractor):
     parse(client, organizer, ENGLISH_HIKE)
 
-    assert set(extractor.calls[-1]["categories"]) == {
-        "hiking",
-        "camping",
-        "cycling",
-        "climbing",
-        "city_walks",
-        "board_games",
-        "laser_tag",
-        "concert",
-        "trips",
-        "sports",
-    }
+    # Every predefined category, also those of migration 0017 (#56).
+    assert set(extractor.calls[-1]["categories"]) == {c.category_id for c in DEFAULT_CATEGORIES}
 
 
 def test_sign_in_is_required(client, extractor):

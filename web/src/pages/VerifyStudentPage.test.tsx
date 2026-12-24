@@ -5,11 +5,11 @@ import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '
 
 const CONFIRM = 'POST /student-verification/confirm'
 const ITU = { universityId: 'u1', universityName: 'Istanbul Technical University' }
-const OK = jsonResponse({ verifiedStudent: ITU, verifiedAt: '2026-12-04T10:00:00+03:00' })
+const ok = () => jsonResponse({ verifiedStudent: ITU, verifiedAt: '2026-12-04T10:00:00+03:00' })
 
 describe('VerifyStudentPage', () => {
   it('US-07-S1: giriş yapmadan açılan linkte doğrulamayı onaylar', async () => {
-    const fetchMock = stubApi({ [CONFIRM]: OK })
+    const fetchMock = stubApi({ [CONFIRM]: ok })
     renderApp('/verify-student?token=tok-1')
 
     expect(await screen.findByRole('heading', { name: 'You are verified' })).toBeInTheDocument()
@@ -31,7 +31,7 @@ describe('VerifyStudentPage', () => {
         jsonResponse(confirmed ? { ...USER, verifiedStudent: ITU } : USER),
       [CONFIRM]: () => {
         confirmed = true
-        return OK.clone()
+        return ok()
       },
     })
     const router = renderApp('/verify-student?token=tok-1')
@@ -115,7 +115,7 @@ describe('VerifyStudentPage', () => {
         if (calls === 1) return new Promise<Response>((resolve) => (staleAnswer = resolve))
         return jsonResponse({ ...USER, verifiedStudent: ITU })
       },
-      [CONFIRM]: OK,
+      [CONFIRM]: ok,
     })
     const router = renderApp('/verify-student?token=tok-1')
 
@@ -139,7 +139,7 @@ describe('VerifyStudentPage', () => {
       [CONFIRM]: () => {
         calls += 1
         return calls === 1
-          ? OK.clone()
+          ? ok()
           : problem(400, 'VERIFICATION_TOKEN_INVALID', 'This link has expired or was already used.')
       },
     })
@@ -166,7 +166,7 @@ describe('VerifyStudentPage', () => {
         // 1. istek açılış doğrulaması; 2. istek (onaydan sonraki yenileme) hiç dönmez.
         return calls === 1 ? jsonResponse(USER) : new Promise<Response>(() => undefined)
       },
-      [CONFIRM]: OK,
+      [CONFIRM]: ok,
     })
     renderApp('/verify-student?token=tok-1')
 
@@ -179,7 +179,7 @@ describe('VerifyStudentPage', () => {
     const fetchMock = stubApi({
       [CONFIRM]: () => {
         calls += 1
-        return calls === 1 ? problem(500, 'INTERNAL_ERROR', 'Something broke.') : OK.clone()
+        return calls === 1 ? problem(500, 'INTERNAL_ERROR', 'Something broke.') : ok()
       },
     })
     renderApp('/verify-student?token=tok-1')

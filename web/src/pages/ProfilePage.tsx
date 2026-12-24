@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import Avatar from '@/components/Avatar'
 import BlockedUsers from '@/components/BlockedUsers'
+import DeleteAccount from '@/components/DeleteAccount'
 import { Button } from '@/components/ui/button'
 import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
 
@@ -104,6 +105,8 @@ export default function ProfilePage() {
           Sign out
         </Button>
       </div>
+
+      <DeleteAccount />
     </section>
   )
 }

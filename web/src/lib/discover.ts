@@ -1,6 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { API_PREFIX } from '@/lib/env'
-import type { Difficulty, ListingDetail } from '@/lib/listings-api'
+import type { Difficulty, ListingDetail, ListingStatus } from '@/lib/listings-api'
 
 // Keşif ve arama (US-16, US-17, US-35; FR-18 – FR-21). Backend: GET /listings
 // (app/api/routers/listings.py, app/services/listing_search.py). İlan detayı istemcisi #105'te.
@@ -18,6 +18,8 @@ export type ListingSummary = Pick<
   | 'capacity'
   | 'placesLeft'
   | 'waitlistOnly'
+  | 'minParticipants'
+  | 'participantCount'
   | 'difficulty'
   | 'cost'
   | 'joinMode'
@@ -159,6 +161,21 @@ export function searchQuery(filters: DiscoverFilters): URLSearchParams {
 
 export function searchListings(filters: DiscoverFilters, signal?: AbortSignal): Promise<ListingPage> {
   return apiFetch<ListingPage>(`${API_PREFIX}/listings?${searchQuery(filters)}`, { signal })
+}
+
+/**
+ * Kullanıcının kendi ilanları (US-35): `organizer=me` her durumu döndürür, en yenisi önce;
+ * `status` (etkin durum) yalnızca `organizer=me` ile kabul edilir.
+ */
+export function getMyListings(
+  { status, page, pageSize }: { status: ListingStatus | null; page: number; pageSize: number },
+  signal?: AbortSignal,
+): Promise<ListingPage> {
+  const query = new URLSearchParams({ organizer: 'me' })
+  if (status) query.set('status', status)
+  query.set('page', String(page))
+  query.set('pageSize', String(pageSize))
+  return apiFetch<ListingPage>(`${API_PREFIX}/listings?${query}`, { signal })
 }
 
 /** Oturum açmış kullanıcı için en fazla 10 önerilen ilan (US-26; FR-39, FR-40). */

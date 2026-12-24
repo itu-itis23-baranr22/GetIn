@@ -31,6 +31,10 @@ class MessageOut(CamelModel):
     deleted: bool = False
     created_at: IstanbulDateTime
     updated_at: IstanbulDateTime
+    # #164: çağıran kullanıcı bu mesajı şu an silebilir mi; silebiliyorsa ne zamana kadar
+    # (bu an hariç). Süresiz silebiliyorsa (organizatör, ayara göre) veya silemiyorsa null.
+    can_delete: bool = False
+    deletable_until: IstanbulDateTime | None = None
 
 
 class MessageList(CamelModel):

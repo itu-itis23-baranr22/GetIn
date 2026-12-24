@@ -25,6 +25,8 @@ export function listing(overrides: Partial<ListingDetail> = {}): ListingDetail {
     capacity: 8,
     placesLeft: 5,
     waitlistOnly: false,
+    minParticipants: null,
+    participantCount: 3,
     difficulty: 'beginner',
     cost: { type: 'free', amountPerPerson: null, currency: null },
     joinMode: 'approval_required',
@@ -47,6 +49,7 @@ export function listing(overrides: Partial<ListingDetail> = {}): ListingDetail {
     createdAt: '2026-12-01T10:00:00+03:00',
     updatedAt: '2026-12-01T10:00:00+03:00',
     cancelledAt: null,
+    cancelReason: null,
     ...overrides,
   }
 }

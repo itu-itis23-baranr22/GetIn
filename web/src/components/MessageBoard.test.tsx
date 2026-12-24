@@ -1,6 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AuthProvider } from '@/auth/AuthProvider'
+import MessageBoard from '@/components/MessageBoard'
 import { POLL_INTERVAL_MS } from '@/hooks/useMessageBoard'
 import type { BoardMessage } from '@/lib/board-api'
 import { API_PREFIX, API_URL } from '@/lib/env'
@@ -10,7 +13,7 @@ import { jsonResponse, problem, renderApp, startSignedIn, USER } from '@/test/ut
 
 const LISTING_ID = '5b1d9a2e-0c3f-4b8e-a6d7-1e2f3a4b5c6d'
 const BOARD = `/listings/${LISTING_ID}/board`
-const DENIED = 'Only approved participants can see this message board.'
+const DENIED = 'Only the organizer and approved participants can see the message board.'
 
 const ME = { id: USER.id, displayName: USER.displayName }
 const ECE = { id: 'ece', displayName: 'Ece Organizer' }
@@ -24,9 +27,15 @@ function serverTime(): string {
   return `${time}.000123+03:00`
 }
 
+/** Silme süresi (#164, BOARD_DELETE_WINDOW_HOURS=3). */
+const WINDOW_MS = 3 * 60 * 60 * 1000
+const WINDOW_PASSED = 'You can delete a message only within 3 hours after sending it.'
+
 /** app/api/routers/board.py'nin davranışı: `after`, `changedSince`, `syncedAt`, `limit`. */
 class FakeBoard {
   stored: BoardMessage[] = []
+  /** Mesajın gönderildiği an (istemci saatiyle); silme süresi buradan başlar. */
+  sentAt = new Map<string, number>()
   role = 'participant'
   calls: { method: string; path: string; query: URLSearchParams }[] = []
   /** Bir istek için sahte yanıt; `undefined` dönerse normal davranış sürer. */
@@ -34,7 +43,12 @@ class FakeBoard {
     () => undefined
   viewer = ME
 
-  add(body: string, author: { id: string; displayName: string } | null = MERT, extra: Partial<BoardMessage> = {}) {
+  add(
+    body: string,
+    author: { id: string; displayName: string } | null = MERT,
+    extra: Partial<BoardMessage> = {},
+    sentAgoMs = 0,
+  ) {
     const now = serverTime()
     const message: BoardMessage = {
       id: `m${this.stored.length + 1}`,
@@ -44,10 +58,25 @@ class FakeBoard {
       deleted: false,
       createdAt: now,
       updatedAt: now,
+      canDelete: false,
+      deletableUntil: null,
       ...extra,
     }
     this.stored.push(message)
+    this.sentAt.set(message.id, Date.now() - sentAgoMs)
     return message
+  }
+
+  /** board_service.deletion_rights: organizatör süresiz, yazar süre içinde silebilir. */
+  private rights(message: BoardMessage): Pick<BoardMessage, 'canDelete' | 'deletableUntil'> {
+    const organizer = this.role === 'organizer'
+    if (message.deleted || (message.author?.id !== this.viewer.id && !organizer)) {
+      return { canDelete: false, deletableUntil: null }
+    }
+    if (organizer) return { canDelete: true, deletableUntil: null }
+    const until = this.sentAt.get(message.id)! + WINDOW_MS
+    if (Date.now() >= until) return { canDelete: false, deletableUntil: null }
+    return { canDelete: true, deletableUntil: new Date(until).toISOString() }
   }
 
   change(message: BoardMessage, patch: Partial<BoardMessage>) {
@@ -65,7 +94,7 @@ class FakeBoard {
     const readable =
       !message.deleted &&
       (message.moderationStatus === 'visible' || (message.moderationStatus === 'under_review' && own))
-    return { ...message, body: readable ? message.body : null }
+    return { ...message, body: readable ? message.body : null, ...this.rights(message) }
   }
 
   private list(query: URLSearchParams) {
@@ -107,6 +136,7 @@ class FakeBoard {
       if (message.author?.id !== this.viewer.id && this.role !== 'organizer') {
         return problem(403, 'FORBIDDEN', 'You can only delete your own messages.')
       }
+      if (!this.rights(message).canDelete) return problem(403, 'DELETE_WINDOW_PASSED', WINDOW_PASSED)
       this.remove(message)
       return new Response(null, { status: 204 })
     }
@@ -351,6 +381,72 @@ describe('US-37: mesaj silme', () => {
   })
 })
 
+describe('#164: silme süresi', () => {
+  it('süre içindeki kendi mesajımda silme düğmesi var ve silebilirim', async () => {
+    board.add('recent', ME, {}, WINDOW_MS - 60_000)
+    await openBoard()
+
+    await user.click(deleteIn('recent')!)
+
+    await waitFor(() => expect(screen.queryByText('recent')).not.toBeInTheDocument())
+    expect(board.stored[0]!.deleted).toBe(true)
+  })
+
+  it('süresi dolmuş kendi mesajımda silme düğmesi yok', async () => {
+    board.add('old', ME, {}, WINDOW_MS + 60_000)
+    await openBoard()
+
+    expect(screen.getByText('old')).toBeInTheDocument()
+    expect(deleteIn('old')).toBeNull()
+  })
+
+  it('süre sayfa açıkken dolarsa düğme tam sınırda kendiliğinden kalkar', async () => {
+    board.add('ticking', ME)
+    await openBoard()
+    const until = board.sentAt.get('m1')! + WINDOW_MS
+
+    // Sahte saat gerçek zamanla da ilerlediği için sınırdan 1 sn önce bakılır; tam sınır
+    // (deletableUntil hariç) board-api.test.ts'te birim testiyle denetlenir.
+    await act(() => vi.advanceTimersByTimeAsync(until - Date.now() - 1000))
+    expect(deleteIn('ticking')).not.toBeNull()
+
+    await act(() => vi.advanceTimersByTimeAsync(until - Date.now()))
+    expect(deleteIn('ticking')).toBeNull()
+    expect(screen.getByText('ticking')).toBeInTheDocument()
+  })
+
+  it('organizatör süreden bağımsız her mesajı silebilir (deletableUntil null)', async () => {
+    board.role = 'organizer'
+    board.add('ancient', MERT, {}, 10 * WINDOW_MS)
+    board.add('own old', ME, {}, 10 * WINDOW_MS)
+    await openBoard()
+
+    expect(deleteIn('ancient')).not.toBeNull()
+    expect(deleteIn('own old')).not.toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(WINDOW_MS))
+    expect(deleteIn('ancient')).not.toBeNull()
+
+    await user.click(deleteIn('ancient')!)
+    await waitFor(() => expect(screen.queryByText('ancient')).not.toBeInTheDocument())
+  })
+
+  it('sunucu 403 DELETE_WINDOW_PASSED dönerse mesajını gösterir ve düğmeyi kaldırır', async () => {
+    board.add('late', ME, {}, WINDOW_MS - 60_000)
+    await openBoard()
+    // İstemci saati geride kalmış gibi: düğme görünürken sunucu süreyi dolmuş sayar.
+    board.intercept = (method) =>
+      method === 'DELETE' ? problem(403, 'DELETE_WINDOW_PASSED', WINDOW_PASSED) : undefined
+
+    await user.click(deleteIn('late')!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(WINDOW_PASSED)
+    expect(deleteIn('late')).toBeNull()
+    expect(screen.getByText('late')).toBeInTheDocument()
+    // Pano kapanmaz, yazmaya devam edilir.
+    expect(screen.getByLabelText('Write a message')).toBeInTheDocument()
+  })
+})
+
 describe('yoklama', () => {
   it('başkasının sildiği mesajı kaldırır, yenisini ekler', async () => {
     const old = board.add('will be deleted')
@@ -545,6 +641,69 @@ describe('moderasyon', () => {
   })
 })
 
+describe('ilan detayına gömülü pano', () => {
+  function renderEmbedded() {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MessageBoard
+            listingId={LISTING_ID}
+            listing={{
+              id: LISTING_ID,
+              title: 'Forest hike',
+              organizer: ECE,
+              viewer: { role: 'participant' },
+            }}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+  }
+
+  it('ilan başlığını h1 olarak çizmez, "Message board" başlığını gösterir', async () => {
+    board.add('Please bring water.', ECE)
+    renderEmbedded()
+
+    expect(await screen.findByText('Please bring water.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Message board' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByText('Forest hike')).not.toBeInTheDocument()
+    expect(row('Please bring water.')).toHaveTextContent('Ece Organizer · Organizer')
+  })
+
+  it('yüklenirken bölüm içinde gösterge çizer ve ilanı yeniden istemez', async () => {
+    renderEmbedded()
+
+    const section = screen.getByRole('region', { name: 'Message board' })
+    expect(within(section).getByRole('status')).toHaveTextContent('Loading messages…')
+    expect(await screen.findByText('No messages yet.')).toBeInTheDocument()
+    expect(board.calls.some((call) => call.path === `/listings/${LISTING_ID}`)).toBe(false)
+  })
+
+  it('erişim yoksa açıklamayı bölüm içinde gösterir', async () => {
+    board.intercept = (_method, path) =>
+      path.endsWith('/messages') ? problem(403, 'BOARD_ACCESS_DENIED', 'x') : undefined
+    renderEmbedded()
+
+    expect(await screen.findByText(DENIED)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Message board' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Write a message')).not.toBeInTheDocument()
+  })
+
+  it('yükleme hatasında "Try again" panoyu yeniden yükler', async () => {
+    board.add('first')
+    board.intercept = (_method, path) =>
+      path.endsWith('/messages') ? problem(500, 'INTERNAL_ERROR', 'x') : undefined
+    renderEmbedded()
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    board.intercept = () => undefined
+
+    await user.click(retry)
+
+    expect(await screen.findByText('first')).toBeInTheDocument()
+  })
+})
+
 describe('doğrulama', () => {
   it('boş mesaj gönderilmez', async () => {
     await openBoard()
@@ -664,5 +823,44 @@ describe('hatalar', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.')
     expect(screen.getByLabelText('Write a message')).toHaveValue('keep me')
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+})
+
+describe('US-29: mesaj şikayeti ve ilana dönüş', () => {
+  it('ilana dönüş bağlantısı vardır; başkasının görünür mesajında şikayet düğmesi görünür, kendi mesajında görünmez', async () => {
+    board.add('others visible', MERT)
+    board.add('my message', ME)
+    board.add('my flagged', ME, { moderationStatus: 'under_review' })
+    await openBoard()
+
+    expect(screen.getByRole('link', { name: 'Back to listing' })).toHaveAttribute(
+      'href',
+      `/listings/${LISTING_ID}`,
+    )
+    expect(within(row('others visible')).getByRole('button', { name: 'Report' })).toBeInTheDocument()
+    expect(within(row('my message')).queryByRole('button', { name: 'Report' })).not.toBeInTheDocument()
+    expect(within(row('my flagged')).queryByRole('button', { name: 'Report' })).not.toBeInTheDocument()
+  })
+
+  it('başkasının mesajını şikayet edince POST /reports gider', async () => {
+    const sent: unknown[] = []
+    board.add('rude text', MERT)
+    await openBoard()
+    board.intercept = (method, path) => {
+      if (method === 'POST' && path === '/reports') {
+        sent.push(path)
+        return jsonResponse({ id: 'r1', status: 'open', createdAt: '2026-12-12T10:00:00+03:00' }, 201)
+      }
+      return undefined
+    }
+
+    await user.click(within(row('rude text')).getByRole('button', { name: 'Report' }))
+    await user.click(screen.getByLabelText('Harassment'))
+    await user.click(screen.getByRole('button', { name: 'Send report' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Thank you. Moderators will review your report.',
+    )
+    expect(sent).toEqual(['/reports'])
   })
 })

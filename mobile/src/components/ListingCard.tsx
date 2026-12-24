@@ -3,9 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ListingSummary } from '../api/types';
 import { formatCost, formatDateTime } from '../format';
 import { theme } from '../theme';
-import { trustLabel } from './Person';
+import { StudentBadge, trustLabel } from './Person';
 
-/** Keşif listesindeki ilan kartı; dokununca ilan detayı açılır. Tam buluşma noktası yoktur (FR-13). */
+/**
+ * Keşif listesindeki ilan kartı; dokununca ilan detayı açılır. Tam buluşma noktası yoktur (FR-13).
+ * Organizatör doğrulanmış öğrenciyse üniversite rozeti gösterilir (FR-08).
+ */
 export function ListingCard({ listing }: { listing: ListingSummary }) {
   const places = listing.waitlistOnly ? 'Full · waitlist' : `${listing.placesLeft} places left`;
   const distance = listing.distanceKm !== null ? ` · ${listing.distanceKm} km` : '';
@@ -22,6 +25,7 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
         <Text style={styles.meta}>
           {`${listing.organizer.displayName} · ★ ${trustLabel(listing.organizer.trust)}${listing.organizer.trust.oftenCancels ? ' · Often cancels' : ''}`}
         </Text>
+        <StudentBadge badge={listing.organizer.verifiedStudent} />
       </Pressable>
     </Link>
   );

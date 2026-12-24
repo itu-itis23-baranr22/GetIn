@@ -3,7 +3,8 @@
 * `notify()` uygulama içi bildirimi yazar; commit çağırana aittir. Böylece bildirim, onu
   doğuran değişiklikle aynı işlemde kaydedilir: değişiklik geri alınırsa bildirim de oluşmaz.
 * Başka bir kullanıcının adı metne yazılmaz, `actor_id` verilir (FR-06.1). Metin adın devamı
-  olarak yazılır (`"Yürüyüş" etkinliğine katıldı.`); ad okunurken eklenir (Notification.text).
+  olarak yazılır (`joined "Yürüyüş".`); ad okunurken eklenir (Notification.text).
+* Metinler İngilizcedir (NFR-10.2); ilan ve kulüp adları kullanıcının yazdığı gibi kalır.
 * Push "outbox" düzeniyle gönderilir: `deliver_pending_pushes()` bekleyen bildirimleri
   kayıtlı cihazlara yollar; hata olursa artan aralıklarla yeniden dener (US-22-S4).
   Kullanıcının kapattığı türlerde push gönderilmez, uygulama içi bildirim yine oluşur (US-38).
@@ -21,8 +22,11 @@ from app.core import clock
 from app.core.errors import ApiError
 from app.models.listing import Listing, ListingStatus, ModerationStatus
 from app.models.notification import (
+    GROUP_OF,
+    NOTIFICATION_GROUPS,
     DisabledPushType,
     Notification,
+    NotificationGroup,
     NotificationType,
     PushDelivery,
     PushStatus,
@@ -87,8 +91,18 @@ def notify(
     return notification
 
 
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def format_time(moment: datetime) -> str:
+    """Bildirim metinlerindeki zaman, İstanbul saatiyle ve İngilizce (NFR-10.2):
+    "12 Dec 2026, 09:00". Ay adı elle yazılır; `strftime("%b")` sunucunun yerel ayarına bağlıdır."""
+    local = moment.astimezone(ISTANBUL)
+    return f"{local.day} {_MONTHS[local.month - 1]} {local.year}, {local:%H:%M}"
+
+
 def _when(listing: Listing) -> str:
-    return listing.start_time.astimezone(ISTANBUL).strftime("%d.%m.%Y %H:%M")
+    return format_time(listing.start_time)
 
 
 def _for_request(db: Session, request: JoinRequest, type: NotificationType, title: str, body: str):
@@ -112,10 +126,8 @@ def request_received(db: Session, listing: Listing, request: JoinRequest) -> Non
         db,
         listing.organizer_id,
         T.JOIN_REQUEST_RECEIVED,
-        "Yeni katılımcı" if approved else "Yeni katılım isteği",
-        f'"{listing.title}" etkinliğine katıldı.'
-        if approved
-        else f'"{listing.title}" etkinliğine katılmak istiyor.',
+        "New participant" if approved else "New join request",
+        f'joined "{listing.title}".' if approved else f'wants to join "{listing.title}".',
         listing_id=listing.id,
         join_request_id=request.id,
         actor_id=request.applicant.id,
@@ -131,8 +143,8 @@ def membership_requested(
             db,
             admin_id,
             T.MEMBERSHIP_REQUEST_RECEIVED,
-            "Yeni üyelik isteği",
-            f'"{club_name}" kulübüne üye olmak istiyor.',
+            "New membership request",
+            f'wants to join the club "{club_name}".',
             club_id=club_id,
             actor_id=user_id,
         )
@@ -143,8 +155,8 @@ def request_approved(db: Session, listing: Listing, request: JoinRequest) -> Non
         db,
         request,
         T.JOIN_REQUEST_APPROVED,
-        "İsteğin onaylandı",
-        f'"{listing.title}" etkinliğine katılımın onaylandı ({_when(listing)}).',
+        "Request approved",
+        f'Your request to join "{listing.title}" was approved ({_when(listing)}).',
     )
 
 
@@ -153,8 +165,8 @@ def request_rejected(db: Session, listing: Listing, request: JoinRequest) -> Non
         db,
         request,
         T.JOIN_REQUEST_REJECTED,
-        "İsteğin kabul edilmedi",
-        f'"{listing.title}" etkinliğine katılım isteğin kabul edilmedi.',
+        "Request declined",
+        f'Your request to join "{listing.title}" was declined.',
     )
 
 
@@ -163,8 +175,8 @@ def request_waitlisted(db: Session, listing: Listing, request: JoinRequest) -> N
         db,
         request,
         T.JOIN_REQUEST_WAITLISTED,
-        "Bekleme listesine alındın",
-        f'"{listing.title}" doldu; yer açılırsa sana teklif edilecek.',
+        "You are on the waitlist",
+        f'"{listing.title}" is full. If a place opens up, it will be offered to you.',
     )
 
 
@@ -173,19 +185,19 @@ def request_expired(db: Session, listing: Listing, request: JoinRequest) -> None
         db,
         request,
         T.JOIN_REQUEST_EXPIRED,
-        "İsteğin sona erdi",
-        f'"{listing.title}" başladı; isteğin yanıtlanmadan sona erdi.',
+        "Request expired",
+        f'"{listing.title}" has started, so your request expired without an answer.',
     )
 
 
 def offer_made(db: Session, listing: Listing, request: JoinRequest) -> None:
-    deadline = request.offer_expires_at.astimezone(ISTANBUL).strftime("%H:%M")
+    deadline = f"{request.offer_expires_at.astimezone(ISTANBUL):%H:%M}"
     _for_request(
         db,
         request,
         T.WAITLIST_OFFER,
-        "Sana bir yer açıldı",
-        f'"{listing.title}" etkinliğinde yer açıldı. Saat {deadline}\'e kadar onayla.',
+        "A place opened up for you",
+        f'A place opened up in "{listing.title}". Confirm it by {deadline}.',
     )
 
 
@@ -194,8 +206,8 @@ def offer_expired(db: Session, listing: Listing, request: JoinRequest) -> None:
         db,
         request,
         T.WAITLIST_OFFER_EXPIRED,
-        "Teklifin süresi doldu",
-        f'"{listing.title}" için sana ayrılan yerin süresi doldu.',
+        "Offer expired",
+        f'The place held for you in "{listing.title}" has expired.',
     )
 
 
@@ -204,8 +216,8 @@ def participant_removed(db: Session, listing: Listing, request: JoinRequest) -> 
         db,
         request,
         T.PARTICIPANT_REMOVED,
-        "Etkinlikten çıkarıldın",
-        f'Organizatör seni "{listing.title}" etkinliğinden çıkardı.',
+        "Removed from the activity",
+        f'The organizer removed you from "{listing.title}".',
     )
 
 
@@ -214,8 +226,8 @@ def participant_left(db: Session, listing: Listing, request: JoinRequest) -> Non
         db,
         listing.organizer_id,
         T.PARTICIPANT_LEFT,
-        "Bir katılımcı ayrıldı",
-        f'"{listing.title}" etkinliğinden ayrıldı.',
+        "A participant left",
+        f'left "{listing.title}".',
         listing_id=listing.id,
         join_request_id=request.id,
         actor_id=request.applicant.id,
@@ -229,28 +241,60 @@ def listing_changed(db: Session, listing: Listing) -> None:
             db,
             request,
             T.LISTING_CHANGED,
-            "Etkinlik değişti",
-            f'"{listing.title}" etkinliğinin zamanı veya yeri değişti: {_when(listing)}.',
+            "Activity changed",
+            f'The time or place of "{listing.title}" changed: {_when(listing)}.',
         )
 
 
-def listing_cancelled(db: Session, listing: Listing) -> int:
-    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner."""
-    affected = [
-        r
-        for r in listing.join_requests
-        if r.status
-        in (JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED)
-    ]
+def listing_cancelled(db: Session, listing: Listing, too_few: int | None = None) -> int:
+    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner.
+
+    `too_few`: en az katılımcı sayısına ulaşılmadığı için sistemin iptali (#171); sayılan kişi
+    sayısıdır. Bu durumda bekleyen istek sahipleri ve organizatör de bildirim alır."""
+    statuses = {JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED}
+    if too_few is not None:
+        statuses.add(JoinRequestStatus.PENDING)
+    affected = [r for r in listing.join_requests if r.status in statuses]
+    if too_few is None:
+        body = f'"{listing.title}" ({_when(listing)}) was cancelled.'
+    else:
+        body = (
+            f'"{listing.title}" ({_when(listing)}) was cancelled because not enough people joined.'
+        )
     for request in affected:
-        _for_request(
+        _for_request(db, request, T.LISTING_CANCELLED, "Activity cancelled", body)
+    if too_few is not None:
+        notify(
             db,
-            request,
+            listing.organizer_id,
             T.LISTING_CANCELLED,
-            "Etkinlik iptal edildi",
-            f'"{listing.title}" ({_when(listing)}) iptal edildi.',
+            "Activity cancelled",
+            f'Your activity "{listing.title}" ({_when(listing)}) was cancelled automatically: '
+            f"{too_few} of the {listing.min_participants} people needed had joined 3 hours "
+            "before the start.",
+            listing_id=listing.id,
         )
     return len(affected)
+
+
+def participants_needed(db: Session, listing: Listing, count: int) -> None:
+    """#171: başlangıca 24 saat kala en az katılımcı sayısına ulaşılmadıysa organizatöre (bir
+    kez)."""
+    key = f"participants-needed:{listing.id}"
+    if db.scalar(select(Notification.id).where(Notification.dedup_key == key)):
+        return
+    missing = listing.min_participants - count
+    notify(
+        db,
+        listing.organizer_id,
+        T.PARTICIPANTS_NEEDED,
+        "More participants needed",
+        f'"{listing.title}" ({_when(listing)}) needs {missing} more '
+        f"participant{'' if missing == 1 else 's'}. If fewer than {listing.min_participants} "
+        "people have joined 3 hours before the start, it is cancelled automatically.",
+        listing_id=listing.id,
+        dedup_key=key,
+    )
 
 
 def content_under_review(db: Session, listing: Listing) -> None:
@@ -259,8 +303,8 @@ def content_under_review(db: Session, listing: Listing) -> None:
         db,
         listing.organizer_id,
         T.CONTENT_UNDER_REVIEW,
-        "İlanın incelemede",
-        f'"{listing.title}" bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.',
+        "Your listing is under review",
+        f'"{listing.title}" is hidden from other users until a moderator reviews it.',
         listing_id=listing.id,
     )
 
@@ -275,8 +319,9 @@ def _approved(listing: Listing) -> list[JoinRequest]:
 def _remaining(listing: Listing, now: datetime) -> str:
     minutes = max(1, round((listing.start_time - now) / timedelta(minutes=1)))
     if minutes < 60:
-        return f"{minutes} dakika"
-    return f"{(minutes + 30) // 60} saat"
+        return f"{minutes} minute" + ("" if minutes == 1 else "s")
+    hours = (minutes + 30) // 60
+    return f"{hours} hour" + ("" if hours == 1 else "s")
 
 
 def send_reminders(db: Session, now: datetime) -> int:
@@ -307,8 +352,8 @@ def send_reminders(db: Session, now: datetime) -> int:
                     db,
                     request.applicant_id,
                     T.ACTIVITY_REMINDER,
-                    "Etkinlik yaklaşıyor",
-                    f'"{listing.title}" yaklaşık {_remaining(listing, now)} sonra başlıyor '
+                    "Activity coming up",
+                    f'"{listing.title}" starts in about {_remaining(listing, now)} '
                     f"({_when(listing)}).",
                     listing_id=listing.id,
                     join_request_id=request.id,
@@ -390,25 +435,44 @@ def _retry_push(notification: Notification, now: datetime) -> None:
 # ───────── kullanıcı uç noktaları ─────────
 
 
+def unread_counts(db: Session, user_id: uuid.UUID) -> tuple[int, dict[NotificationGroup, int]]:
+    """(tüm okunmamışlar, grup başına okunmamışlar); tür başına tek bir GROUP BY sorgusu (#165)."""
+    by_group = dict.fromkeys(NotificationGroup, 0)
+    total = 0
+    rows = db.execute(
+        select(Notification.type, func.count())
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .group_by(Notification.type)
+    )
+    for type_, count in rows:
+        total += count
+        if type_ in GROUP_OF:
+            by_group[GROUP_OF[type_]] += count
+    return total, by_group
+
+
 def list_for_user(
-    db: Session, user_id: uuid.UUID, unread_only: bool, page: int, page_size: int
-) -> tuple[list[Notification], int, int]:
-    """(sayfadaki bildirimler, toplam, okunmamış sayısı); en yeni önce."""
+    db: Session,
+    user_id: uuid.UUID,
+    unread_only: bool,
+    page: int,
+    page_size: int,
+    group: NotificationGroup | None = None,
+) -> tuple[list[Notification], int]:
+    """(sayfadaki bildirimler, toplam); en yeni önce. `group` verilirse yalnızca o grubun
+    türleri (#165); filtre sorguda uygulanır, böylece sayfa ve toplam doğru kalır."""
     base = select(Notification).where(Notification.user_id == user_id)
     if unread_only:
         base = base.where(Notification.read_at.is_(None))
+    if group is not None:
+        base = base.where(Notification.type.in_([t.value for t in NOTIFICATION_GROUPS[group]]))
     total = db.scalar(select(func.count()).select_from(base.subquery()))
-    unread = db.scalar(
-        select(func.count())
-        .select_from(Notification)
-        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
-    )
     items = db.scalars(
         base.order_by(Notification.created_at.desc(), Notification.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    return list(items), total, unread
+    return list(items), total
 
 
 def mark_read(db: Session, user_id: uuid.UUID, notification_id: uuid.UUID) -> None:
@@ -489,8 +553,8 @@ def new_message(
                 db,
                 user_id,
                 T.NEW_MESSAGE,
-                "Yeni mesaj",
-                f'"{listing.title}" panosuna yazdı.',
+                "New message",
+                f'wrote on the board of "{listing.title}".',
                 listing_id=listing.id,
                 actor_id=author_id,
             )
@@ -502,9 +566,9 @@ def message_under_review(db: Session, listing: Listing, author_id: uuid.UUID) ->
         db,
         author_id,
         T.CONTENT_UNDER_REVIEW,
-        "Mesajın incelemede",
-        f'"{listing.title}" panosuna yazdığın mesaj bir moderatör inceleyene kadar '
-        "diğer üyelere gösterilmiyor.",
+        "Your message is under review",
+        f'Your message on the board of "{listing.title}" is hidden from other members '
+        "until a moderator reviews it.",
         listing_id=listing.id,
     )
 
@@ -515,6 +579,6 @@ def bio_under_review(db: Session, user_id: uuid.UUID) -> None:
         db,
         user_id,
         T.CONTENT_UNDER_REVIEW,
-        "Bio'n incelemede",
-        "Profilindeki bio bir moderatör inceleyene kadar diğer kullanıcılara gösterilmiyor.",
+        "Your bio is under review",
+        "The bio on your profile is hidden from other users until a moderator reviews it.",
     )

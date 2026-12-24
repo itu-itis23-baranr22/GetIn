@@ -412,6 +412,132 @@ paths:
                         code: missing
                         message: Field required
 
+  /users/me/photo:
+    put:
+      tags: [users]
+      operationId: uploadProfilePhoto
+      summary: Upload or replace my profile photo
+      description: |
+        **FR:** FR-04. #167. JPEG or PNG, at most 5 MB, as `multipart/form-data` with the field
+        `file`. The type is read from the image itself (file name and part `Content-Type` are not
+        trusted). The server applies the EXIF orientation, removes all metadata (EXIF, GPS),
+        crops the centre square and stores a 256×256 JPEG. An older `photoUrl` address is
+        removed. Larger bodies are not read to the end.
+      x-requirements: [FR-04]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG or PNG image, at most 5 MB.
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          description: My profile with the new `photoUrl`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Not a JPEG or PNG, a broken image, no `file` field, or larger than 5 MB (`VALIDATION_FAILED`, field `file`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                notAnImage:
+                  summary: A text file named photo.jpg, a GIF, or a broken image
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me/photo
+                    errors:
+                      - field: file
+                        code: value_error
+                        message: Upload a JPEG or PNG image.
+                tooLarge:
+                  summary: More than 5 MB
+                  value:
+                    type: about:blank
+                    title: Invalid input
+                    status: 422
+                    code: VALIDATION_FAILED
+                    detail: Some fields are invalid. Correct them and try again.
+                    instance: /api/v1/users/me/photo
+                    errors:
+                      - field: file
+                        code: value_error
+                        message: The photo can be at most 5 MB.
+    delete:
+      tags: [users]
+      operationId: deleteProfilePhoto
+      summary: Delete my profile photo
+      description: '**FR:** FR-04. #167. Deletes the uploaded photo and any older `photoUrl` address; `photoUrl` becomes `null`. Idempotent.'
+      x-requirements: [FR-04]
+      responses:
+        '204':
+          description: Deleted (or there was no photo).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/{userId}/photo:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [users]
+      operationId: getProfilePhoto
+      summary: Get a user's profile photo
+      description: |
+        **FR:** FR-04, FR-53. #167. No sign-in needed, so `<img src>` works with the `photoUrl`
+        as is. 404 if the user does not exist, deleted their account or has no uploaded photo.
+        The `v` query parameter of `photoUrl` only makes the address change with the photo; it
+        is not checked. Send `If-None-Match` with the `ETag` to get 304.
+      x-requirements: [FR-04, FR-53]
+      security: []
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: Version from `photoUrl` (ignored by the server).
+          schema:
+            type: string
+            examples: [9f86d081884c]
+      responses:
+        '200':
+          description: The photo, 256×256 JPEG.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                examples: ['public, max-age=86400']
+            ETag:
+              description: The sha256 of the image (hex), in quotes.
+              schema:
+                type: string
+                examples: ['"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"']
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Not modified (`If-None-Match` matched the `ETag`).
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /users/{userId}:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -907,6 +1033,15 @@ paths:
         (`DAILY_LIMIT_REACHED`). If the text is flagged by moderation the listing is created with
         `status: under_review` and is not shown in discovery.
 
+        **Minimum participants (#171).** `minParticipants` is optional (2 to `capacity`, organizer
+        included). If fewer people (organizer and approved participants) have joined 3 hours before
+        the start, the listing is cancelled automatically (`cancelReason: Not enough participants`)
+        without a late-cancellation penalty, and everyone involved gets `listing_cancelled`. At
+        start − 24 h the organizer gets `participants_needed` once, unless the listing was created
+        less than 24 h before the start. It cannot be set less than 3 h before the start
+        (422, field `minParticipants`, code `min_participants_too_late`) or above the capacity
+        (`min_participants_above_capacity`).
+
         **Official club events (FR-16).** With `clubId` the listing is published for that club and
         carries its `club` badge. The clubs the caller may choose are listed by
         `GET /users/me/clubs?role=admin`.
@@ -1077,6 +1212,11 @@ paths:
         places are free (FR-23). `clubId` cannot be changed here. For a club event, changing
         `audience` to or from `club_members` is refused with 422 (field `audience`, code
         `club_members_fixed`).
+
+        `minParticipants` (#171) cannot be set or changed less than 3 hours before the start
+        (`min_participants_too_late`), and cannot be raised once someone has joined
+        (`min_participants_raised`); it can be lowered, or removed with `null`. A capacity below
+        `minParticipants` is refused (field `capacity`, code `min_participants_above_capacity`).
       x-requirements: [FR-11, FR-23, FR-44, FR-45, FR-26]
       requestBody:
         required: true
@@ -1912,7 +2052,15 @@ paths:
       tags: [message-board]
       operationId: deleteMessage
       summary: Delete a message
-      description: '**FR:** FR-32. **Detaylandırılacak.** The author or the organizer.'
+      description: |
+        **FR:** FR-32, US-37. The author or the organizer; others get 403 `FORBIDDEN`.
+
+        Time limit (#164): the author can delete a message only within
+        `BOARD_DELETE_WINDOW_HOURS` (server setting, default 3) after it was sent (`createdAt`).
+        From that moment on, 403 `DELETE_WINDOW_PASSED`. With `BOARD_ORGANIZER_DELETES_ANYTIME`
+        (default `true`) the organizer deletes any message at any time; when it is `false`, the
+        same limit applies to the organizer for every message, their own included. Clients read
+        `canDelete` and `deletableUntil` of the message instead of computing this themselves.
       x-requirements: [FR-32]
       responses:
         '204':
@@ -1920,7 +2068,30 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: |
+            Not the author or the organizer (`FORBIDDEN`), the delete window has passed
+            (`DELETE_WINDOW_PASSED`), or the caller cannot use the board (`BOARD_ACCESS_DENIED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                notYourMessage:
+                  summary: Another participant's message
+                  value:
+                    type: about:blank
+                    title: Not allowed
+                    status: 403
+                    code: FORBIDDEN
+                    detail: You can only delete your own messages.
+                windowPassed:
+                  summary: Sent more than 3 hours ago
+                  value:
+                    type: about:blank
+                    title: Delete window passed
+                    status: 403
+                    code: DELETE_WINDOW_PASSED
+                    detail: You can delete a message only within 3 hours after sending it.
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -2123,7 +2294,13 @@ paths:
       tags: [notifications]
       operationId: listNotifications
       summary: List my in-app notifications
-      description: '**FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.'
+      description: |
+        **FR:** FR-27, FR-29. **Detaylandırılacak.** Newest first.
+
+        `group` (#165) returns only the types of that group (see `NotificationGroup`); it works
+        together with `unreadOnly` and the paging, and `totalItems` counts the filtered list.
+        `unreadCount` and `unreadByGroup` always count all unread notifications of the caller,
+        whatever the filters.
       x-requirements: [FR-27, FR-29]
       parameters:
         - name: unreadOnly
@@ -2131,6 +2308,11 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: group
+          in: query
+          description: Only this group's notifications. Unknown values get 422 (`VALIDATION_FAILED`, field `group`).
+          schema:
+            $ref: '#/components/schemas/NotificationGroup'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -2140,8 +2322,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationPage'
+              examples:
+                requestsGroup:
+                  summary: '`?group=requests&pageSize=1`'
+                  value:
+                    page: 1
+                    pageSize: 1
+                    totalItems: 4
+                    unreadCount: 6
+                    unreadByGroup:
+                      requests: 2
+                      activities: 1
+                      messages: 3
+                      ratings: 0
+                      account: 0
+                    items:
+                      - id: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                        type: join_request_approved
+                        group: requests
+                        title: Request approved
+                        body: 'Your request to join "Belgrad Ormanı sabah yürüyüşü" was approved (21 Nov 2026, 09:00).'
+                        target:
+                          listingId: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                          clubId: null
+                          joinRequestId: 3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10
+                        readAt: null
+                        createdAt: '2026-11-20T12:00:00+03:00'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Unknown `group` or invalid paging values (`VALIDATION_FAILED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid input
+                status: 422
+                code: VALIDATION_FAILED
+                detail: Some fields are invalid. Correct them and try again.
+                instance: /api/v1/notifications
+                errors:
+                  - field: group
+                    code: enum
+                    message: "Input should be 'requests', 'activities', 'messages', 'ratings' or 'account'"
 
   /notifications/{notificationId}/read:
     parameters:
@@ -2183,7 +2408,13 @@ paths:
       tags: [reports]
       operationId: createReport
       summary: Report a listing, message or user
-      description: '**FR:** FR-47, FR-48. **Detaylandırılacak.**'
+      description: |
+        **FR:** FR-47, FR-48. **Detaylandırılacak.**
+
+        Board messages can be reported by board members only. A message its author deleted can
+        still be reported for 7 days after it was **sent** (#170); later, 404. A message a
+        moderator removed cannot be reported (409 `INVALID_REQUEST_STATE`). The same user cannot
+        report the same target twice while its case is open (409 `ALREADY_EXISTS`).
       x-requirements: [FR-47, FR-48]
       requestBody:
         required: true
@@ -2203,7 +2434,28 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: Already reported by the caller, or the message was removed by a moderator.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                alreadyReported:
+                  summary: Same user, same open case
+                  value:
+                    type: about:blank
+                    title: Already reported
+                    status: 409
+                    code: ALREADY_EXISTS
+                    detail: Your report has already been received.
+                removedMessage:
+                  summary: Message removed by a moderator
+                  value:
+                    type: about:blank
+                    title: Already removed
+                    status: 409
+                    code: INVALID_REQUEST_STATE
+                    detail: A moderator has already removed this message.
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -2283,6 +2535,88 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /moderation/cases/{caseId}/board:
+    parameters:
+      - name: caseId
+        in: path
+        required: true
+        description: Id of an open queue item about a listing or a board message.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    get:
+      tags: [moderation]
+      operationId: getModerationCaseBoard
+      summary: Read the message board of an open case (read only)
+      description: |
+        **FR:** FR-48, FR-49, NFR-20. #170. Moderators only.
+
+        The board of the listing the case is about: for `subject.type` `message`, the listing of
+        that message; for `listing`, that listing. Oldest first with the same paging as
+        `listMessages` (`after`, `limit`, `nextCursor`). Unlike the members' board, deleted
+        messages and messages hidden or removed by moderation are included, with their body.
+        The message the case is about has `highlighted: true`.
+
+        * Cases about a bio, user, club or no-show have no board: 404 `NOT_FOUND`.
+        * Resolved cases: 409 `CASE_CLOSED`.
+
+        Every successful call is written to the audit log: action `view_board`, target type
+        `listing`, target id the listing id, reason `case <caseId>`. The moderator cannot post on
+        or delete from the board here (the board endpoints are for members only).
+      x-requirements: [FR-48, FR-49, NFR-20]
+      parameters:
+        - name: after
+          in: query
+          description: Return only messages after this message id. Unknown ids get 422 (`unknown_message`).
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: The board of the case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseBoard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown case, a case without a board, or its listing no longer exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                noBoard:
+                  summary: Case about a user, bio, club or no-show
+                  value:
+                    type: about:blank
+                    title: No board
+                    status: 404
+                    code: NOT_FOUND
+                    detail: This case is not about a listing or a board message, so it has no message board.
+        '409':
+          description: The case is resolved (`CASE_CLOSED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Case closed
+                status: 409
+                code: CASE_CLOSED
+                detail: This case has been resolved; its board can be viewed only while the case is open.
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -3065,6 +3399,8 @@ components:
         - NOT_A_MEMBER
         - LAST_ADMIN
         - BOARD_ACCESS_DENIED
+        - DELETE_WINDOW_PASSED
+        - CASE_CLOSED
         - ATTENDANCE_WINDOW_CLOSED
         - RATING_WINDOW_CLOSED
         - NOT_AN_ATTENDEE
@@ -3362,7 +3698,11 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
-          examples: [https://cdn.example.com/avatars/deniz.jpg]
+          description: |
+            Uploaded photo (#167): `{PUBLIC_API_URL}/api/v1/users/{id}/photo?v=<first 12 hex of
+            its sha256>`; the `v` part changes with every new photo. Without an uploaded photo, an
+            address set with `PATCH /users/me` (older accounts), or `null`.
+          examples: ['https://getin-api.onrender.com/api/v1/users/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/photo?v=9f86d081884c']
         verifiedStudent:
           oneOf:
             - $ref: '#/components/schemas/VerifiedStudentBadge'
@@ -3383,7 +3723,11 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
-          examples: [https://cdn.example.com/avatars/deniz.jpg]
+          description: |
+            Uploaded photo (#167): `{PUBLIC_API_URL}/api/v1/users/{id}/photo?v=<first 12 hex of
+            its sha256>`; the `v` part changes with every new photo. Without an uploaded photo, an
+            address set with `PATCH /users/me` (older accounts), or `null`.
+          examples: ['https://getin-api.onrender.com/api/v1/users/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/photo?v=9f86d081884c']
         bio:
           type: [string, 'null']
           description: '`null` while the bio is under review (FR-45).'
@@ -3429,7 +3773,11 @@ components:
         photoUrl:
           type: [string, 'null']
           format: uri
-          examples: [https://cdn.example.com/avatars/deniz.jpg]
+          description: |
+            Uploaded photo (#167): `{PUBLIC_API_URL}/api/v1/users/{id}/photo?v=<first 12 hex of
+            its sha256>`; the `v` part changes with every new photo. Without an uploaded photo, an
+            address set with `PATCH /users/me` (older accounts), or `null`.
+          examples: ['https://getin-api.onrender.com/api/v1/users/3f2b8c1e-6a4d-4e7b-9c1a-2d5e8f7a9b10/photo?v=9f86d081884c']
         bio:
           type: [string, 'null']
           examples: [Hafta sonları doğa yürüyüşü ve bouldering.]
@@ -3468,7 +3816,9 @@ components:
           type: [string, 'null']
           format: uri
           maxLength: 2083
-          description: Photo upload is decided in the Software Design Report; for now a URL.
+          description: |
+            Still accepted for now (#167). Sending it (an address or `null`) also deletes an
+            uploaded photo. New clients upload with `PUT /users/me/photo`.
           examples: [https://cdn.example.com/avatars/deniz-2.jpg]
         bio:
           type: [string, 'null']
@@ -3696,6 +4046,8 @@ components:
         - capacity
         - placesLeft
         - waitlistOnly
+        - minParticipants
+        - participantCount
         - difficulty
         - cost
         - joinMode
@@ -3738,6 +4090,16 @@ components:
           type: boolean
           description: '`true` when the listing is full (FR-18).'
           examples: [false]
+        minParticipants:
+          type: [integer, 'null']
+          minimum: 2
+          description: Minimum number of people, organizer included (#171). `null` when not set.
+          examples: [11]
+        participantCount:
+          type: integer
+          minimum: 1
+          description: Organizer and approved participants; compared with `minParticipants` ("6 / 11 needed").
+          examples: [6]
         difficulty:
           $ref: '#/components/schemas/Level'
         cost:
@@ -3805,6 +4167,10 @@ components:
               oneOf:
                 - $ref: '#/components/schemas/DateTime'
                 - type: 'null'
+            cancelReason:
+              type: [string, 'null']
+              description: Set when the system cancelled the listing because the minimum number of participants was not reached (#171). The organizer's own reason is not shown.
+              examples: [Not enough participants]
 
     ListingPage:
       allOf:
@@ -3872,6 +4238,12 @@ components:
           maximum: 100
           description: Total places including the organizer.
           examples: [8]
+        minParticipants:
+          type: [integer, 'null']
+          minimum: 2
+          maximum: 100
+          description: Optional minimum number of people, organizer included; at most `capacity` (#171).
+          examples: [4]
         difficulty:
           $ref: '#/components/schemas/Level'
         requirements:
@@ -3929,6 +4301,12 @@ components:
           minimum: 2
           maximum: 100
           examples: [10]
+        minParticipants:
+          type: [integer, 'null']
+          minimum: 2
+          maximum: 100
+          description: '`null` removes the rule (#171).'
+          examples: [4]
         difficulty:
           $ref: '#/components/schemas/Level'
         requirements:
@@ -4315,7 +4693,7 @@ components:
     Message:
       type: object
       description: '**Detaylandırılacak.** `author` is `null` for a deleted user (FR-06).'
-      required: [id, author, body, moderationStatus, createdAt, updatedAt]
+      required: [id, author, body, moderationStatus, createdAt, updatedAt, canDelete, deletableUntil]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4338,6 +4716,22 @@ components:
           $ref: '#/components/schemas/DateTime'
         updatedAt:
           $ref: '#/components/schemas/DateTime'
+        canDelete:
+          type: boolean
+          description: |
+            Whether the caller can delete this message now (FR-32, #164): the author within the
+            delete window, the organizer (see `deleteMessage`). `false` for deleted messages.
+          examples: [true]
+        deletableUntil:
+          description: |
+            End of the caller's delete window (exclusive): `createdAt` + `BOARD_DELETE_WINDOW_HOURS`.
+            `null` when `canDelete` is `false` (never, or no longer) and when the caller can delete
+            without a time limit (the organizer while `BOARD_ORGANIZER_DELETES_ANYTIME` is on).
+            Computed at the time of the answer; a client hides the delete action at this time.
+            ISO 8601 with `+03:00`, like `DateTime`.
+          type: [string, 'null']
+          format: date-time
+          examples: ['2026-11-28T12:00:00+03:00']
 
     MessageList:
       type: object
@@ -4506,7 +4900,7 @@ components:
     # ───────── notifications (Detaylandırılacak) ─────────
     NotificationType:
       type: string
-      description: Event types of FR-27, and `participant_left` (US-21-S1).
+      description: Event types of FR-27, `participant_left` (US-21-S1) and `participants_needed` (#171).
       enum:
         - join_request_received
         - membership_request_received
@@ -4520,6 +4914,7 @@ components:
         - participant_left
         - listing_changed
         - listing_cancelled
+        - participants_needed
         - listing_removed
         - new_message
         - activity_reminder
@@ -4535,21 +4930,67 @@ components:
         - account_reinstated
       examples: [join_request_approved]
 
+    NotificationGroup:
+      type: string
+      description: |
+        Groups of notification types (#165), e.g. for tabs, icons and labels. Every type is in
+        exactly one group:
+
+        * `requests`: join_request_received, join_request_approved, join_request_rejected,
+          join_request_expired, join_request_waitlisted, waitlist_offer, waitlist_offer_expired,
+          membership_request_received
+        * `activities`: listing_changed, listing_cancelled, listing_removed, participant_left,
+          participant_removed, activity_reminder, participants_needed
+        * `messages`: new_message
+        * `ratings`: rating_window_opened, marked_no_show, dispute_decided
+        * `account`: club_request_decided, content_under_review, content_restored,
+          content_removed, account_suspended, account_banned, account_reinstated
+      enum: [requests, activities, messages, ratings, account]
+      examples: [requests]
+
+    UnreadByGroup:
+      type: object
+      description: Unread notifications per group; the values add up to `unreadCount` (#165).
+      required: [requests, activities, messages, ratings, account]
+      properties:
+        requests:
+          type: integer
+          minimum: 0
+          examples: [2]
+        activities:
+          type: integer
+          minimum: 0
+          examples: [1]
+        messages:
+          type: integer
+          minimum: 0
+          examples: [3]
+        ratings:
+          type: integer
+          minimum: 0
+          examples: [0]
+        account:
+          type: integer
+          minimum: 0
+          examples: [0]
+
     Notification:
       type: object
       description: '**Detaylandırılacak.**'
-      required: [id, type, title, body, target, readAt, createdAt]
+      required: [id, type, group, title, body, target, readAt, createdAt]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         type:
           $ref: '#/components/schemas/NotificationType'
+        group:
+          $ref: '#/components/schemas/NotificationGroup'
         title:
           type: string
-          examples: [İsteğin onaylandı]
+          examples: [Request approved]
         body:
           type: string
-          examples: [Belgrad Ormanı sabah yürüyüşü etkinliğine katılımın onaylandı.]
+          examples: ['Your request to join "Belgrad Ormanı sabah yürüyüşü" was approved (21 Nov 2026, 09:00).']
         target:
           type: object
           description: What the client opens when the notification is tapped.
@@ -4577,12 +5018,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
         - type: object
-          required: [items, unreadCount]
+          required: [items, unreadCount, unreadByGroup]
           properties:
             unreadCount:
               type: integer
               minimum: 0
-              examples: [3]
+              description: All unread notifications of the caller, whatever the filters.
+              examples: [6]
+            unreadByGroup:
+              $ref: '#/components/schemas/UnreadByGroup'
             items:
               type: array
               items:
@@ -4966,6 +5410,65 @@ components:
               items:
                 $ref: '#/components/schemas/Keyword'
 
+    CaseBoardMessage:
+      type: object
+      description: A board message as a moderator sees it (#170); the body is always shown.
+      required: [id, author, body, status, deletedAt, highlighted, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        author:
+          description: '`null` for a deleted user (FR-06).'
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        body:
+          type: string
+          examples: [Herkes çok yavaş, sinir bozucu.]
+        status:
+          type: string
+          description: |
+            `deleted`: deleted by its author or the organizer (`deletedAt` set). `removed`: removed
+            by a moderator. `hidden`: flagged and under review (only its author sees it).
+            `visible`: shown to the members. If several apply, the first in this order.
+          enum: [visible, deleted, hidden, removed]
+          examples: [visible]
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+          examples: [null]
+        highlighted:
+          type: boolean
+          description: '`true` for the message the case is about.'
+          examples: [true]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    CaseBoard:
+      type: object
+      required: [caseId, listing, items, nextCursor]
+      properties:
+        caseId:
+          $ref: '#/components/schemas/Uuid'
+        listing:
+          type: object
+          required: [id, title]
+          properties:
+            id:
+              $ref: '#/components/schemas/Uuid'
+            title:
+              type: string
+              examples: [Belgrad Ormanı sabah yürüyüşü]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseBoardMessage'
+        nextCursor:
+          description: Next `after` value; `null` if there are no more messages.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+
     AuditEntry:
       type: object
       required: [id, moderator, action, targetType, targetId, reason, createdAt]
@@ -4978,7 +5481,8 @@ components:
             - type: 'null'
         action:
           type: string
-          enum: [restore, remove, suspend, ban, reinstate, club_approve, club_reject, dispute_accept, dispute_reject, domain_add, domain_remove, keyword_add, keyword_remove]
+          description: '`view_board`: a moderator opened the board of a case (#170); `reason` is `case <caseId>`.'
+          enum: [restore, remove, suspend, ban, reinstate, club_approve, club_reject, dispute_accept, dispute_reject, domain_add, domain_remove, keyword_add, keyword_remove, view_board]
           examples: [remove]
         targetType:
           type: string

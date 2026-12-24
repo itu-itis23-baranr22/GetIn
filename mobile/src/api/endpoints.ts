@@ -21,6 +21,7 @@ import type {
   RatingTasks,
   Recommendations,
   RegisterRequest,
+  ReportInput,
   TokenResponse,
   UpdateProfileRequest,
   UserSummaryPage,
@@ -39,6 +40,7 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 export const DISPUTE_MIN = 10;
 export const DISPUTE_MAX = 500;
+export const REPORT_COMMENT_MAX = 500;
 
 // ───────── oturum ve profil ─────────
 
@@ -60,6 +62,12 @@ export function getMe(): Promise<CurrentUser> {
 
 export function updateMe(data: UpdateProfileRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>('/users/me', { method: 'PATCH', body: JSON.stringify(data) });
+}
+
+/** Hesabı siler (US-06; FR-06). Onay için şu anki şifre gerekir; yanlışsa 422 `password` alan hatası.
+ * Başarılı olunca (204) bu oturumun token'ı ve cihazın push token'ları sunucuda geçersizdir. */
+export function deleteMe(password: string): Promise<void> {
+  return apiFetch<void>('/users/me', { method: 'DELETE', body: JSON.stringify({ password }) });
 }
 
 /** Okul adresine 24 saat geçerli doğrulama linki gönderir (US-07); eski linkler geçersiz olur. */
@@ -92,6 +100,13 @@ export function unblockUser(userId: string): Promise<void> {
 /** Engellediğim kullanıcılar, en son engellenen önce. */
 export function getMyBlocks(): Promise<UserSummaryPage> {
   return apiFetch<UserSummaryPage>('/users/me/blocks?page=1&pageSize=50');
+}
+
+// ───────── şikâyet (US-29) ─────────
+
+/** Aynı hedefi yeniden şikâyet etmek 409 ALREADY_EXISTS döner. */
+export function createReport(input: ReportInput): Promise<void> {
+  return apiFetch<void>('/reports', post(input));
 }
 
 // ───────── etkinlikler ─────────

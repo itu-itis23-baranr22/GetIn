@@ -145,7 +145,7 @@ def test_us33_s1_approve_a_club(client, people, universities, ayse, moderator):
     assert client.get(f"{CLUBS}/{club['id']}", headers=ayse).json()["viewer"]["role"] == "admin"
     [note] = [n for n in notifications(client, ayse) if n["type"] == "club_request_decided"]
     assert note["target"]["clubId"] == club["id"]
-    assert "onaylandı" in note["body"]
+    assert "You are now its administrator" in note["body"]
 
     assert queue(client, moderator) == []
     [resolved] = queue(client, moderator, status="resolved")

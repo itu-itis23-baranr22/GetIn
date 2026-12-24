@@ -67,6 +67,8 @@ class ListingCreateRequest(CamelModel):
     duration_minutes: int = Field(ge=DURATION_MIN, le=DURATION_MAX)
     location: LocationInput
     capacity: int = Field(ge=CAPACITY_MIN, le=CAPACITY_MAX)
+    # #171: organizatör dahil en az bu kadar kişi; en fazla kapasite (services/listing_service).
+    min_participants: int | None = Field(default=None, ge=CAPACITY_MIN, le=CAPACITY_MAX)
     difficulty: Difficulty
     requirements: str | None = Field(default=None, max_length=REQUIREMENTS_MAX)
     cost: CostInput
@@ -109,6 +111,8 @@ class ListingUpdateRequest(CamelModel):
     duration_minutes: int | None = Field(default=None, ge=DURATION_MIN, le=DURATION_MAX)
     location: LocationInput | None = None
     capacity: int | None = Field(default=None, ge=CAPACITY_MIN, le=CAPACITY_MAX)
+    # null gönderilirse kural kalkar (#171).
+    min_participants: int | None = Field(default=None, ge=CAPACITY_MIN, le=CAPACITY_MAX)
     difficulty: Difficulty | None = None
     requirements: str | None = Field(default=None, max_length=REQUIREMENTS_MAX)
     cost: CostInput | None = None
@@ -227,6 +231,9 @@ class ListingSummary(CamelModel):
     capacity: int
     places_left: int
     waitlist_only: bool
+    # #171: en az katılımcı sayısı (yoksa null) ve şu an sayılan kişi (organizatör + onaylılar).
+    min_participants: int | None = None
+    participant_count: int
     difficulty: Difficulty
     cost: CostOut
     join_mode: JoinMode
@@ -255,6 +262,9 @@ class ListingDetail(ListingSummary):
     created_at: IstanbulDateTime
     updated_at: IstanbulDateTime
     cancelled_at: IstanbulDateTime | None = None
+    # #171: yalnızca sistemin iptalinde ("Not enough participants"); organizatörün yazdığı
+    # gerekçe gösterilmez.
+    cancel_reason: str | None = None
 
 
 class CancelListingResponse(CamelModel):

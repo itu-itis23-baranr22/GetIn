@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { AppNotification } from '@/lib/notifications-api'
+import type { AppNotification, NotificationGroup } from '@/lib/notifications-api'
 import { LISTING_ID, othersListing } from '@/test/listings'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
@@ -14,6 +14,7 @@ function notification(overrides: Partial<AppNotification> = {}): AppNotification
   return {
     id: N1,
     type: 'join_request_approved',
+    group: 'requests',
     title: 'Request approved',
     body: 'You can join “Belgrad Forest walk”.',
     target: { listingId: LISTING_ID, clubId: null, joinRequestId: null },
@@ -23,16 +24,28 @@ function notification(overrides: Partial<AppNotification> = {}): AppNotification
   }
 }
 
-const page = (items: AppNotification[], unreadCount: number, totalItems = items.length, n = 1) => ({
+const page = (
+  items: AppNotification[],
+  unreadCount: number,
+  totalItems = items.length,
+  n = 1,
+  // Varsayılan: tüm okunmamışlar "Requests" grubunda.
+  unreadByGroup: Partial<Record<NotificationGroup, number>> = { requests: unreadCount },
+) => ({
   page: n,
   pageSize: 20,
   totalItems,
   unreadCount,
+  unreadByGroup: { requests: 0, activities: 0, messages: 0, ratings: 0, account: 0, ...unreadByGroup },
   items,
 })
 
 /** `pages` sırayla döner: her işlemden sonra liste yeniden istenir (son sayfa tekrarlanır). */
-async function open(pages: ReturnType<typeof page>[], extra: Parameters<typeof stubApi>[0] = {}) {
+async function open(
+  pages: ReturnType<typeof page>[],
+  extra: Parameters<typeof stubApi>[0] = {},
+  path = '/notifications',
+) {
   let call = 0
   startSignedIn()
   const fetchMock = stubApi({
@@ -42,7 +55,7 @@ async function open(pages: ReturnType<typeof page>[], extra: Parameters<typeof s
     'GET /notifications': () => jsonResponse(pages[Math.min(call++, pages.length - 1)]),
     ...extra,
   })
-  const router = renderApp('/notifications')
+  const router = renderApp(path)
   await screen.findByRole('heading', { name: 'Notifications' })
   return { fetchMock, router }
 }
@@ -128,7 +141,7 @@ describe('NotificationsPage', () => {
     const { fetchMock } = await open([page([], 0)])
     await screen.findByText('No notifications yet.')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Unread' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Unread only' }))
 
     expect(await screen.findByText('No unread notifications.')).toBeInTheDocument()
     expect(String(fetchMock.mock.calls.at(-1)![0])).toContain('unreadOnly=true')
@@ -187,7 +200,7 @@ describe('NotificationsPage', () => {
       },
     })
     renderApp('/notifications')
-    await userEvent.click(await screen.findByRole('button', { name: 'Unread' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Unread only' }))
     expect(await screen.findByText('Fresh')).toBeInTheDocument()
 
     await act(async () => answerFirst(jsonResponse(page([notification({ title: 'Stale' })], 5))))
@@ -204,5 +217,118 @@ describe('NotificationsPage', () => {
     })
     renderApp('/notifications')
     expect(await screen.findByText('Something broke.')).toBeInTheDocument()
+  })
+})
+
+describe('NotificationsPage: gruplar (#165)', () => {
+  const tabs = () => screen.getByRole('group', { name: 'Notification groups' })
+  const tab = (name: string | RegExp) => within(tabs()).getByRole('button', { name })
+  const lastListUrl = (fetchMock: ReturnType<typeof stubApi>) =>
+    new URL(
+      String(
+        fetchMock.mock.calls
+          .map(([url]) => String(url))
+          .filter((url) => url.includes('/notifications?') && !url.includes('pageSize=1'))
+          .at(-1),
+      ),
+    )
+
+  it('sekmeleri unreadByGroup rozetleriyle gösterir; All rozeti toplam okunmamıştır', async () => {
+    await open([page([notification()], 5, 1, 1, { requests: 2, messages: 3 })])
+    await screen.findByText('Request approved')
+
+    expect(within(tabs()).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'All5',
+      'Requests2',
+      'Activities',
+      'Messages3',
+      'Ratings',
+      'Account & moderation',
+    ])
+    expect(tab('All, 5 unread')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Messages, 3 unread')).toBeInTheDocument()
+    expect(tab('Ratings')).toBeInTheDocument()
+  })
+
+  it('sekme seçilince filtre sunucuya gider (?group=), adreste kalır ve 1. sayfaya dönülür', async () => {
+    const many = Array.from({ length: 20 }, (_, i) =>
+      notification({ id: `${i}`.padStart(8, '0') + '-cccc-4ccc-8ccc-cccccccccccc', title: `Note ${i}` }),
+    )
+    const { fetchMock, router } = await open([
+      page(many, 1, 21),
+      page([notification({ title: 'Second page' })], 1, 21, 2),
+      page([notification({ title: 'Reminder', type: 'activity_reminder', group: 'activities' })], 1),
+    ])
+    await screen.findByText('Page 1 of 2')
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('Second page')
+
+    await userEvent.click(tab('Activities'))
+
+    expect(await screen.findByText('Reminder')).toBeInTheDocument()
+    const url = lastListUrl(fetchMock)
+    expect(url.searchParams.get('group')).toBe('activities')
+    expect(url.searchParams.get('page')).toBe('1')
+    expect(router.state.location.search).toBe('?group=activities')
+    expect(tab('Activities')).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(tab(/^All/))
+    expect(lastListUrl(fetchMock).searchParams.has('group')).toBe(false)
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('sekmede sayfalama grubu korur', async () => {
+    const many = Array.from({ length: 20 }, (_, i) =>
+      notification({ id: `${i}`.padStart(8, '0') + '-dddd-4ddd-8ddd-dddddddddddd', title: `Msg ${i}` }),
+    )
+    const { fetchMock } = await open(
+      [page(many, 0, 25), page([notification({ title: 'Older message' })], 0, 25, 2)],
+      {},
+      '/notifications?group=messages',
+    )
+    await screen.findByText('Page 1 of 2')
+    expect(lastListUrl(fetchMock).searchParams.get('group')).toBe('messages')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByText('Older message')).toBeInTheDocument()
+    const url = lastListUrl(fetchMock)
+    expect(url.searchParams.get('group')).toBe('messages')
+    expect(url.searchParams.get('page')).toBe('2')
+  })
+
+  it('boş grupta gruba özgü mesaj; "Unread only" grupla birlikte gönderilir', async () => {
+    const { fetchMock } = await open([page([], 0)], {}, '/notifications?group=ratings')
+
+    expect(await screen.findByText('No notifications in Ratings yet.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Unread only' }))
+
+    expect(await screen.findByText('No unread notifications in Ratings.')).toBeInTheDocument()
+    const url = lastListUrl(fetchMock)
+    expect(url.searchParams.get('group')).toBe('ratings')
+    expect(url.searchParams.get('unreadOnly')).toBe('true')
+  })
+
+  it('bilinmeyen grup adresi yok sayılır (All)', async () => {
+    const { fetchMock } = await open([page([], 0)], {}, '/notifications?group=nope')
+
+    await screen.findByText('No notifications yet.')
+    expect(lastListUrl(fetchMock).searchParams.has('group')).toBe(false)
+    expect(tab(/^All/)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('"Mark all as read" grup sekmesinde de çalışır', async () => {
+    const { fetchMock } = await open(
+      [page([notification()], 2, 1, 1, { requests: 1, activities: 1 }), page([notification({ readAt: '2026-12-08T11:00:00+03:00' })], 0)],
+      { 'POST /notifications/read-all': new Response(null, { status: 204 }) },
+      '/notifications?group=requests',
+    )
+    await screen.findByText('Request approved')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark all as read' }))
+
+    expect(await screen.findByText('You are all caught up.')).toBeInTheDocument()
+    expect(posts(fetchMock).some((url) => url.endsWith('/notifications/read-all'))).toBe(true)
+    expect(tab('Requests')).toBeInTheDocument() // rozet kalktı
   })
 })

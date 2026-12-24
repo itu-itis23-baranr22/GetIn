@@ -1,6 +1,7 @@
 """İlan mesaj panosu uç noktaları (WBS-10.1, #45; FR-30 – FR-32, US-23, US-37)."""
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import AwareDatetime
@@ -10,6 +11,7 @@ from app.api.deps import get_current_user, get_moderation_service
 from app.api.participation_views import user_summary
 from app.core import clock
 from app.core.database import get_db
+from app.models.listing import Listing
 from app.models.message import BoardMessage
 from app.models.user import User
 from app.moderation import ModerationService
@@ -19,7 +21,8 @@ from app.services import board_service as service
 router = APIRouter(prefix="/listings/{listing_id}/messages", tags=["message-board"])
 
 
-def _out(message: BoardMessage, viewer: User) -> MessageOut:
+def _out(message: BoardMessage, viewer: User, listing: Listing, now: datetime) -> MessageOut:
+    can_delete, deletable_until = service.deletion_rights(message, listing, viewer, now)
     return MessageOut(
         id=message.id,
         # Yazar hesabını sildiyse (FR-06, US-06-S3) mesaj kalır, yazar gösterilmez.
@@ -33,6 +36,8 @@ def _out(message: BoardMessage, viewer: User) -> MessageOut:
         deleted=message.deleted_at is not None,
         created_at=message.created_at,
         updated_at=message.updated_at,
+        can_delete=can_delete,
+        deletable_until=deletable_until,
     )
 
 
@@ -54,8 +59,12 @@ def list_messages(
         cursor = None
     else:
         items, cursor = service.list_messages(db, listing_id, user, after, limit)
+    # Servis ilanı zaten yükledi; db.get kimlik haritasından döner (ek sorgu yok).
+    listing = db.get(Listing, listing_id)
     return MessageList(
-        items=[_out(m, user) for m in items], next_cursor=cursor, synced_at=synced_at
+        items=[_out(m, user, listing, synced_at) for m in items],
+        next_cursor=cursor,
+        synced_at=synced_at,
     )
 
 
@@ -68,7 +77,7 @@ def post_message(
     moderation: ModerationService = Depends(get_moderation_service),
 ) -> MessageOut:
     message = service.post_message(db, listing_id, user, data.body, moderation)
-    return _out(message, user)
+    return _out(message, user, db.get(Listing, listing_id), clock.now())
 
 
 @router.delete("/{message_id}", status_code=status.HTTP_204_NO_CONTENT)

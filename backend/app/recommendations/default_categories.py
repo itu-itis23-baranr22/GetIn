@@ -32,4 +32,21 @@ DEFAULT_CATEGORIES: tuple[Category, ...] = (
         "Sports",
         "team sports and running, such as football, basketball, volleyball and running groups",
     ),
+    # Added with migration 0017 (#56).
+    Category(
+        "language_exchange",
+        "Language exchange",
+        "meeting to practise speaking a foreign language with native speakers",
+    ),
+    Category("study_group", "Study groups", "studying together for courses and exams"),
+    Category("cinema", "Cinema", "watching films together at a cinema or a screening"),
+    Category("museums", "Museums & culture", "visiting museums, exhibitions and cultural sites"),
+    Category("food", "Food & cafés", "trying restaurants, street food and cafés together"),
+    Category("photography", "Photography", "photo walks and shooting photos outdoors"),
+    Category(
+        "volunteering", "Volunteering", "helping out at charity, community and clean-up events"
+    ),
+    Category(
+        "other", "Other", "any other activity; details are in the listing title and description"
+    ),
 )

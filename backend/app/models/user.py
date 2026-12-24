@@ -10,6 +10,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -126,6 +127,11 @@ class User(Base):
     interests: Mapped[list["UserInterest"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
+    # Yüklenmiş profil fotoğrafı (#167). photoUrl için yalnızca sha256 gerekir; resmin kendisi
+    # (`data`) ertelenmiş sütundur, listelerde okunmaz.
+    photo: Mapped["UserPhoto | None"] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
 
     def is_suspended_at(self, moment: datetime) -> bool:
         """FR-50: kullanıcı o anda banlı veya askıda mı."""
@@ -165,3 +171,21 @@ class UserInterest(Base):
 
     user: Mapped[User] = relationship(back_populates="interests")
     category: Mapped[Category] = relationship(lazy="joined")
+
+
+class UserPhoto(Base):
+    """Yüklenmiş profil fotoğrafı (#167): 256x256 JPEG, metadata'sız. Render diski kalıcı
+    olmadığı ve ayrı bir depolama servisi kullanılmadığı için veritabanında tutulur."""
+
+    __tablename__ = "user_photos"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_user_photos_user_id"),
+        primary_key=True,
+    )
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    content_type: Mapped[str] = mapped_column(String(20))
+    # Resmin sha256'sı (hex): ETag ve photoUrl'deki `v` sürüm parametresi.
+    sha256: Mapped[str] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   passwordError,
   validateLogin,
+  validatePhoto,
   validateProfile,
   validateRegister,
   validateResetPassword,
@@ -72,23 +73,19 @@ describe('validateProfile', () => {
   const VALID_PROFILE: ProfileValues = {
     displayName: 'Ada',
     bio: '',
-    photoUrl: '',
     interests: [{ categoryId: 'a', experienceLevel: 'beginner' }],
   }
 
   it('geçerli profili kabul eder', () => {
     expect(validateProfile(VALID_PROFILE)).toEqual({})
-    expect(validateProfile({ ...VALID_PROFILE, photoUrl: 'https://example.com/a.png' })).toEqual({})
   })
 
-  it('ad, bio, fotoğraf bağlantısı ve ilgi alanı kurallarını uygular', () => {
+  it('ad, bio ve ilgi alanı kurallarını uygular', () => {
     expect(validateProfile({ ...VALID_PROFILE, displayName: '   ' }).displayName).toBeDefined()
     expect(validateProfile({ ...VALID_PROFILE, displayName: 'a'.repeat(61) }).displayName).toBeDefined()
     expect(validateProfile({ ...VALID_PROFILE, displayName: 'a'.repeat(60) }).displayName).toBeUndefined()
     expect(validateProfile({ ...VALID_PROFILE, bio: 'x'.repeat(501) }).bio).toBeDefined()
     expect(validateProfile({ ...VALID_PROFILE, bio: 'x'.repeat(500) }).bio).toBeUndefined()
-    expect(validateProfile({ ...VALID_PROFILE, photoUrl: 'javascript:alert(1)' }).photoUrl).toBeDefined()
-    expect(validateProfile({ ...VALID_PROFILE, photoUrl: 'not a url' }).photoUrl).toBeDefined()
   })
 
   it('ilgi alanlarında yinelenen kategori, geçersiz seviye ve 20 sınırını reddeder', () => {
@@ -117,5 +114,20 @@ describe('validateResetPassword', () => {
         .confirmPassword,
     ).toBe('Passwords do not match.')
     expect(validateResetPassword({ newPassword: 'correct-horse', confirmPassword: 'correct-horse' })).toEqual({})
+  })
+})
+
+describe('validatePhoto (#167)', () => {
+  const file = (type: string, size: number) => new File([new Uint8Array(size)], 'photo', { type })
+
+  it('en fazla 5 MB olan JPEG ve PNG dosyalarını kabul eder', () => {
+    expect(validatePhoto(file('image/jpeg', 1024))).toBeNull()
+    expect(validatePhoto(file('image/png', 5 * 1024 * 1024))).toBeNull()
+  })
+
+  it('başka türü ve 5 MB üstünü reddeder', () => {
+    expect(validatePhoto(file('image/gif', 1024))).toBe('Upload a JPEG or PNG image.')
+    expect(validatePhoto(file('', 1024))).toBe('Upload a JPEG or PNG image.')
+    expect(validatePhoto(file('image/jpeg', 5 * 1024 * 1024 + 1))).toBe('The photo can be at most 5 MB.')
   })
 })

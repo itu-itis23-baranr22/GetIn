@@ -15,6 +15,9 @@ export default function PrivacyNotice() {
       <Section title="AI features">
         <Body>Text such as listing descriptions, messages, bios and interests can be sent to external AI services. GetIn does not send stored account identifiers, device coordinates or exact meeting points to those services.</Body>
       </Section>
+      <Section title="Moderation">
+        <Body>Moderators can read the messages of an activity board while they review a report or flagged content from that board.</Body>
+      </Section>
       <Section title="Your rights">
         <Body>You can edit your profile or delete your account. Account deletion removes your personal data under the right to erasure.</Body>
       </Section>

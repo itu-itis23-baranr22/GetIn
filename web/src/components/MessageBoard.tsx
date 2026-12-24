@@ -1,48 +1,121 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import PageLoader from '@/components/PageLoader'
+import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useMessageBoard } from '@/hooks/useMessageBoard'
-import { validateMessage, type BoardMessage } from '@/lib/board-api'
+import {
+  isDeletable,
+  nextDeleteDeadline,
+  validateMessage,
+  type BoardListing,
+  type BoardMessage,
+} from '@/lib/board-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
 
 interface MessageBoardProps {
   listingId: string
+  /**
+   * Verilirse pano bu ilanın detay sayfasına gömülüdür: ilan başlığı yerine "Message board" başlıklı
+   * bir bölüm olarak çizilir. Verilmezse (`/board` sayfası) ilanı kendisi yükler.
+   */
+  listing?: BoardListing
 }
+
+const DENIED = 'Only the organizer and approved participants can see the message board.'
+
+/** setTimeout'un kabul ettiği en uzun bekleme (~24,8 gün); daha uzunsa bu kadar beklenip yeniden kurulur. */
+const MAX_TIMER_MS = 2 ** 31 - 1
 
 /** İlanın mesaj panosu (UI-06; US-23, US-37). Giriş yapmış kullanıcı gerektirir. */
-export default function MessageBoard({ listingId }: MessageBoardProps) {
-  return <Board key={listingId} listingId={listingId} />
+export default function MessageBoard({ listingId, listing }: MessageBoardProps) {
+  return <Board key={listingId} listingId={listingId} listing={listing} />
 }
 
-function Board({ listingId }: MessageBoardProps) {
-  const { user } = useAuth()
-  const { state, retry, send, remove } = useMessageBoard(listingId)
+function EmbeddedSection({ children }: { children: ReactNode }) {
+  return (
+    <section
+      aria-label="Message board"
+      className="grid gap-3 rounded-card border bg-card p-5 text-card-foreground"
+    >
+      <h2 className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
+        Message board
+      </h2>
+      {children}
+    </section>
+  )
+}
 
-  if (!user || state.phase === 'loading') return <PageLoader />
+function Board({ listingId, listing: pageListing }: MessageBoardProps) {
+  const { user } = useAuth()
+  const embedded = pageListing !== undefined
+  const { state, retry, send, remove } = useMessageBoard(listingId, !embedded)
+  const [now, setNow] = useState(() => Date.now())
+  // Sunucunun DELETE_WINDOW_PASSED ile reddettiği mesajlar: düğme kalkar, hata mesajı kalır.
+  const [windowPassed, setWindowPassed] = useState<ReadonlySet<string>>(() => new Set())
+  const loaded = state.phase === 'ready' ? state.messages : null
+
+  // #164: silme süresi sayfa açıkken dolarsa düğme kendiliğinden kalkar. Yoklama (changedSince)
+  // süresi dolan mesajı yeniden göndermez; bu yüzden en yakın süre sonuna zamanlayıcı kurulur.
+  useEffect(() => {
+    if (!loaded) return
+    // `now`'a göre bakılır: süre veri yüklenirken dolduysa bekleme 0 olur ve hemen güncellenir.
+    const deadline = nextDeleteDeadline(loaded, now)
+    if (deadline === null) return
+    const wait = Math.min(Math.max(deadline - Date.now(), 0), MAX_TIMER_MS)
+    const timer = setTimeout(() => setNow(Date.now()), wait)
+    return () => clearTimeout(timer)
+  }, [loaded, now])
+
+  const removeWithinWindow = useCallback(
+    async (message: BoardMessage) => {
+      try {
+        await remove(message)
+      } catch (error) {
+        if (toProblem(error)?.code === 'DELETE_WINDOW_PASSED') {
+          setWindowPassed((previous) => new Set(previous).add(message.id))
+        }
+        throw error // MessageItem API'nin mesajını gösterir.
+      }
+    },
+    [remove],
+  )
+
+  if (!user || state.phase === 'loading') {
+    return embedded ? (
+      <EmbeddedSection>
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading messages…
+        </p>
+      </EmbeddedSection>
+    ) : (
+      <PageLoader />
+    )
+  }
   if (state.phase === 'denied') {
-    return <Alert>Only approved participants can see this message board.</Alert>
+    return embedded ? (
+      <EmbeddedSection>
+        <p className="text-sm text-muted-foreground">{DENIED}</p>
+      </EmbeddedSection>
+    ) : (
+      <Alert>{DENIED}</Alert>
+    )
   }
   if (state.phase === 'failed') {
-    return <RetryAlert message={state.error} onRetry={state.retryable ? retry : undefined} />
+    const alert = <RetryAlert message={state.error} onRetry={state.retryable ? retry : undefined} />
+    return embedded ? <EmbeddedSection>{alert}</EmbeddedSection> : alert
   }
 
-  const { listing, messages, pollError } = state
+  const { messages, pollError } = state
+  const listing = pageListing ?? state.listing! // gömülü değilse hook yükler
   // Gövdesi gizlenen mesajı (incelemede ya da kaldırılmış) yalnızca yazarı, etiketiyle görür.
   const shown = messages.filter((message) => message.body !== null || message.author?.id === user.id)
 
-  return (
-    <section className="grid gap-5 rounded-card border bg-card p-6 text-card-foreground">
-      <header className="grid gap-1 border-b pb-4">
-        <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
-        <p className="text-sm text-muted-foreground">
-          Message board · approved participants only · Automatically refreshed
-        </p>
-      </header>
-
+  const content = (
+    <>
       {pollError && <RetryAlert message={pollError} onRetry={retry} />}
 
       <div role="log" aria-label="Messages">
@@ -57,8 +130,9 @@ function Board({ listingId }: MessageBoardProps) {
                 own={message.author?.id === user.id}
                 byOrganizer={message.author?.id === listing.organizer.id}
                 onDelete={
-                  message.author?.id === user.id || listing.viewer.role === 'organizer'
-                    ? remove
+                  // #164: yetki ve süre sunucudan gelir (canDelete, deletableUntil).
+                  isDeletable(message, now) && !windowPassed.has(message.id)
+                    ? removeWithinWindow
                     : undefined
                 }
               />
@@ -68,6 +142,27 @@ function Board({ listingId }: MessageBoardProps) {
       </div>
 
       <MessageForm onSend={send} />
+    </>
+  )
+
+  if (embedded) return <EmbeddedSection>{content}</EmbeddedSection>
+  return (
+    <section className="grid gap-5 rounded-card border bg-card p-6 text-card-foreground">
+      <header className="grid gap-1 border-b pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="font-display text-2xl font-bold tracking-tight">{listing.title}</h1>
+          <Link
+            to={`/listings/${listingId}`}
+            className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Back to listing
+          </Link>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Message board · approved participants only · Automatically refreshed
+        </p>
+      </header>
+      {content}
     </section>
   )
 }
@@ -170,16 +265,23 @@ function MessageItem({ message, own, byOrganizer, onDelete }: MessageItemProps) 
           <div className="text-xs font-semibold text-primary">Removed by a moderator</div>
         )}
       </div>
-      {onDelete && (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={deleting}
-          onClick={handleDelete}
-          aria-label={own ? 'Delete your message' : `Delete message from ${name}`}
-        >
-          Delete
-        </Button>
+      {(onDelete || (!own && message.body !== null)) && (
+        <div className="flex items-center gap-2">
+          {!own && message.body !== null && (
+            <ReportDialog targetType="message" targetId={message.id} triggerLabel="Report" />
+          )}
+          {onDelete && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={deleting}
+              onClick={handleDelete}
+              aria-label={own ? 'Delete your message' : `Delete message from ${name}`}
+            >
+              Delete
+            </Button>
+          )}
+        </div>
       )}
       {error && <Alert className="col-span-full">{error}</Alert>}
     </li>

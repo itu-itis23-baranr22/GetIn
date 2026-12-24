@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { BlockButton } from '../../components/BlockButton';
 import { LoginForm } from '../../components/LoginForm';
 import { TrustBadge } from '../../components/Person';
+import { ReportButton } from '../../components/ReportButton';
 import { Alert, Body, Heading, Loading, Screen, Section } from '../../components/ui';
 import { useLoad } from '../../components/useLoad';
 
@@ -43,7 +44,7 @@ function UserProfile({ id, myId }: { id: string; myId: string }) {
   const data = profile.value.data;
   const isMe = data.id === myId;
   return (
-    <Screen>
+    <Screen automaticallyAdjustKeyboardInsets={!isMe}>
       <Heading>{data.displayName}</Heading>
       {data.verifiedStudent && <Body muted>{`Verified student · ${data.verifiedStudent.universityName}`}</Body>}
       <Section title="Trust">
@@ -67,6 +68,7 @@ function UserProfile({ id, myId }: { id: string; myId: string }) {
           onChange={(blocked) => profile.set({ kind: 'ok', data: { ...data, isBlockedByMe: blocked } })}
         />
       )}
+      {!isMe && <ReportButton targetType="user" targetId={data.id} />}
     </Screen>
   );
 }

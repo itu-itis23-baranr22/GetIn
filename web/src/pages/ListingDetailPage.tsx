@@ -3,8 +3,10 @@ import { Link, useLocation, useParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import AfterActivityPanel from '@/components/AfterActivityPanel'
 import JoinPanel from '@/components/JoinPanel'
+import MessageBoard from '@/components/MessageBoard'
 import OrganizerPanel from '@/components/OrganizerPanel'
 import PageLoader from '@/components/PageLoader'
+import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,7 +16,13 @@ import {
   formatStart,
   REASON_MAX,
 } from '@/lib/listing-form'
-import { cancelListing, getListing, type ListingDetail, type ListingStatus } from '@/lib/listings-api'
+import {
+  cancelListing,
+  getListing,
+  LISTING_STATUS_LABEL,
+  minimumLabel,
+  type ListingDetail,
+} from '@/lib/listings-api'
 import { errorMessage, toProblem } from '@/lib/problem'
 import { trustLabel } from '@/lib/profile'
 
@@ -28,16 +36,6 @@ type Result =
   | { key: string; kind: 'error'; message: string }
 
 const DAY_MS = 24 * 60 * 60 * 1000
-
-const STATUS_LABEL: Record<ListingStatus, string> = {
-  draft: 'Draft',
-  under_review: 'Under review',
-  open: 'Open',
-  full: 'Full · waitlist',
-  started: 'Started',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -202,16 +200,24 @@ export default function ListingDetailPage() {
     setReloadToken((current) => current + 1)
   }
   const isOrganizer = listing.viewer.role === 'organizer'
+  const canReport = status === 'authenticated' && !isOrganizer
   const changeable =
     isOrganizer &&
     (listing.status === 'open' || listing.status === 'full') &&
     listing.moderationStatus !== 'removed'
+  // Panoyu yalnızca organizatör ve onaylı katılımcılar görür; iptal edilen etkinlikte pano yoktur.
+  const showBoard =
+    (isOrganizer || listing.viewer.role === 'participant') && listing.status !== 'cancelled'
   const { organizer } = listing
 
   return (
     <section className="mx-auto grid w-full max-w-2xl gap-6 py-12 md:py-20">
       {published && !message && <Alert>Your listing is published.</Alert>}
       {message && <Alert>{message}</Alert>}
+      {/* #171: yalnızca sistemin iptalinde neden gelir. */}
+      {listing.status === 'cancelled' && listing.cancelReason && (
+        <Alert>This activity was cancelled automatically: {listing.cancelReason}.</Alert>
+      )}
       {isOrganizer && listing.moderationStatus === 'under_review' && (
         <Alert>
           This listing is under review and hidden from discovery until a moderator checks it.
@@ -220,7 +226,7 @@ export default function ListingDetailPage() {
 
       <div className="grid gap-2">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
-          {listing.category.name} · {STATUS_LABEL[listing.status]}
+          {listing.category.name} · {LISTING_STATUS_LABEL[listing.status]}
         </p>
         <h1 className="font-display text-4xl font-bold tracking-tight">{listing.title}</h1>
         {listing.club && (
@@ -244,19 +250,24 @@ export default function ListingDetailPage() {
         </p>
       </div>
 
-      {changeable && (
+      {(changeable || canReport) && (
         <div className="flex flex-wrap items-start gap-3">
-          <Button asChild>
-            <Link to={`/listings/${listing.id}/edit`}>Edit listing</Link>
-          </Button>
-          <CancelPanel
-            listing={listing}
-            onCancelled={(next, text) => {
-              if (latestKey.current !== key) return // İptal sürerken oturum değişti.
-              setResult({ key, kind: 'ok', listing: next })
-              setMessage(text)
-            }}
-          />
+          {changeable && (
+            <>
+              <Button asChild>
+                <Link to={`/listings/${listing.id}/edit`}>Edit listing</Link>
+              </Button>
+              <CancelPanel
+                listing={listing}
+                onCancelled={(next, text) => {
+                  if (latestKey.current !== key) return // İptal sürerken oturum değişti.
+                  setResult({ key, kind: 'ok', listing: next })
+                  setMessage(text)
+                }}
+              />
+            </>
+          )}
+          {canReport && <ReportDialog targetType="listing" targetId={listing.id} />}
         </div>
       )}
 
@@ -265,6 +276,7 @@ export default function ListingDetailPage() {
       ) : (
         <JoinPanel key={`join|${key}`} listing={listing} onChanged={handleChanged} />
       )}
+      {showBoard && <MessageBoard key={`board|${key}`} listingId={listing.id} listing={listing} />}
       <AfterActivityPanel key={`after|${key}`} listing={listing} />
 
       <p className="whitespace-pre-line">{listing.description}</p>
@@ -302,6 +314,21 @@ export default function ListingDetailPage() {
             ? `Full (${listing.capacity} people) · waitlist open`
             : `${listing.placesLeft} of ${listing.capacity} left`}
         </Row>
+        {listing.minParticipants !== null && (
+          <Row label="Minimum">
+            {listing.status === 'open' || listing.status === 'full' ? (
+              <span className="grid gap-1">
+                <span>{minimumLabel(listing)}</span>
+                <span className="text-xs text-muted-foreground">
+                  Including the organizer. If fewer people have joined 3 hours before the start, the
+                  activity is cancelled automatically.
+                </span>
+              </span>
+            ) : (
+              `${listing.minParticipants} people`
+            )}
+          </Row>
+        )}
         <Row label="Difficulty">{DIFFICULTY_LABEL[listing.difficulty]}</Row>
         <Row label="Cost">
           {listing.cost.type === 'free'
@@ -330,6 +357,11 @@ export default function ListingDetailPage() {
               {organizer.displayName}
             </Link>
             <span className="text-muted-foreground">{trustLabel(organizer.trust)}</span>
+            {organizer.verifiedStudent && (
+              <span className="font-semibold text-secondary">
+                ✓ Verified student · {organizer.verifiedStudent.universityName}
+              </span>
+            )}
             {organizer.trust.oftenCancels && (
               <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
                 Often cancels

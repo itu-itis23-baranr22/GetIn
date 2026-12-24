@@ -5,6 +5,7 @@ import { MESSAGE_MAX } from '../api/endpoints';
 import type { BoardMessage } from '../api/types';
 import { formatDateTime } from '../format';
 import { theme } from '../theme';
+import { ReportButton } from './ReportButton';
 import { Alert, Body, Button, Loading, Section, styles as ui } from './ui';
 import { useMessageBoard } from './useMessageBoard';
 
@@ -99,18 +100,24 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
                 accessibilityLabel={`Delete message: ${message.body}`} disabled={deleting !== null}
                 onPress={() => remove(message)} />
             )}
+            {!mine && message.body !== null && (
+              <ReportButton targetType="message" targetId={message.id} label="Report"
+                accessibilityLabel={`Report message: ${message.body}`} />
+            )}
           </View>
         );
       })}
-      <TextInput
-        accessibilityLabel="New message"
-        multiline
-        value={text}
-        onChangeText={setText}
-        style={[ui.input, styles.input]}
-      />
+      <View style={styles.composer}>
+        <TextInput
+          accessibilityLabel="New message"
+          multiline
+          value={text}
+          onChangeText={setText}
+          style={[ui.input, styles.input]}
+        />
+        <Button label={sending ? 'Sending…' : 'Send'} disabled={sending} onPress={send} />
+      </View>
       {fieldError && <Text style={ui.fieldError}>{fieldError}</Text>}
-      <Button label={sending ? 'Sending…' : 'Send'} disabled={sending} onPress={send} />
     </Section>
   );
 }
@@ -118,5 +125,6 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
 const styles = StyleSheet.create({
   message: { gap: 2, paddingVertical: 8, borderTopWidth: 1, borderTopColor: theme.colors.border },
   author: { color: theme.colors.muted, fontSize: theme.typography.label },
-  input: { minHeight: 64, textAlignVertical: 'top' },
+  composer: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.small },
+  input: { flex: 1, minHeight: 64, maxHeight: 128, textAlignVertical: 'top' },
 });

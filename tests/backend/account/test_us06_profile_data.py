@@ -7,6 +7,7 @@ from sqlalchemy import select, text
 from app.models.category import category_id_for
 from app.models.moderation import ModerationCaseRecord
 from app.models.user import BioStatus, User
+from app.recommendations import DEFAULT_CATEGORIES
 from app.services.profile_service import ACCOUNT_DELETED_REASON
 
 from ..auth.conftest import API, PASSWORD, assert_problem
@@ -63,7 +64,7 @@ def test_fr06_profile_data_is_deleted(client, clock, session_factory):
         categories = db.execute(text("SELECT COUNT(*) FROM categories")).scalar_one()
     assert interest_count(session_factory, user_id) == 0
     # Kategoriler ve başka kullanıcıların ilgi alanları silinmez.
-    assert categories == 10
+    assert categories == len(DEFAULT_CATEGORIES)
     assert interest_count(session_factory, other_id) == 2
 
 

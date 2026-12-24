@@ -89,12 +89,32 @@ export interface Category {
 export interface UpdateProfileInput {
   displayName?: string
   bio?: string | null
-  photoUrl?: string | null
   interests?: { categoryId: string; experienceLevel: ExperienceLevel }[]
 }
 
 export function updateMe(input: UpdateProfileInput): Promise<CurrentUser> {
   return apiFetch<CurrentUser>(`${API_PREFIX}/users/me`, { method: 'PATCH', body: JSON.stringify(input) })
+}
+
+/**
+ * Profil fotoğrafını yükler ya da değiştirir (#167): JPEG veya PNG, en fazla 5 MB, alan adı "file".
+ * Sunucu resmi 256x256 JPEG'e çevirir ve güncel kullanıcıyı döner. Web, PATCH ile photoUrl
+ * göndermez: backend'de photoUrl gönderen PATCH yüklenmiş fotoğrafı siler.
+ */
+export function uploadPhoto(file: File): Promise<CurrentUser> {
+  const body = new FormData()
+  body.append('file', file)
+  return apiFetch<CurrentUser>(`${API_PREFIX}/users/me/photo`, { method: 'PUT', body })
+}
+
+/** Profil fotoğrafını siler (#167); photoUrl null olur. */
+export function deletePhoto(): Promise<void> {
+  return apiFetch<void>(`${API_PREFIX}/users/me/photo`, { method: 'DELETE' })
+}
+
+/** Hesabı siler (FR-06); onay için şu anki şifre gerekir. Başarılı olunca token geçersizdir. */
+export function deleteMe(password: string): Promise<void> {
+  return apiFetch<void>(`${API_PREFIX}/users/me`, { method: 'DELETE', body: JSON.stringify({ password }) })
 }
 
 export function getPublicProfile(userId: string): Promise<PublicProfile> {

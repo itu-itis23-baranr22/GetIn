@@ -99,6 +99,7 @@ def delete_account(db: Session, user: User, password: str, claims: TokenClaims) 
     # FR-06.1: profil verileri (US-04). İlgi alanı satırları delete-orphan ile silinir; silinen
     # bio için kuyrukta incelenecek bir şey kalmaz.
     user.photo_url = None
+    user.photo = None  # yüklenmiş profil fotoğrafı (#167)
     user.bio = None
     user.bio_status = BioStatus.VISIBLE
     user.interests.clear()

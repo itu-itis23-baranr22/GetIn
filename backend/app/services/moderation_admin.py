@@ -16,7 +16,7 @@
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -47,6 +47,9 @@ from app.services import (
 from app.services import notification_service as notices
 
 T = NotificationType
+
+# Silinmiş pano mesajı, gönderildikten sonra bu süre içinde şikayet edilebilir (#170).
+DELETED_MESSAGE_REPORT_WINDOW = timedelta(days=7)
 
 
 # ───────── yardımcılar ─────────
@@ -108,11 +111,23 @@ def _report_target(
         listing = db.get(Listing, message.listing_id) if message else None
         if (
             message is None
-            or message.deleted_at is not None
             or listing is None
             or reporter.id not in board_service.members(listing)
+            # #170: silinen mesaj, gönderildikten sonra 7 gün şikayet edilebilir (silinerek
+            # kanıt yok edilmesin); moderatörün baktığı panoda hâlâ görünür.
+            or (
+                message.deleted_at is not None
+                and clock.now() - message.created_at >= DELETED_MESSAGE_REPORT_WINDOW
+            )
         ):
             raise _not_found("message")
+        if message.moderation_status == "removed":
+            raise ApiError(
+                409,
+                "INVALID_REQUEST_STATE",
+                "Already removed",
+                "A moderator has already removed this message.",
+            )
         owner_id = message.author_id
     else:
         if users.get_by_id(db, target_id) is None:
@@ -313,8 +328,8 @@ def _apply_to_listing(db: Session, listing: Listing, action: str, reason: str) -
             db,
             listing.organizer_id,
             T.CONTENT_REMOVED,
-            "İlanın kaldırıldı",
-            f'"{listing.title}" bir moderatör tarafından kaldırıldı: {reason}',
+            "Your listing was removed",
+            f'A moderator removed "{listing.title}": {reason}',
             listing_id=listing.id,
         )
         for request in listing.join_requests:
@@ -327,8 +342,8 @@ def _apply_to_listing(db: Session, listing: Listing, action: str, reason: str) -
                     db,
                     request.applicant_id,
                     T.LISTING_REMOVED,
-                    "Etkinlik kaldırıldı",
-                    f'"{listing.title}" bir moderatör tarafından kaldırıldı.',
+                    "Activity removed",
+                    f'A moderator removed "{listing.title}".',
                     listing_id=listing.id,
                     join_request_id=request.id,
                 )
@@ -338,8 +353,8 @@ def _apply_to_listing(db: Session, listing: Listing, action: str, reason: str) -
             db,
             listing.organizer_id,
             T.CONTENT_RESTORED,
-            "İlanın yeniden yayında",
-            f'"{listing.title}" incelendi ve yeniden herkese gösteriliyor.',
+            "Your listing is visible again",
+            f'"{listing.title}" was reviewed and is shown to everyone again.',
             listing_id=listing.id,
         )
     listing.updated_at = clock.now()
@@ -355,8 +370,8 @@ def _apply_to_message(db: Session, message: BoardMessage, action: str, reason: s
             db,
             message.author_id,
             T.CONTENT_REMOVED,
-            "Mesajın kaldırıldı",
-            f"Panoya yazdığın bir mesaj kaldırıldı: {reason}",
+            "Your message was removed",
+            f"A message you wrote on a board was removed: {reason}",
             listing_id=message.listing_id,
         )
     else:
@@ -364,8 +379,8 @@ def _apply_to_message(db: Session, message: BoardMessage, action: str, reason: s
             db,
             message.author_id,
             T.CONTENT_RESTORED,
-            "Mesajın yeniden görünüyor",
-            "Panoya yazdığın mesaj incelendi ve diğer üyelere gösteriliyor.",
+            "Your message is visible again",
+            "Your message was reviewed and is shown to the other members again.",
             listing_id=message.listing_id,
         )
 
@@ -382,8 +397,8 @@ def _apply_to_bio(db: Session, user: User, action: str, reason: str) -> None:
             db,
             user.id,
             T.CONTENT_REMOVED,
-            "Bio'n kaldırıldı",
-            f"Profilindeki bio bir moderatör tarafından kaldırıldı: {reason}",
+            "Your bio was removed",
+            f"A moderator removed the bio on your profile: {reason}",
         )
     else:
         user.bio_status = BioStatus.VISIBLE
@@ -391,8 +406,8 @@ def _apply_to_bio(db: Session, user: User, action: str, reason: str) -> None:
             db,
             user.id,
             T.CONTENT_RESTORED,
-            "Bio'n yeniden görünüyor",
-            "Profilindeki bio incelendi ve diğer kullanıcılara gösteriliyor.",
+            "Your bio is visible again",
+            "The bio on your profile was reviewed and is shown to other users again.",
         )
 
 
@@ -525,8 +540,8 @@ def decide_club_request(
             db,
             requester_id,
             T.CLUB_REQUEST_DECIDED,
-            "Kulüp başvurun onaylandı",
-            f'"{club.name}" onaylandı; artık kulübün yöneticisisin.',
+            "Club request approved",
+            f'"{club.name}" was approved. You are now its administrator.',
             club_id=club.id,
         )
     else:
@@ -536,8 +551,8 @@ def decide_club_request(
                 db,
                 requester_id,
                 T.CLUB_REQUEST_DECIDED,
-                "Kulüp başvurun reddedildi",
-                f'"{club.name}" başvurusu reddedildi: {reason}',
+                "Club request rejected",
+                f'Your request for "{club.name}" was rejected: {reason}',
                 club_id=club.id,
             )
     club.decided_at = now
@@ -662,8 +677,8 @@ def suspend(
             db,
             user.id,
             T.ACCOUNT_BANNED,
-            "Hesabın kapatıldı",
-            f"Hesabın kalıcı olarak kapatıldı: {reason}",
+            "Your account was closed",
+            f"Your account was closed permanently: {reason}",
         )
     else:
         if until is None:
@@ -678,9 +693,8 @@ def suspend(
             db,
             user.id,
             T.ACCOUNT_SUSPENDED,
-            "Hesabın askıya alındı",
-            f"Hesabın {until.astimezone(ISTANBUL).strftime('%d.%m.%Y %H:%M')} "
-            f"tarihine kadar askıya alındı: {reason}",
+            "Your account was suspended",
+            f"Your account is suspended until {notices.format_time(until)}: {reason}",
         )
     user.suspension_reason = reason
     # Mevcut oturumlar kapanır (aynı mekanizma şifre sıfırlamada da kullanılıyor).
@@ -765,8 +779,8 @@ def reinstate(db: Session, moderator: User, user_id: uuid.UUID, reason: str) -> 
             db,
             user.id,
             T.ACCOUNT_REINSTATED,
-            "Hesabın yeniden açıldı",
-            "Hesabın yeniden kullanıma açıldı; giriş yapabilirsin.",
+            "Your account was reinstated",
+            "Your account is active again. You can sign in.",
         )
     record_action(db, moderator, "reinstate", "user", user.id, reason)
     db.commit()
@@ -812,6 +826,76 @@ def remove_keyword(db: Session, moderator: User, keyword_id: uuid.UUID) -> None:
     record_action(db, moderator, "keyword_remove", "keyword", record.id, record.keyword)
     db.delete(record)
     db.commit()
+
+
+# ───────── vaka panosu (#170) ─────────
+
+BOARD_CONTENT_TYPES = ("listing", "message")
+
+
+def board_message_status(message: BoardMessage) -> str:
+    """Moderatör görünümündeki durum: deleted > removed > hidden (incelemede) > visible."""
+    if message.deleted_at is not None:
+        return "deleted"
+    if message.moderation_status == "removed":
+        return "removed"
+    if message.moderation_status == "under_review":
+        return "hidden"
+    return "visible"
+
+
+def case_board(
+    db: Session,
+    moderator: User,
+    case_id: uuid.UUID,
+    after: uuid.UUID | None,
+    limit: int,
+) -> tuple[ModerationCaseRecord, Listing, list[BoardMessage], uuid.UUID | None]:
+    """Açık bir vakanın ilan panosu, salt okunur: silinen ve gizlenen mesajlar dahil, eskiden
+    yeniye; sayfalama normal pano ucuyla aynı (`after`, `limit`). Her başarılı çağrı işlem
+    kaydına `view_board` olarak yazılır (NFR-20)."""
+    case = db.get(ModerationCaseRecord, case_id)
+    if case is None:
+        raise _not_found("moderation case")
+    if case.content_type not in BOARD_CONTENT_TYPES:
+        raise ApiError(
+            404,
+            "NOT_FOUND",
+            "No board",
+            "This case is not about a listing or a board message, so it has no message board.",
+        )
+    if case.status != "open":
+        raise ApiError(
+            409,
+            "CASE_CLOSED",
+            "Case closed",
+            "This case has been resolved; its board can be viewed only while the case is open.",
+        )
+    if case.content_type == "message":
+        message = db.get(BoardMessage, case.content_id)
+        listing = db.get(Listing, message.listing_id) if message else None
+    else:
+        listing = db.get(Listing, case.content_id)
+    if listing is None:
+        raise ApiError(404, "NOT_FOUND", "No board", "The listing of this case no longer exists.")
+
+    query = (
+        select(BoardMessage)
+        .where(BoardMessage.listing_id == listing.id)
+        .order_by(BoardMessage.created_at)
+    )
+    if after is not None:
+        cursor = db.get(BoardMessage, after)
+        if cursor is None or cursor.listing_id != listing.id:
+            raise field_error("after", "unknown_message", "This message is not on this board.")
+        query = query.where(BoardMessage.created_at > cursor.created_at)
+    items = list(db.scalars(query.limit(limit + 1)))
+    more = len(items) > limit
+    items = items[:limit]
+
+    record_action(db, moderator, "view_board", "listing", listing.id, f"case {case.id}")
+    db.commit()
+    return case, listing, items, (items[-1].id if more else None)
 
 
 # ───────── işlem kaydı (NFR-20) ─────────

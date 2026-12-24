@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from app.models.notification import NotificationType
+from app.models.notification import NotificationGroup, NotificationType
 from app.schemas.common import CamelModel, IstanbulDateTime
 
 
@@ -19,6 +19,8 @@ class NotificationTarget(CamelModel):
 class NotificationOut(CamelModel):
     id: uuid.UUID
     type: NotificationType
+    # İstemcinin ikon ve etiket için kullandığı grup (#165, NOTIFICATION_GROUPS).
+    group: NotificationGroup
     title: str
     body: str
     target: NotificationTarget
@@ -26,11 +28,24 @@ class NotificationOut(CamelModel):
     created_at: IstanbulDateTime
 
 
+class UnreadByGroup(CamelModel):
+    """Grup başına okunmamış bildirimler (#165); alanlar NotificationGroup değerleridir."""
+
+    requests: int
+    activities: int
+    messages: int
+    ratings: int
+    account: int
+
+
 class NotificationPage(CamelModel):
     page: int
     page_size: int
     total_items: int
+    # Tüm okunmamışlar; `group` ve `unreadOnly` filtresinden bağımsız.
     unread_count: int
+    # Grup başına okunmamışlar (#165); toplamı `unread_count`'tur. Filtreden bağımsız.
+    unread_by_group: UnreadByGroup
     items: list[NotificationOut]
 
 

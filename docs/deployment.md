@@ -35,6 +35,9 @@ Sıra önemli: Render'a veritabanı adresi, Vercel'e API adresi, Render'a da Ver
    | `FRONTEND_URL` | Aynı şekilde adım 4'te |
    | `GEMINI_API_KEY` | Rojhat'tan (boş bırakılırsa moderasyon anahtar kelime listesiyle çalışır) |
 
+   `PUBLIC_API_URL` `render.yaml`'da `https://getin-api.onrender.com` olarak gelir; profil
+   fotoğraflarının adresi bununla kurulur (#167). Render farklı bir adres verdiyse onu gir.
+
    `JWT_SECRET` ve `EMAIL_HASH_KEY` Render tarafından rastgele üretilir. **`EMAIL_HASH_KEY`
    sonradan değiştirilmemeli**: değişirse yasaklı ve doğrulanmış okul adresleri tanınmaz.
 4. İlk deploy birkaç dakika sürer. Bitince kontrol et:
@@ -60,7 +63,21 @@ Sıra önemli: Render'a veritabanı adresi, Vercel'e API adresi, Render'a da Ver
 
 ### 5. Mobil (Hakan, WBS-1.4 / 2.6)
 
-EAS build'de `EXPO_PUBLIC_API_URL` = Render adresi. Android build: `eas build -p android`.
+Expo organizasyonu `getin-itu`, Firebase projesi `getin-79da2`, Android paket adı
+`edu.itu.getin`. Ayrıntılı adımlar `mobile/README.md` → "Android development ve
+preview build" bölümünde.
+
+1. `mobile/` içinde `npx eas-cli init` projeyi `getin-itu` altında bağlar ve
+   `app.json`'a `extra.eas.projectId` yazar.
+2. Expo panelinde `GOOGLE_SERVICES_JSON` (file) ve `GOOGLE_MAPS_API_KEY` (sensitive)
+   değişkenleri `development` ve `preview` ortamlarına girilir.
+3. FCM v1 service account JSON `npx eas-cli credentials` ile EAS'e yüklenir. Dosya
+   Git'e, sohbete veya loglara girmez.
+4. API adresi `eas.json` profillerinde sabit: `EXPO_PUBLIC_API_URL=https://getin-api.onrender.com`.
+5. `npx eas-cli build --platform android --profile development` veya `--profile preview`.
+   Ücretsiz EAS planındaki build kuyruğu yavaş olabilir; ücretli plan açılmaz.
+
+Backend tarafında push gönderimi `PUSH_SENDER=expo` ile açılır (`render.yaml`).
 
 ### 6. E-posta (Brevo)
 
