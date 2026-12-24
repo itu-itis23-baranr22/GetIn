@@ -10,11 +10,13 @@ import { Alert, Body, Button, Heading, Loading, Screen } from '../../../componen
 import { useLoad } from '../../../components/useLoad';
 import {
   mapServerErrors,
+  minParticipantsLocked,
   toFormValues,
   toUpdateInput,
   validateListing,
   type ListingFormErrors,
   type ListingFormValues,
+  type MinParticipantsRules,
 } from '../../../listing-form';
 
 /** İlan düzenleme (US-10): yalnızca organizatör, ilan açıkken ya da doluyken. */
@@ -65,9 +67,15 @@ function EditForm({ listing }: { listing: ListingDetail }) {
   const [errors, setErrors] = useState<ListingFormErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const minRules: MinParticipantsRules = {
+    initial: listing.minParticipants,
+    initialStart: listing.startTime,
+    someoneJoined: listing.participantCount > 1,
+  };
+  const minLocked = minParticipantsLocked(minRules);
 
   async function save() {
-    const found = validateListing(values);
+    const found = validateListing(values, new Date(), minRules);
     setErrors(found);
     setError(null);
     if (Object.keys(found).length > 0) {
@@ -95,7 +103,12 @@ function EditForm({ listing }: { listing: ListingDetail }) {
     <Screen>
       <Heading>Edit activity</Heading>
       <Body muted>Approved participants are notified if you change the date, time or meeting point.</Body>
-      <ListingForm values={values} errors={errors} onChange={(patch) => setValues((previous) => ({ ...previous, ...patch }))} />
+      <ListingForm
+        values={values}
+        errors={errors}
+        minParticipantsLocked={minLocked}
+        onChange={(patch) => setValues((previous) => ({ ...previous, ...patch }))}
+      />
       {error && <Alert>{error}</Alert>}
       <Button label={busy ? 'Saving…' : 'Save changes'} disabled={busy} onPress={save} />
     </Screen>

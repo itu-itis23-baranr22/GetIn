@@ -97,11 +97,12 @@ function MeetingPoint({ point, onChange, error }: {
  * İlan formu (US-09, US-10). Değerler ve hatalar üst bileşende tutulur; doğrulama `listing-form.ts`.
  * `aboveFields`, doğal dil kutusu (#50) gibi formun başına eklenecek içerik içindir.
  */
-export function ListingForm({ values, errors, onChange, aboveFields }: {
+export function ListingForm({ values, errors, onChange, aboveFields, minParticipantsLocked = false }: {
   values: ListingFormValues;
   errors: ListingFormErrors;
   onChange: (patch: Partial<ListingFormValues>) => void;
   aboveFields?: ReactNode;
+  minParticipantsLocked?: boolean;
 }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [universities, setUniversities] = useState<{ id: string; name: string }[]>([]);
@@ -181,6 +182,25 @@ export function ListingForm({ values, errors, onChange, aboveFields }: {
         <Field label="Capacity (including you)" error={errors.capacity}>
           <Input label="Capacity (including you)" error={errors.capacity} keyboardType="number-pad"
             value={values.capacity} onChangeText={(capacity) => onChange({ capacity })} />
+        </Field>
+        <Field
+          label="Minimum participants (optional)"
+          error={errors.minParticipants}
+          hint={
+            minParticipantsLocked
+              ? 'Cannot be changed less than 3 hours before the start.'
+              : 'If fewer people have joined 3 hours before the start, the activity is cancelled automatically.'
+          }
+        >
+          <Input
+            label="Minimum participants (optional)"
+            error={errors.minParticipants}
+            editable={!minParticipantsLocked}
+            keyboardType="number-pad"
+            placeholder="No minimum"
+            value={values.minParticipants}
+            onChangeText={(minParticipants) => onChange({ minParticipants })}
+          />
         </Field>
         <Field label="Cost per person" error={errors.costAmount}>
           <View style={ui.row}>

@@ -110,6 +110,10 @@ export type ListingSummary = {
   capacity: number;
   placesLeft: number;
   waitlistOnly: boolean;
+  /** #171: başlangıca 3 saat kala bu sayıya ulaşılmazsa ilan kendiliğinden iptal edilir. */
+  minParticipants: number | null;
+  /** #171: şu an sayılan kişi, organizatör + onaylı katılımcılar (kapasitedekiyle aynı sayım). */
+  participantCount: number;
   difficulty: Difficulty;
   cost: Cost;
   joinMode: JoinMode;
@@ -139,6 +143,8 @@ export type ListingDetail = ListingSummary & {
   createdAt: string;
   updatedAt: string;
   cancelledAt: string | null;
+  /** #171: yalnızca sistemin iptalinde ("Not enough participants"); organizatörün gerekçesi gelmez. */
+  cancelReason: string | null;
 };
 
 export type JoinRequestStatus =

@@ -65,6 +65,8 @@ export function listing(
     capacity: 8,
     placesLeft: 3,
     waitlistOnly: false,
+    minParticipants: null,
+    participantCount: (overrides.capacity ?? 8) - (overrides.placesLeft ?? 3),
     difficulty: 'beginner',
     cost: { type: 'free', amountPerPerson: null, currency: null },
     joinMode: 'approval_required',
@@ -80,6 +82,7 @@ export function listing(
     createdAt: '2030-01-01T12:00:00+03:00',
     updatedAt: '2030-01-01T12:00:00+03:00',
     cancelledAt: null,
+    cancelReason: null,
     ...overrides,
   };
 }

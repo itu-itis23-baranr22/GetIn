@@ -19,6 +19,8 @@ const listing = {
   capacity: 8,
   placesLeft: 3,
   waitlistOnly: false,
+  minParticipants: null,
+  participantCount: 5,
   difficulty: "beginner",
   requirements: "Rahat yürüyüş ayakkabısı ve su.",
   cost: {
@@ -51,6 +53,7 @@ const listing = {
   updatedAt: "2026-11-20T14:05:00+03:00",
   category: { id: hikingCategory.id, name: hikingCategory.name },
   cancelledAt: null,
+  cancelReason: null,
 } as const;
 
 export const listingDetailResponses = {

@@ -1,4 +1,4 @@
-import type { Audience, Difficulty, JoinMode, ListingDetail } from './api/types';
+import type { Audience, Difficulty, JoinMode, ListingDetail, ListingSummary } from './api/types';
 
 /**
  * İlan formu (US-09, US-10): değerler, doğrulama ve API gövdeleri. Sınırlar backend'deki
@@ -15,6 +15,21 @@ export const DURATION_MAX = 1440;
 export const CAPACITY_MIN = 2;
 export const CAPACITY_MAX = 100;
 export const REASON_MAX = 300;
+/** #171: başlangıca bundan az kala en az katılımcı sayısı konamaz ve değiştirilemez. */
+export const MIN_PARTICIPANTS_LOCK_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * #171: en az katılımcı göstergesi, ör. "6 / 11 needed"; sayıya ulaşıldıysa "Minimum reached".
+ * Kural yoksa null. Sayı `participantCount`'tan gelir (`placesLeft`'ten türetilmez).
+ */
+export function minimumLabel(
+  listing: Pick<ListingSummary, 'minParticipants' | 'participantCount'>,
+): string | null {
+  if (listing.minParticipants === null) return null;
+  return listing.participantCount >= listing.minParticipants
+    ? 'Minimum reached'
+    : `${listing.participantCount} / ${listing.minParticipants} needed`;
+}
 
 export const JOIN_MODE_LABEL: Record<JoinMode, string> = {
   approval_required: 'I approve each request',
@@ -38,6 +53,8 @@ export type ListingFormValues = {
   time: string;
   durationMinutes: string;
   capacity: string;
+  /** #171: en az katılımcı, organizatör dahil; `''` = kural yok. */
+  minParticipants: string;
   difficulty: Difficulty;
   requirements: string;
   costType: 'free' | 'estimated';
@@ -53,8 +70,8 @@ export type ListingFormErrors = Partial<Record<keyof ListingFormValues, string>>
 
 export const EMPTY_LISTING: ListingFormValues = {
   title: '', categoryId: '', description: '', date: '', time: '', durationMinutes: '120', capacity: '8',
-  difficulty: 'beginner', requirements: '', costType: 'free', costAmount: '', joinMode: 'approval_required',
-  audience: 'everyone', universityId: '', point: null, address: '',
+  minParticipants: '', difficulty: 'beginner', requirements: '', costType: 'free', costAmount: '',
+  joinMode: 'approval_required', audience: 'everyone', universityId: '', point: null, address: '',
 };
 
 // İstanbul'da yaz saati yok: sabit UTC+3.
@@ -77,8 +94,35 @@ function wholeNumber(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : null;
 }
 
+/** Formdaki en az katılımcı değeri; boşsa null. */
+export function minParticipantsOf(values: ListingFormValues): number | null {
+  return values.minParticipants.trim() === '' ? null : Number(values.minParticipants.trim());
+}
+
+/**
+ * Düzenlemede en az katılımcı kuralları (#171; backend services/min_participants.check_update):
+ * başlangıca 3 saatten az kala değiştirilemez, biri katıldıktan sonra yükseltilemez.
+ */
+export type MinParticipantsRules = {
+  initial: number | null;
+  initialStart: string;
+  someoneJoined: boolean;
+};
+
+/** Düzenlemede alan kilitli mi: kayıtlı başlangıca 3 saatten az kaldı. */
+export function minParticipantsLocked(rules: MinParticipantsRules, now: Date = new Date()): boolean {
+  return Date.parse(rules.initialStart) - now.getTime() < MIN_PARTICIPANTS_LOCK_MS;
+}
+
+const MIN_TOO_LATE =
+  'The minimum number of participants cannot be set or changed less than 3 hours before the start.';
+
 /** Sunucuya gitmeden yakalanabilen hatalar; mesajlar backend'inkilerle aynı anlamda. */
-export function validateListing(values: ListingFormValues, now: Date = new Date()): ListingFormErrors {
+export function validateListing(
+  values: ListingFormValues,
+  now: Date = new Date(),
+  rules?: MinParticipantsRules,
+): ListingFormErrors {
   const errors: ListingFormErrors = {};
   const title = values.title.trim();
   if (title.length < TITLE_MIN || title.length > TITLE_MAX) errors.title = `Title must be ${TITLE_MIN}–${TITLE_MAX} characters.`;
@@ -99,6 +143,33 @@ export function validateListing(values: ListingFormValues, now: Date = new Date(
   const capacity = wholeNumber(values.capacity);
   if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
     errors.capacity = `Capacity must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`;
+  }
+  const minimumText = values.minParticipants.trim();
+  const hasValidStart = validDate && !errors.time;
+  if (minimumText !== '') {
+    const minimum = wholeNumber(minimumText);
+    if (minimum === null || minimum < CAPACITY_MIN || minimum > CAPACITY_MAX) {
+      errors.minParticipants = `Minimum must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`;
+    } else if (capacity !== null && !errors.capacity && minimum > capacity) {
+      errors.minParticipants = 'The minimum number of participants cannot be higher than the capacity.';
+    } else if (hasValidStart) {
+      const startMs = Date.parse(toIso(values.date.trim(), values.time.trim()));
+      if (!rules) {
+        if (startMs - now.getTime() < MIN_PARTICIPANTS_LOCK_MS) errors.minParticipants = MIN_TOO_LATE;
+      } else if (minimum !== rules.initial) {
+        const earliest = Math.min(startMs, Date.parse(rules.initialStart));
+        if (earliest - now.getTime() < MIN_PARTICIPANTS_LOCK_MS) {
+          errors.minParticipants = MIN_TOO_LATE;
+        } else if (rules.someoneJoined && minimum > (rules.initial ?? 0)) {
+          errors.minParticipants =
+            'The minimum number of participants cannot be raised after someone has joined. You can still lower it.';
+        }
+      }
+    }
+  } else if (rules && rules.initial !== null && hasValidStart) {
+    const startMs = Date.parse(toIso(values.date.trim(), values.time.trim()));
+    const earliest = Math.min(startMs, Date.parse(rules.initialStart));
+    if (earliest - now.getTime() < MIN_PARTICIPANTS_LOCK_MS) errors.minParticipants = MIN_TOO_LATE;
   }
   if (values.requirements.trim().length > REQUIREMENTS_MAX) errors.requirements = `Requirements must be at most ${REQUIREMENTS_MAX} characters.`;
   if (values.costType === 'estimated') {
@@ -121,6 +192,8 @@ export type ListingInput = {
   durationMinutes: number;
   location: { lat: number; lng: number; address: string };
   capacity: number;
+  /** #171: organizatör dahil en az kişi (2 – capacity); null = kural yok. */
+  minParticipants?: number | null;
   difficulty: Difficulty;
   requirements: string | null;
   cost: { type: 'free' } | { type: 'estimated'; amountPerPerson: number };
@@ -131,6 +204,7 @@ export type ListingInput = {
 
 /** `POST /listings` gövdesi. Değerler `validateListing`'den geçmiş olmalı. */
 export function toCreateInput(values: ListingFormValues): ListingInput {
+  const minimum = minParticipantsOf(values);
   return {
     title: values.title.trim(),
     categoryId: values.categoryId,
@@ -139,6 +213,7 @@ export function toCreateInput(values: ListingFormValues): ListingInput {
     durationMinutes: Number(values.durationMinutes),
     location: { lat: values.point!.lat, lng: values.point!.lng, address: values.address.trim() },
     capacity: Number(values.capacity),
+    ...(minimum !== null && { minParticipants: minimum }),
     difficulty: values.difficulty,
     requirements: values.requirements.trim() || null,
     cost: values.costType === 'free'
@@ -159,6 +234,7 @@ export function toFormValues(listing: ListingDetail): ListingFormValues {
     ...fromIso(listing.startTime),
     durationMinutes: String(listing.durationMinutes),
     capacity: String(listing.capacity),
+    minParticipants: listing.minParticipants === null ? '' : String(listing.minParticipants),
     difficulty: listing.difficulty,
     requirements: listing.requirements ?? '',
     costType: listing.cost.type,
@@ -185,6 +261,8 @@ export function toUpdateInput(initial: ListingFormValues, values: ListingFormVal
   }
   if (JSON.stringify(before.location) !== JSON.stringify(after.location)) patch.location = after.location;
   if (JSON.stringify(before.cost) !== JSON.stringify(after.cost)) patch.cost = after.cost;
+  const minimum = minParticipantsOf(values);
+  if (minParticipantsOf(initial) !== minimum) patch.minParticipants = minimum;
   if (before.audience !== after.audience || before.restrictedUniversityId !== after.restrictedUniversityId) {
     patch.audience = after.audience;
     patch.restrictedUniversityId = after.restrictedUniversityId;
@@ -196,7 +274,8 @@ export function toUpdateInput(initial: ListingFormValues, values: ListingFormVal
 export function mapServerErrors(fields: Record<string, string>): ListingFormErrors {
   const map: Record<string, keyof ListingFormValues> = {
     title: 'title', categoryId: 'categoryId', description: 'description', startTime: 'time',
-    durationMinutes: 'durationMinutes', capacity: 'capacity', difficulty: 'difficulty', requirements: 'requirements',
+    durationMinutes: 'durationMinutes', capacity: 'capacity', minParticipants: 'minParticipants',
+    difficulty: 'difficulty', requirements: 'requirements',
     cost: 'costAmount', amountPerPerson: 'costAmount', joinMode: 'joinMode', audience: 'audience',
     restrictedUniversityId: 'universityId', location: 'point', lat: 'point', lng: 'point', address: 'address',
   };

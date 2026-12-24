@@ -15,6 +15,7 @@ import { Alert, Body, Heading, Loading, Screen, Section, Status } from '../../co
 import { useLoad } from '../../components/useLoad';
 import { useRefreshOnFocus } from '../../components/useRefreshOnFocus';
 import { formatCost, formatDateTime, formatDuration } from '../../format';
+import { minimumLabel } from '../../listing-form';
 
 const STATUS_NOTE: Partial<Record<ListingDetail['status'], string>> = {
   under_review: 'This listing is being reviewed by the moderators.',
@@ -72,18 +73,33 @@ function Activity({ id, myId }: { id: string; myId: string }) {
   const places = data.waitlistOnly
     ? 'Full · waitlist open'
     : `${data.placesLeft} of ${data.capacity} places left`;
+  const minimum = minimumLabel(data);
 
   return (
     <Screen automaticallyAdjustKeyboardInsets={showMessageBoard || !isOrganizer}>
       <Heading>{data.title}</Heading>
       <Body muted>{`${data.category.name} · ${formatDateTime(data.startTime)} · ${formatDuration(data.durationMinutes)}`}</Body>
-      {STATUS_NOTE[data.status] && <Body>{STATUS_NOTE[data.status]}</Body>}
+      {data.status === 'cancelled' && data.cancelReason ? (
+        <Alert>{`This activity was cancelled automatically: ${data.cancelReason}.`}</Alert>
+      ) : (
+        STATUS_NOTE[data.status] && <Body>{STATUS_NOTE[data.status]}</Body>
+      )}
       {flash && <Status>{flash}</Status>}
 
       <Section title="Details">
         <Body>{data.exactLocation ? data.exactLocation.address : `${data.publicArea.district}, ${data.publicArea.city}`}</Body>
         {!data.exactLocation && <Body muted>The exact meeting point is shown once you are approved.</Body>}
         <Body>{places}</Body>
+        {minimum && (
+          <>
+            <Body>{data.status === 'open' || data.status === 'full' ? minimum : `Minimum: ${data.minParticipants} people`}</Body>
+            {(data.status === 'open' || data.status === 'full') && (
+              <Body muted>
+                Including the organizer. If fewer people have joined 3 hours before the start, the activity is cancelled automatically.
+              </Body>
+            )}
+          </>
+        )}
         <Body>{`${data.difficulty[0]!.toUpperCase()}${data.difficulty.slice(1)} · ${formatCost(data.cost)}`}</Body>
         {data.club && <Body muted>{`Organized with ${data.club.name}`}</Body>}
         {data.audience !== 'everyone' && (
