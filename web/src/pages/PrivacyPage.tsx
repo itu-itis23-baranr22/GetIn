@@ -22,6 +22,12 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
+    title: 'Moderation',
+    items: [
+      'Moderators can read the messages of an activity board while they review a report or flagged content from that board.',
+    ],
+  },
+  {
     title: 'Your rights',
     items: [
       'You can edit your profile at any time.',
