@@ -124,6 +124,8 @@ export interface ListingDetail {
     joinRequestId: string | null
     /** Backend `effective_status`: süresi geçmiş teklif/istek burada `expired` görünür. */
     joinRequestStatus: JoinRequestStatus | null
+    /** Yalnızca otomatik moderasyon çıkarmasında dolu; organizatör çıkarmasında null. */
+    removalReason?: string | null
   }
   moderationStatus: 'visible' | 'under_review' | 'removed'
   createdAt: string

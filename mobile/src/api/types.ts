@@ -139,6 +139,7 @@ export type ListingDetail = ListingSummary & {
     role: 'organizer' | 'participant' | 'applicant' | 'none';
     joinRequestId: string | null;
     joinRequestStatus: JoinRequestStatus | null;
+    removalReason?: string | null;
   };
   createdAt: string;
   updatedAt: string;

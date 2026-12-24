@@ -20,6 +20,9 @@ if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
   }
 }
 
+// jsdom window.scrollTo yöntemini uygulamayıp stderr'e uyarı yazar; test çıktısını temiz tut.
+window.scrollTo = () => undefined
+
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

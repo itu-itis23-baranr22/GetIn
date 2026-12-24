@@ -77,6 +77,18 @@ describe('validateListing', () => {
     )
   })
 
+  it('ondalıklı süre ve kapasitede tam sayı gerektiğini söyler', () => {
+    expect(validateListing({ ...VALID, durationMinutes: '30.5' }, NOW).durationMinutes).toBe(
+      'Duration must be a whole number of minutes (15–1440).',
+    )
+    expect(validateListing({ ...VALID, durationMinutes: '30,5' }, NOW).durationMinutes).toBe(
+      'Duration must be a whole number of minutes (15–1440).',
+    )
+    expect(validateListing({ ...VALID, capacity: '4.5' }, NOW).capacity).toBe(
+      'Capacity must be a whole number of people (2–100, including you).',
+    )
+  })
+
   it('geçmiş başlangıcı reddeder (İstanbul saatiyle)', () => {
     expect(validateListing({ ...VALID, start: '2026-12-04T11:59' }, NOW).start).toBe(
       'The start time must be in the future.',
@@ -404,7 +416,9 @@ describe('en az katılımcı (#171)', () => {
       'The minimum number of participants cannot be higher than the capacity.',
     )
     expect(error({ ...minimum('11'), capacity: '12' })).toBeUndefined()
-    expect(error(minimum('2.5'))).toBe('Minimum must be 2–100 people, including you.')
+    expect(error(minimum('2.5'))).toBe(
+      'Minimum must be a whole number of people (2–100, including you).',
+    )
     expect(error(minimum('abc'))).toBe('Minimum must be 2–100 people, including you.')
   })
 

@@ -139,6 +139,27 @@ describe('ilan detayında katılım (katılımcı tarafı)', () => {
     expect(within(panel()).getByText('The organizer removed you from this activity.')).toBeInTheDocument()
   })
 
+  it('işaretlenen mesajlar yüzünden çıkarılan kullanıcıya moderasyon nedeni gösterilir', async () => {
+    await open([
+      othersListing({
+        viewer: {
+          role: 'none',
+          joinRequestId: REQUEST_ID,
+          joinRequestStatus: 'removed',
+          removalReason: 'Removed after repeated flagged messages.',
+        },
+      }),
+    ])
+    expect(
+      within(panel()).getByText(
+        'You were removed from this activity after repeated flagged messages.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(panel()).queryByText('The organizer removed you from this activity.'),
+    ).not.toBeInTheDocument()
+  })
+
   it('geri çekilmiş ya da süresi dolmuş istekten sonra yeniden istenebilir', async () => {
     await open([viewerWith('none', 'expired')])
     expect(within(panel()).getByText('Your earlier request or offer expired.')).toBeInTheDocument()
