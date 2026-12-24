@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { Category } from '@/lib/auth-api'
 import { API_PREFIX } from '@/lib/env'
 import type { Difficulty, ListingDetail, ListingStatus } from '@/lib/listings-api'
 
@@ -132,6 +133,59 @@ export function hasFilters(filters: DiscoverFilters): boolean {
       filters.maxCost.trim() ||
       filters.radiusKm !== null,
   )
+}
+
+/** Etkin bir filtre: arama satırının altında etiket olarak görünür, ✕ ile `remove` uygulanır. */
+export interface FilterChip {
+  key: string
+  label: string
+  remove: Partial<DiscoverFilters>
+}
+
+/** `YYYY-MM-DD` → "10 Dec 2026" (yerel gün; saat dilimi kayması olmasın diye `Date(y, m, d)`). */
+function shortDate(value: string): string {
+  const [year, month, day] = value.split('-').map(Number)
+  if (!year || !month || !day) return value
+  return new Date(year, month - 1, day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Search dışındaki etkin filtreler, panel açmadan görülüp tek tek kaldırılabilsin diye. */
+export function filterChips(filters: DiscoverFilters, categories: Category[]): FilterChip[] {
+  const chips: FilterChip[] = filters.categories.map((id) => ({
+    key: `category-${id}`,
+    label: categories.find((category) => category.id === id)?.name ?? 'Category',
+    remove: { categories: filters.categories.filter((item) => item !== id) },
+  }))
+  if (filters.from) chips.push({ key: 'from', label: `From ${shortDate(filters.from)}`, remove: { from: '' } })
+  if (filters.to) chips.push({ key: 'to', label: `Until ${shortDate(filters.to)}`, remove: { to: '' } })
+  if (filters.difficulty) {
+    const label = DIFFICULTIES.find((item) => item.value === filters.difficulty)?.label ?? filters.difficulty
+    chips.push({ key: 'difficulty', label, remove: { difficulty: '' } })
+  }
+  if (filters.radiusKm !== null) {
+    chips.push({ key: 'radiusKm', label: `Within ${filters.radiusKm} km`, remove: { radiusKm: null } })
+  }
+  if (filters.freeOnly) chips.push({ key: 'freeOnly', label: 'Free only', remove: { freeOnly: false } })
+  if (filters.maxCost.trim()) {
+    chips.push({ key: 'maxCost', label: `Up to ₺${filters.maxCost.trim()}`, remove: { maxCost: '' } })
+  }
+  return chips
+}
+
+/** Search'e dokunmadan diğer tüm filtreleri kaldırır (etiketlerdeki "Clear all"). */
+export const NO_PANEL_FILTERS: Partial<DiscoverFilters> = {
+  categories: [],
+  from: '',
+  to: '',
+  difficulty: '',
+  freeOnly: false,
+  maxCost: '',
+  radiusKm: null,
+}
+
+/** Search dışındaki etkin filtre sayısı (keşifteki "Filters" düğmesinin rozeti). */
+export function activeFilterCount(filters: DiscoverFilters): number {
+  return filterChips(filters, []).length
 }
 
 /** Listede 20, haritada 100 ilan istenir (backend sınırı 100). */

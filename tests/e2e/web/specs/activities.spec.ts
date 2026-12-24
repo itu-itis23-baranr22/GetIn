@@ -24,6 +24,9 @@ test('W-15 US-16-S1, US-17-S2, US-35-S1 keşif filtreleri ve konumsuz harita gö
   await expect(page).toHaveURL(/\/discover/)
   await expect(page.getByRole('heading', { name: 'Find your next activity' })).toBeVisible()
 
+  // Search dışındaki filtreler, arama kutusunun yanındaki "Filters" panelindedir.
+  await page.getByRole('button', { name: /^Filters/ }).click()
+
   // Konum seçilmeden mesafe filtresi kapalıdır (US-17-S2).
   const distance = page.getByLabel('Distance')
   await expect(distance).toBeDisabled()
