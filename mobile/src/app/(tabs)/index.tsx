@@ -1,4 +1,4 @@
-import * as Location from 'expo-location';
+import { Accuracy } from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { errorMessage, fieldErrors } from '../../api/client';
@@ -19,6 +19,7 @@ import {
   type Point,
   type View as DiscoverView,
 } from '../../discover';
+import { askForLocation } from '../../location';
 import { theme } from '../../theme';
 
 const STABLE_NOW = new Date(0);
@@ -94,17 +95,15 @@ export default function Discover() {
   async function locate() {
     const request = ++locationRequest.current;
     setLocation('locating');
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') throw new Error('denied');
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      if (request !== locationRequest.current) return;
-      setLocation('idle');
-      setPage(1);
-      setPoint({ lat: position.coords.latitude, lng: position.coords.longitude });
-    } catch {
-      if (request === locationRequest.current) setLocation('denied');
-    }
+    const position = await askForLocation(
+      'GetIn uses your location to show activities near you and how far away they are. It is not shared with other users.',
+      Accuracy.Balanced,
+    );
+    if (request !== locationRequest.current) return;
+    setLocation(position ? 'idle' : 'denied');
+    if (!position) return;
+    setPage(1);
+    setPoint(position);
   }
 
   function pickPoint(next: Point) {

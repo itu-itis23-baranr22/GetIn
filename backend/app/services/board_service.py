@@ -14,15 +14,25 @@ from sqlalchemy.orm import Session
 
 from app.core import clock
 from app.core.config import get_settings
-from app.core.errors import ApiError, field_error
+from app.core.errors import ApiError, field_error, unauthenticated
 from app.models.listing import Listing
 from app.models.message import BoardMessage
 from app.models.user import User
-from app.moderation import ContentRef, ContentType, ModerationService, Visibility
+from app.moderation import (
+    ContentRef,
+    ContentType,
+    ModerationCategory,
+    ModerationService,
+    Visibility,
+)
 from app.services import listing_service, participation_service
 from app.services import notification_service as notices
 
 MAX_PAGE = 100
+# Kullanıcının tüm panolar genelinde üst üste bu kadar işaretli mesajı varsa bir sonraki
+# işaretlenen mesaj moderasyon kuyruğuna düşmeden reddedilir ve katılımcı etkinlikten çıkarılır.
+MAX_CONSECUTIVE_FLAGGED_MESSAGES = 3
+_FLAGGED_STATUSES = frozenset({"under_review", "removed"})
 
 
 def _check_member(listing: Listing | None, user: User) -> Listing:
@@ -129,19 +139,66 @@ def mark_under_review(
             notices.message_under_review(db, listing, message.author_id)
 
 
+def _has_consecutive_flagged_streak(db: Session, user_id: uuid.UUID) -> bool:
+    """Kullanıcının tüm etkinlik panolarındaki son N mesajının tamamı işaretli/kaldırılmış mı?
+
+    Silinmiş mesajlar da sayılır: kullanıcı işaretlenen mesajını silerek sayacı sıfırlayamaz.
+    Temiz (`visible`) bir mesaj yazılması veya moderatörün bir mesajı geri getirmesi seriyi kırar.
+    """
+    recent = db.scalars(
+        select(BoardMessage.moderation_status)
+        .where(BoardMessage.author_id == user_id)
+        .order_by(BoardMessage.created_at.desc(), BoardMessage.id.desc())
+        .limit(MAX_CONSECUTIVE_FLAGGED_MESSAGES)
+    ).all()
+    return len(recent) == MAX_CONSECUTIVE_FLAGGED_MESSAGES and all(
+        status in _FLAGGED_STATUSES for status in recent
+    )
+
+
 def post_message(
     db: Session, listing_id: uuid.UUID, user: User, body: str, moderation: ModerationService
 ) -> BoardMessage:
     """FR-30, US-23-S1. Mesaj denetlenir; işaretlenirse yalnızca yazar görür (FR-44, FR-45).
 
-    Denetim ilan kilidinden önce yapılır: yapay zekâ çağrısı saniyeler sürebilir ve bu sürede
-    aynı ilandaki katılım işlemleri beklememeli. Kilit yalnızca sıra numarası için alınır.
+    Denetim (`classify`) ilan kilidinden önce yapılır: yapay zekâ çağrısı saniyeler sürebilir
+    ve bu sürede aynı ilandaki katılım işlemleri beklememeli. Kullanıcının tüm panolar genelinde
+    üst üste 3 işaretli mesajı zaten varsa 4. ve sonraki işaretli mesajlar moderasyon kuyruğuna
+    eklenmeden reddedilir ve onaylı katılımcı etkinlikten çıkarılır (organizatör hariç).
     """
     _check_member(db.get(Listing, listing_id), user)
     message_id = uuid.uuid4()
-    result = moderation.check(ContentRef(ContentType.MESSAGE, str(message_id), body))
+    ref = ContentRef(ContentType.MESSAGE, str(message_id), body)
+    decision = moderation.classify(ref)
+    flagged = decision.category is not ModerationCategory.SAFE
+
+    if flagged:
+        # Kilit sırası: users → listings (hesap silme / profil düzenleme ile deadlock olmaz).
+        db.refresh(user, with_for_update={"of": User, "key_share": True})
+        if user.is_deleted:
+            raise unauthenticated()
 
     listing = _check_member(participation_service.lock_listing(db, listing_id), user)
+
+    if flagged and _has_consecutive_flagged_streak(db, user.id):
+        removed = participation_service.remove_for_moderation(db, listing, user, clock.now())
+        if removed is not None:
+            db.commit()
+            raise ApiError(
+                403,
+                "REMOVED_FOR_FLAGGED_MESSAGES",
+                "Removed from activity",
+                "Your message was rejected and you were removed from this activity "
+                "after repeated flagged messages.",
+            )
+        raise ApiError(
+            403,
+            "MESSAGE_REJECTED",
+            "Message rejected",
+            "Your message was rejected after repeated flagged messages.",
+        )
+
+    result = moderation.record(ref, decision)
     created_at = _next_time(db, listing.id, clock.now())
     message = BoardMessage(
         id=message_id,

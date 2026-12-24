@@ -302,6 +302,43 @@ describe('US-23: mesaj panosu', () => {
     expect(screen.queryByText('secret plan')).not.toBeInTheDocument()
   })
 
+  it('üst üste işaretlenen mesajlarda çıkarılma nedenini gösterir ve yoklamayı durdurur', async () => {
+    const reason =
+      'Your message was rejected and you were removed from this activity after repeated flagged messages.'
+    board.add('earlier')
+    await openBoard()
+    board.intercept = (method, path) =>
+      method === 'POST' && path.endsWith('/messages')
+        ? problem(403, 'REMOVED_FOR_FLAGGED_MESSAGES', reason)
+        : undefined
+
+    await write('spam again')
+    await send()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason)
+    expect(screen.queryByText('earlier')).not.toBeInTheDocument()
+    const before = board.calls.length
+    await poll()
+    expect(board.calls).toHaveLength(before)
+  })
+
+  it('organizatörün üst üste işaretlenen mesajı reddedilince pano açık kalır ve uyarı gösterilir', async () => {
+    const reason = 'Your message was rejected after repeated flagged messages.'
+    board.add('earlier')
+    await openBoard()
+    board.intercept = (method, path) =>
+      method === 'POST' && path.endsWith('/messages')
+        ? problem(403, 'MESSAGE_REJECTED', reason)
+        : undefined
+
+    await write('spam again')
+    await send()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason)
+    expect(screen.getByText('earlier')).toBeInTheDocument()
+    expect(screen.getByLabelText('Write a message')).toHaveValue('spam again')
+  })
+
   it('olmayan ilanda sunucunun mesajını gösterir', async () => {
     board.intercept = (_method, path) =>
       path.startsWith('/listings') ? problem(404, 'NOT_FOUND', 'This listing does not exist.') : undefined

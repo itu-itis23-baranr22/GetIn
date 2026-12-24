@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { apiFetch } from './client';
 import type {
   VerifiedStudentBadge,
@@ -12,6 +13,7 @@ import type {
   JoinRequestStatus,
   ListingDetail,
   ListingPage,
+  NotificationGroup,
   NotificationPage,
   ParticipantList,
   LoginRequest,
@@ -29,6 +31,7 @@ import type {
 } from './types';
 import type { ListingDraft } from '../listing-draft';
 import type { ListingInput } from '../listing-form';
+import { withGroups } from '../notification-groups';
 
 /**
  * Mobilin kullandığı uçlar. Backend: app/api/routers/{auth,users,listings,participation,ratings}.py.
@@ -62,6 +65,18 @@ export function getMe(): Promise<CurrentUser> {
 
 export function updateMe(data: UpdateProfileRequest): Promise<CurrentUser> {
   return apiFetch<CurrentUser>('/users/me', { method: 'PATCH', body: JSON.stringify(data) });
+}
+
+/** Cihazdan seçilen fotoğrafı yükler (FR-04); kaldırmak için `deletePhoto`. */
+export function uploadPhoto(uri: string): Promise<CurrentUser> {
+  const body = new FormData();
+  // Expo'nun fetch'i `{ uri }` parçasını desteklemez; dosya expo-file-system File ile verilir.
+  body.append('file', new File(uri) as unknown as Blob);
+  return apiFetch<CurrentUser>('/users/me/photo', { method: 'PUT', body });
+}
+
+export function deletePhoto(): Promise<void> {
+  return apiFetch<void>('/users/me/photo', { method: 'DELETE' });
 }
 
 /** Hesabı siler (US-06; FR-06). Onay için şu anki şifre gerekir; yanlışsa 422 `password` alan hatası.
@@ -247,14 +262,17 @@ export function deletePushToken(token: string): Promise<void> {
   return apiFetch(`/users/me/push-tokens/${encodeURIComponent(token)}`, { method: 'DELETE' });
 }
 
-export function getNotifications(): Promise<NotificationPage> {
-  return apiFetch<NotificationPage>('/notifications?page=1&pageSize=50');
+/** `group` verilmezse tüm sekmelerin bildirimleri. */
+export async function getNotifications(group?: NotificationGroup): Promise<NotificationPage> {
+  const query = `${group ? `group=${group}&` : ''}page=1&pageSize=50`;
+  return withGroups(await apiFetch(`/notifications?${query}`), group);
 }
 
 export function markNotificationRead(notificationId: string): Promise<void> {
   return apiFetch<void>(`/notifications/${id(notificationId)}/read`, { method: 'POST' });
 }
 
+/** Tüm sekmelerdeki bildirimler; tek bir sekme için `markNotificationRead` kullanılır. */
 export function markAllNotificationsRead(): Promise<void> {
   return apiFetch<void>('/notifications/read-all', { method: 'POST' });
 }

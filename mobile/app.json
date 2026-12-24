@@ -21,6 +21,14 @@
         {
           "locationWhenInUsePermission": "GetIn uses your location to show activities near you and how far away they are."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GetIn uses the photo you choose as your profile photo.",
+          "cameraPermission": "GetIn uses the camera to take your profile photo.",
+          "microphonePermission": false
+        }
       ]
     ],
     "extra": {

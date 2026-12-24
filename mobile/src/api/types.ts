@@ -108,6 +108,10 @@ export type ListingSummary = {
   /** İlçe merkezine, tam km; istekte konum verilmediyse null. */
   distanceKm: number | null;
   capacity: number;
+  /** En az katılımcı, organizatör dahil (#171); null ya da yoksa sınır yok. */
+  minParticipants?: number | null;
+  /** Organizatör + onaylı katılımcılar (#171). */
+  participantCount?: number;
   placesLeft: number;
   waitlistOnly: boolean;
   difficulty: Difficulty;
@@ -139,6 +143,7 @@ export type ListingDetail = ListingSummary & {
   createdAt: string;
   updatedAt: string;
   cancelledAt: string | null;
+  cancelReason?: string | null;
 };
 
 export type JoinRequestStatus =
@@ -181,7 +186,13 @@ export type BoardMessage = {
   /** Silinmişse ya da bakan kullanıcıdan gizliyse (incelemede, kaldırılmış) null. */
   body: string | null;
   moderationStatus: 'visible' | 'under_review' | 'removed';
+  /** Silinen mesajın gövdesi null'dur. */
   deleted: boolean;
+  /** Silen; panoda izi gösterilir (US-37). Silinmişken null ise mesaj listeden çıkarılır. */
+  deletedBy: 'author' | 'organizer' | null;
+  /** Bakan kullanıcının silme hakkı ve son anı; süre sınırı yoksa null (#164). Eski sunucu göndermez. */
+  canDelete?: boolean;
+  deletableUntil?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -206,12 +217,17 @@ export type AppNotification = {
   createdAt: string;
 };
 
+/** Bildirim ekranının sekmeleri (backend: NotificationGroup). */
+export type NotificationGroup = 'messages' | 'requests' | 'activities' | 'ratings' | 'account';
+
 export type NotificationPage = {
   page: number;
   pageSize: number;
   totalItems: number;
   /** Sayfadan bağımsız, tüm okunmamışlar. */
   unreadCount: number;
+  /** Sekme başına okunmamışlar; seçili sekmeden bağımsız. Eski bir sunucuda gelmez. */
+  unreadByGroup: Record<NotificationGroup, number>;
   items: AppNotification[];
 };
 

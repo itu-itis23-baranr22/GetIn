@@ -19,6 +19,9 @@ jest.mock('react-native-maps', () => {
 
 jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3, High: 4 },
+  // Varsayılan: izin zaten verilmiş, uyarı penceresi açılmaz (bkz. location.test.tsx).
+  getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', canAskAgain: true })),
+  hasServicesEnabledAsync: jest.fn(async () => true),
   requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
   getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: 41.0151, longitude: 28.9795 } })),
 }));
@@ -42,4 +45,33 @@ jest.mock('expo-notifications', () => {
     requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
     getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: 'ExponentPushToken[test-device]' })),
   };
+});
+
+jest.mock('expo-file-system', () => ({
+  File: class {
+    uri;
+    constructor(path: string) {
+      this.uri = path;
+    }
+    // Testteki FormData (Node) dosya yerine metin saklar.
+    toString() {
+      return this.uri;
+    }
+  },
+}));
+
+// Profil fotoğrafı: galeri, kamera ve küçültme native modüllerdir; varsayılan olarak bir fotoğraf seçilir.
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+  launchCameraAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///camera.jpg', width: 1200, height: 1200 }] })),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///photo.jpg', width: 1200, height: 1200 }] })),
+}));
+
+jest.mock('expo-image-manipulator', () => {
+  const context: Record<string, jest.Mock> = {
+    crop: jest.fn(() => context),
+    resize: jest.fn(() => context),
+    renderAsync: jest.fn(async () => ({ saveAsync: async () => ({ uri: 'file:///small.jpg', width: 512, height: 512 }) })),
+  };
+  return { __context: context, SaveFormat: { JPEG: 'jpeg' }, ImageManipulator: { manipulate: jest.fn(() => context) } };
 });

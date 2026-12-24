@@ -96,7 +96,7 @@ describe('NotificationsPage', () => {
       { [`POST /notifications/${N1}/read`]: () => new Response(null, { status: 204 }) },
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark “Request approved” as read' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as read: Request approved' }))
 
     expect(await screen.findByText('You are all caught up.')).toBeInTheDocument()
     expect(posts(fetchMock)).toEqual([expect.stringContaining(`/notifications/${N1}/read`)])
@@ -131,10 +131,25 @@ describe('NotificationsPage', () => {
     expect(posts(fetchMock)).toEqual([expect.stringContaining(`/notifications/${N1}/read`)])
   })
 
-  it('ilana bağlı olmayan bildirimde bağlantı yoktur', async () => {
+  it.each([
+    ['membership_request_received', 'Review request'],
+    ['club_request_decided', 'View club'],
+  ] as const)('US-34-S2: %s bildirimi kulüp sayfasına bağlanır ve okundu sayılır', async (type, label) => {
+    const { fetchMock, router } = await open(
+      [page([notification({ type, target: { listingId: null, clubId: N2, joinRequestId: null } })], 1)],
+      { [`POST /notifications/${N1}/read`]: () => new Response(null, { status: 204 }) },
+    )
+
+    await userEvent.click(await screen.findByRole('link', { name: label }))
+
+    expect(router.state.location.pathname).toBe(`/clubs/${N2}`)
+    expect(posts(fetchMock)).toEqual([expect.stringContaining(`/notifications/${N1}/read`)])
+  })
+
+  it('hedefi olmayan bildirimde bağlantı yoktur', async () => {
     await open([page([notification({ target: { listingId: null, clubId: null, joinRequestId: null } })], 1)])
     await screen.findByText('Request approved')
-    expect(screen.queryByRole('link', { name: 'View listing' })).not.toBeInTheDocument()
+    expect(within(card('Request approved')).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('"Unread" filtresi yalnızca okunmamışları ister', async () => {
@@ -168,7 +183,7 @@ describe('NotificationsPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Mark all as read' }))
     expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Mark “Request approved” as read' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Mark as read: Request approved' })).toBeDisabled()
     await act(async () => answer(new Response(null, { status: 204 })))
 
     expect(posts(fetchMock)).toHaveLength(1)
@@ -179,7 +194,7 @@ describe('NotificationsPage', () => {
       [`POST /notifications/${N1}/read`]: problem(404, 'NOT_FOUND', 'This notification does not exist.'),
     })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark “Request approved” as read' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as read: Request approved' }))
 
     expect(await screen.findByText('This notification does not exist.')).toBeInTheDocument()
   })
@@ -238,15 +253,15 @@ describe('NotificationsPage: gruplar (#165)', () => {
     await screen.findByText('Request approved')
 
     expect(within(tabs()).getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'All5',
-      'Requests2',
+      'All 5 unread',
+      'Requests 2 unread',
       'Activities',
-      'Messages3',
+      'Messages 3 unread',
       'Ratings',
       'Account & moderation',
     ])
-    expect(tab('All, 5 unread')).toHaveAttribute('aria-pressed', 'true')
-    expect(tab('Messages, 3 unread')).toBeInTheDocument()
+    expect(tab('All 5 unread')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Messages 3 unread')).toBeInTheDocument()
     expect(tab('Ratings')).toBeInTheDocument()
   })
 

@@ -594,6 +594,28 @@ def remove(db: Session, request_id: uuid.UUID, user: User, reason: str | None) -
     return request
 
 
+def remove_for_moderation(
+    db: Session, listing: Listing, user: User, now: datetime
+) -> JoinRequest | None:
+    """Üst üste işaretlenen pano mesajlarında onaylı katılımcıyı etkinlikten çıkarır.
+
+    İlan satırı çağıran tarafından zaten kilitlenmiş olmalıdır; commit çağırana aittir.
+    Organizatör kendi etkinliğinden çıkarılmaz (`None` döner). Başlamamış etkinlikte boşalan
+    yer bekleme listesine teklif edilir.
+    """
+    if listing.organizer_id == user.id:
+        return None
+    request = request_of(listing, user)
+    if request is None or request.status is not S.APPROVED:
+        return None
+    _set_status(request, S.REMOVED, now)
+    request.decided_at = now
+    request.reason = "Removed automatically after repeated flagged messages."
+    notices.participant_removed_for_moderation(db, listing, request)
+    refresh(listing, now)
+    return request
+
+
 def _is_last_minute(request: JoinRequest, listing: Listing, now: datetime) -> bool:
     """FR-26: 24 saatten az kala ayrılmak son dakika iptalidir; iki istisna vardır."""
     if listing.start_time - now >= LAST_MINUTE_WINDOW:

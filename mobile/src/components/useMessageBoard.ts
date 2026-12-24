@@ -17,11 +17,20 @@ const CHANGE_OVERLAP_MS = 5_000;
 export type BoardState =
   | { phase: 'loading' }
   | { phase: 'failed'; error: string }
-  | { phase: 'denied' }
+  | { phase: 'denied'; reason?: string }
   | { phase: 'ready'; messages: BoardMessage[]; pollError: string | null };
 
 function overlap(syncedAt: string): string {
   return new Date(Date.parse(syncedAt) - CHANGE_OVERLAP_MS).toISOString();
+}
+
+/**
+ * Silmeden hemen sonra, sunucudaki değer yoklamayla gelene kadar gösterilen iz
+ * (backend: board_service.deletion_trace).
+ */
+function traceOf(message: BoardMessage, viewerId: string): BoardMessage['deletedBy'] {
+  if (message.moderationStatus !== 'visible') return null;
+  return message.author?.id === viewerId ? 'author' : 'organizer';
 }
 
 /** Aynı offset'li ISO metinleri (mikrosaniyeli) metin olarak doğru sıralanır; Date yalnızca ms tutar. */
@@ -29,11 +38,15 @@ function byCreation(a: BoardMessage, b: BoardMessage): number {
   return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
 }
 
-/** Gelenleri ekler ya da günceller, silinenleri çıkarır. Eski bir yanıt yeni bilgiyi ezmez. */
+/**
+ * Gelenleri ekler ya da günceller, izi gösterilmeyen silinmişleri çıkarır. Eski bir yanıt yeni
+ * bilgiyi ezmez; silme geri alınamadığı için silinmiş bir mesaj da geri gelmez.
+ */
 function merge(current: BoardMessage[], incoming: BoardMessage[], removedIds: ReadonlySet<string>): BoardMessage[] {
   const byId = new Map(current.map((message) => [message.id, message]));
   for (const message of incoming) {
     const known = byId.get(message.id);
+    if (known?.deleted && !message.deleted) continue;
     if (!known || known.updatedAt <= message.updatedAt) byId.set(message.id, message);
   }
   return [...byId.values()].filter((message) => !removedIds.has(message.id)).sort(byCreation);
@@ -43,14 +56,16 @@ function merge(current: BoardMessage[], incoming: BoardMessage[], removedIds: Re
  * Bir ilanın mesaj panosu (FR-30 – FR-32): ilk yükleme, yoklama, gönderme ve silme. Uygulama arka
  * plandayken yoklama durur, öne gelince hemen yenilenir. Web karşılığı: web/src/hooks/useMessageBoard.ts.
  */
-export function useMessageBoard(listingId: string) {
+export function useMessageBoard(listingId: string, viewerId: string) {
   const [state, setState] = useState<BoardState>({ phase: 'loading' });
   const pollerRef = useRef<{ refresh: () => void; stop: () => void } | null>(null);
-  // Silinen mesajlar: silmeden önce başlamış bir yoklamanın yanıtı onları geri getirmesin.
+  // İzi gösterilmeyen silinmiş mesajlar: silmeden önce başlamış bir yoklamanın yanıtı onları geri getirmesin.
   const removedIdsRef = useRef(new Set<string>());
 
   const apply = useCallback((incoming: BoardMessage[], options: { onlyKnown?: boolean } = {}) => {
-    for (const message of incoming) if (message.deleted) removedIdsRef.current.add(message.id);
+    for (const message of incoming) {
+      if (message.deleted && !message.deletedBy) removedIdsRef.current.add(message.id);
+    }
     setState((previous) => {
       if (previous.phase !== 'ready') return previous;
       const known = new Set(previous.messages.map((message) => message.id));
@@ -61,10 +76,18 @@ export function useMessageBoard(listingId: string) {
 
   /** Panoyu kapatan hata (erişim kalktı); kapattıysa true. 401 ve askı AuthProvider'da işlenir. */
   const closeOn = useCallback((error: unknown): boolean => {
-    if (problemCode(error) !== 'BOARD_ACCESS_DENIED') return false;
-    pollerRef.current?.stop();
-    setState({ phase: 'denied' });
-    return true;
+    const code = problemCode(error);
+    if (code === 'BOARD_ACCESS_DENIED') {
+      pollerRef.current?.stop();
+      setState({ phase: 'denied' });
+      return true;
+    }
+    if (code === 'REMOVED_FOR_FLAGGED_MESSAGES') {
+      pollerRef.current?.stop();
+      setState({ phase: 'denied', reason: errorMessage(error) });
+      return true;
+    }
+    return false;
   }, []);
 
   useEffect(() => {
@@ -176,16 +199,18 @@ export function useMessageBoard(listingId: string) {
     }
   }, [listingId, apply, closeOn]);
 
-  /** Mesajı siler; zaten silinmişse (404) yalnızca listeden kaldırır. */
+  /** Mesajı siler; zaten silinmişse (404) yalnızca listeyi günceller. */
   const remove = useCallback(async (message: BoardMessage) => {
     try {
       await deleteMessage(listingId, message.id);
     } catch (error) {
       if (closeOn(error)) return;
+      // Süre bu arada dolmuş: sunucunun açıklaması gösterilir, silme düğmesi kalkar (#164).
+      if (problemCode(error) === 'DELETE_WINDOW_PASSED') apply([{ ...message, canDelete: false }]);
       if (!(error instanceof ApiResponseError && error.status === 404)) throw error;
     }
-    apply([{ ...message, deleted: true }]);
-  }, [listingId, apply, closeOn]);
+    apply([{ ...message, body: null, deleted: true, deletedBy: traceOf(message, viewerId) }]);
+  }, [listingId, viewerId, apply, closeOn]);
 
   return { state, retry, send, remove };
 }

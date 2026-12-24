@@ -67,7 +67,7 @@ function EditForm({ listing }: { listing: ListingDetail }) {
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    const found = validateListing(values);
+    const found = validateListing(values, new Date(), initial);
     setErrors(found);
     setError(null);
     if (Object.keys(found).length > 0) {

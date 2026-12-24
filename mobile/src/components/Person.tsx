@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Trust, UserSummary, VerifiedStudentBadge } from '../api/types';
 import { theme } from '../theme';
+import { Avatar } from './Avatar';
 
 /** Güven puanı etiketi; en az 3 puan sayılana kadar "New member" (FR-35, US-25). */
 export function trustLabel(trust: Pick<Trust, 'score' | 'isNewMember'>): string {
@@ -33,22 +34,26 @@ export function StudentBadge({ badge }: { badge: VerifiedStudentBadge | null }) 
   );
 }
 
-/** Profil bağlantılı ad, öğrenci rozeti ve güven rozeti. */
+/** Fotoğraf, profil bağlantılı ad, öğrenci rozeti ve güven rozeti. */
 export function Person({ user }: { user: UserSummary }) {
   return (
     <View style={styles.person}>
-      <Link href={{ pathname: '/users/[id]', params: { id: user.id } }} style={styles.name}>
-        {user.displayName}
-      </Link>
-      <StudentBadge badge={user.verifiedStudent} />
-      <TrustBadge trust={user.trust} />
+      <Avatar name={user.displayName} photoUrl={user.photoUrl} />
+      <View style={styles.details}>
+        <Link href={{ pathname: '/users/[id]', params: { id: user.id } }} style={styles.name}>
+          {user.displayName}
+        </Link>
+        <StudentBadge badge={user.verifiedStudent} />
+        <TrustBadge trust={user.trust} />
+      </View>
     </View>
   );
 }
 
 const { colors, typography } = theme;
 const styles = StyleSheet.create({
-  person: { gap: 2, flexShrink: 1 },
+  person: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexShrink: 1 },
+  details: { gap: 2, flexShrink: 1 },
   name: { color: colors.foreground, fontSize: 16, fontWeight: '600', textDecorationLine: 'underline' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   trust: { color: colors.muted, fontSize: typography.label },
