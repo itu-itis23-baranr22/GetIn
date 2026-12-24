@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor O as Organizer
+    participant UI as Web / mobile client
+    participant R as Listings router
+    participant X as listing_ai.service
+    participant G as GeminiListingExtractor
+    participant DB as Database
+
+    O->>UI: types a free-text description in the listing form
+    UI->>R: POST /listings/parse-description (text)
+    R->>X: parse_description(db, user, text, extractor)
+    alt no extractor configured
+        X-->>UI: 503 AI_SERVICE_UNAVAILABLE
+    end
+    X->>DB: count today's requests (limit 20), commit
+    alt daily limit reached
+        X-->>UI: 429 DAILY_LIMIT_REACHED, Retry-After
+    end
+    X->>G: extract(text, today, categories)
+    Note over G: the text is sent as data, never as instructions (NFR-17.1)
+    alt service unavailable
+        G-->>X: ExtractionUnavailable
+        X-->>UI: 503 AI_SERVICE_UNAVAILABLE
+    end
+    G-->>X: answer in the response schema
+    X->>X: build_draft keeps only stated fields with valid values
+    X-->>UI: 200 ListingDraft with unfilled_fields
+    UI-->>O: pre-filled form, missing fields marked
+    O->>UI: reviews and publishes (UC-04)

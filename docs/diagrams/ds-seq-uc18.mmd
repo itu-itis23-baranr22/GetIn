@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    actor P as Participant
+    participant UI as Web / mobile client
+    participant R as Reports router
+    participant A as ModerationAdmin
+    participant DB as Database
+
+    P->>UI: Report (listing, message or profile), reason, comment
+    UI->>R: POST /reports (targetType, targetId, reason, comment)
+    R->>A: create_report(db, reporter, target_type, target_id, reason, comment)
+    A->>DB: target exists and is visible to the reporter
+    A->>DB: open report case for this content?
+    alt no open case
+        A->>DB: insert case (kind report, status open)
+    else this user already reported it
+        A-->>UI: 409 ALREADY_EXISTS
+    end
+    A->>DB: insert Report (reporter, reason), commit
+    R-->>UI: 201 report
+    UI-->>P: "Thanks, a moderator will review it"

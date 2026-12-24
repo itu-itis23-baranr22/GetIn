@@ -1,0 +1,126 @@
+classDiagram
+    direction TB
+    class Notification {
+        +UUID id
+        +str type
+        +str title
+        +str body
+        +text() str
+        +datetime read_at
+        +PushStatus push_status
+        +int push_attempts
+        +datetime push_next_attempt_at
+        +str dedup_key
+    }
+    class PushStatus {
+        <<enumeration>>
+        PENDING
+        SENT
+        SKIPPED
+        FAILED
+    }
+    class PushDelivery {
+        +str token_key
+        +PushStatus status
+        +int attempts
+        +datetime next_attempt_at
+        +str ticket_id
+        +datetime receipt_deadline_at
+    }
+    class PushToken {
+        +str token
+        +str platform
+    }
+    class DisabledPushType {
+        +str type
+    }
+    class BoardMessage {
+        +UUID id
+        +str body
+        +str moderation_status
+        +datetime deleted_at
+    }
+    class User
+    class Listing
+    class JoinRequest
+    class NotificationService {
+        <<module>>
+        +notify(db, user_id, type, title, body, actor_id)
+        +send_reminders(db, now)
+        +deliver_pending_pushes(db, sender, now, limit)
+        +list_for_user(db, user_id, unread_only, page, page_size)
+        +mark_read(db, user_id, notification_id)
+        +set_preferences(db, user_id, prefs)
+        +register_token(db, user_id, token, platform)
+    }
+    class BoardService {
+        <<module>>
+        +list_messages(db, listing_id, user, after, limit)
+        +changed_messages(db, listing_id, user, since, limit)
+        +post_message(db, listing_id, user, body, moderation)
+        +delete_message(db, listing_id, message_id, user)
+    }
+    class PushSender {
+        <<interface>>
+        +send(message)
+    }
+    class LoggingPushSender
+    class ExpoPushSender {
+        +send(message) list
+        +get_receipts(ticket_ids) dict
+    }
+    class PushMessage {
+        +list tokens
+        +str title
+        +str body
+        +dict data
+    }
+    class PushTicket {
+        +str ticket_id
+        +str error
+        +bool retryable
+    }
+    class PushReceipt {
+        +bool accepted
+        +str error
+        +bool retryable
+    }
+    class ExpoDelivery {
+        <<module>>
+        +deliver_expo_pushes(db, sender, now, limit)
+    }
+    class Jobs {
+        <<module>>
+        +run_once(push_sender, embedder, embedding_backoff)
+        +background_jobs(app)
+    }
+    Notification "0..*" --> "1" User : recipient
+    Notification "0..*" --> "0..1" User : actor
+    Notification "0..*" --> "0..1" Listing
+    Notification "0..*" --> "0..1" JoinRequest
+    PushToken "0..*" --> "1" User
+    DisabledPushType "0..*" --> "1" User
+    BoardMessage "0..*" --> "1" Listing
+    BoardMessage "0..*" --> "0..1" User : author
+    NotificationService ..> Notification
+    NotificationService ..> PushToken
+    NotificationService ..> DisabledPushType : skips switched-off types
+    NotificationService ..> PushSender : delivers pushes
+    PushSender <|.. LoggingPushSender
+    PushSender <|.. ExpoPushSender
+    PushSender ..> PushMessage : sends
+    ExpoPushSender ..> PushTicket : one per device
+    ExpoPushSender ..> PushReceipt : reads
+    Notification --> PushStatus
+    Notification "1" *-- "0..*" PushDelivery : one per device
+    PushDelivery --> PushStatus
+    NotificationService ..> ExpoDelivery : when the sender is ExpoPushSender
+    ExpoDelivery ..> PushDelivery
+    ExpoDelivery ..> ExpoPushSender : send, get_receipts
+    ExpoDelivery ..> PushToken : deletes DeviceNotRegistered
+    ExpoDelivery ..> DisabledPushType : skips switched-off types
+    BoardService ..> BoardMessage
+    BoardService ..> NotificationService : new_message, message_under_review
+    BoardService ..> ModerationService : checks every message
+    Jobs ..> NotificationService : reminders and pending pushes
+    Jobs ..> ParticipationService : refresh_due_listings

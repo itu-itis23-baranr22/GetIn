@@ -1,0 +1,37 @@
+sequenceDiagram
+    autonumber
+    actor O as Organizer
+    participant UI as Web / mobile client
+    participant R as Listings router
+    participant L as ListingService
+    participant M as ModerationService
+    participant N as NotificationService
+    participant DB as Database
+
+    O->>UI: changes fields of an own listing
+    UI->>R: PATCH /listings/{id} (changed fields)
+    R->>L: update_listing(db, listing_id, user, data, moderation)
+    L->>DB: only the organizer, listing not started (else 403 / 409 LISTING_NOT_EDITABLE)
+    alt capacity below approved participants
+        L-->>UI: 409 CAPACITY_BELOW_PARTICIPANTS
+    end
+    L->>DB: save changes
+    opt text changed
+        L->>M: check(ContentRef)
+        M-->>L: ModerationResult (flagged → under_review)
+    end
+    opt time or place changed
+        L->>N: notify approved participants (FR-27)
+    end
+    L->>DB: commit
+    R-->>UI: 200 listing
+
+    alt cancel instead
+        O->>UI: cancels with a reason
+        UI->>R: POST /listings/{id}/cancel (reason)
+        R->>L: cancel_listing(db, listing_id, user, reason)
+        L->>DB: status cancelled, late_cancellation if start is within 24 h (FR-37.2)
+        L->>N: listing_cancelled to every approved and waiting user
+        L->>DB: commit
+        R-->>UI: 200 lateCancellation, notifiedUsers
+    end

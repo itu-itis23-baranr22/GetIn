@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    actor O as Organizer
+    participant UI as Web / mobile client
+    participant R as Participation router
+    participant P as ParticipationService
+    participant N as NotificationService
+    participant DB as Database
+
+    O->>UI: opens the requests of an own listing
+    UI->>R: GET /listings/{id}/join-requests
+    R->>P: requests_for_listing(db, listing_id, organizer)
+    P-->>UI: 200 requests with message, profile, badges, trust
+
+    O->>UI: approves a request
+    UI->>R: POST /join-requests/{id}/approve
+    R->>P: approve(db, request_id, organizer)
+    P->>DB: lock_listing (SELECT … FOR UPDATE)
+    P->>P: refresh(listing, now)
+    alt request not pending
+        P-->>UI: 409 INVALID_REQUEST_STATE
+    else the last place was taken meanwhile
+        P->>DB: request waitlisted, commit
+        P->>N: request_waitlisted
+        P-->>UI: 409 LISTING_FULL
+    end
+    P->>DB: request approved
+    P->>N: request_approved
+    P->>P: if now full, remaining pending requests move to the waitlist
+    P->>DB: sync listing status, commit
+    R-->>UI: 200 request
+
+    alt reject
+        O->>UI: rejects with an optional reason
+        UI->>R: POST /join-requests/{id}/reject
+        R->>P: reject(db, request_id, organizer, reason)
+        P->>DB: request rejected, commit
+        P->>N: request_rejected
+    end

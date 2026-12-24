@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    actor P as Participant
+    participant UI as Web / mobile client
+    participant R as Users router
+    participant PS as ProfileService
+    participant M as ModerationService
+    participant AS as AccountService
+    participant DB as Database
+
+    P->>UI: edits name, bio, photo, interests
+    UI->>R: PATCH /users/me (changed fields)
+    R->>PS: update_profile(db, user, data, moderation)
+    PS->>DB: validate categories and experience levels
+    alt invalid photo URL or values
+        PS-->>UI: 422 field errors, old values kept
+    end
+    PS->>DB: save profile
+    opt bio changed
+        PS->>M: check(ContentRef of the bio)
+        M-->>PS: ModerationResult
+        alt flagged
+            PS->>DB: bio_status = under_review (hidden from others)
+        end
+    end
+    PS->>DB: commit
+    R-->>UI: 200 current user
+    UI-->>P: updated profile
+
+    alt delete account
+        P->>UI: confirms with password
+        UI->>R: DELETE /users/me (password)
+        R->>AS: delete_account(db, user, password, claims)
+        AS->>AS: verify_password (wrong → 422, nothing changes)
+        AS->>DB: lock user and clubs, cancel upcoming own listings, withdraw requests
+        AS->>DB: clear verification, photo, bio, interests, anonymise e-mail and name, revoke token, commit
+        R-->>UI: 204
+    end

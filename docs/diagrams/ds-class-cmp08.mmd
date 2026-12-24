@@ -1,0 +1,95 @@
+classDiagram
+    direction TB
+    class Club {
+        +UUID id
+        +str name
+        +str name_key
+        +ClubStatus status
+        +datetime decided_at
+    }
+    class ClubStatus {
+        <<enumeration>>
+        PENDING
+        ACTIVE
+        REJECTED
+    }
+    class ClubMember {
+        +ClubRole role
+        +datetime created_at
+    }
+    class ClubRole {
+        <<enumeration>>
+        ADMIN
+        MEMBER
+    }
+    class MembershipRequest {
+        +UUID id
+        +str message
+        +MembershipRequestStatus status
+        +datetime decided_at
+    }
+    class MembershipRequestStatus {
+        <<enumeration>>
+        PENDING
+        ACCEPTED
+        REJECTED
+    }
+    class University
+    class User {
+        +UUID verified_university_id
+    }
+    class Listing {
+        +UUID club_id
+        +Audience audience
+    }
+    class ModerationCaseRecord {
+        +str kind
+    }
+    class ClubService {
+        <<module>>
+        +request_club(db, user, name, university_id, description)
+        +request_membership(db, club_id, user, message)
+        +decide_membership(db, club_id, request_id, user, accept)
+        +set_role(db, club_id, user, member_id, role)
+        +remove_member(db, club_id, user, member_id)
+        +leave(db, club_id, user)
+        +check_can_publish(db, club_id, user, lock)
+        +remove_user(db, user_id, now)
+    }
+    class ModerationAdmin {
+        <<module>>
+        +decide_club_request(db, moderator, club_id, decision, reason)
+    }
+    class ListingService {
+        <<module>>
+    }
+    class ParticipationService {
+        <<module>>
+        +member_club_ids(db, user_id)
+        +withdraw_from_club_events(db, club_id, user_id, now)
+    }
+    class NotificationService {
+        <<module>>
+    }
+    Club "0..*" --> "1" University
+    Club "0..*" --> "0..1" User : requested_by
+    Club "1" *-- "0..*" ClubMember : members
+    ClubMember "0..*" --> "1" User
+    Club "1" *-- "0..*" MembershipRequest
+    MembershipRequest "0..*" --> "1" User
+    Listing "0..*" --> "0..1" Club : official event
+    Club --> ClubStatus
+    ClubMember --> ClubRole
+    MembershipRequest --> MembershipRequestStatus
+    ClubService ..> Club
+    ClubService ..> ClubMember
+    ClubService ..> MembershipRequest
+    ClubService ..> ModerationCaseRecord : club_request case
+    ClubService ..> User : verified_university_id of administrators
+    ClubService ..> ParticipationService : withdraw_from_club_events
+    ClubService ..> NotificationService : membership_requested
+    ModerationAdmin ..> Club : approve or reject
+    ModerationAdmin ..> ClubMember : requester becomes the first admin
+    ModerationAdmin ..> NotificationService : club_request_decided
+    ListingService ..> ClubService : check_can_publish
+    ParticipationService ..> ClubMember : club_members audience

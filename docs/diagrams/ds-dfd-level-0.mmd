@@ -1,0 +1,19 @@
+flowchart LR
+    U["User"]
+    M["Moderator"]
+    AI["AI Language Service<br/>(Gemini)"]
+    EM["Email Service<br/>(Brevo)"]
+    PS["Push Notification Service<br/>(Expo)"]
+    MP["Map Service<br/>(OpenStreetMap)"]
+    P0(("0<br/>GetIn"))
+    U -->|"account data, listings, filters, requests,<br/>decisions, messages, ratings, reports, club requests"| P0
+    P0 -->|"statuses, listings, recommendations, profiles,<br/>notifications, messages, club pages"| U
+    M -->|"case, club and dispute decisions,<br/>suspensions, keywords, domains"| P0
+    P0 -->|"moderation queue, audit log"| M
+    P0 -->|"text"| AI
+    AI -->|"classifications, filled fields,<br/>embeddings"| P0
+    P0 -->|"verification and reset links"| EM
+    P0 -->|"push messages"| PS
+    PS -->|"tickets, receipts"| P0
+    P0 -->|"tile requests"| MP
+    MP -->|"map tiles"| P0

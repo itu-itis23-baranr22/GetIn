@@ -1,0 +1,37 @@
+sequenceDiagram
+    autonumber
+    actor M as Moderator
+    participant UI as Web client (moderation panel)
+    participant R as Moderation router
+    participant A as ModerationAdmin
+    participant N as NotificationService
+    participant DB as Database
+
+    M->>UI: opens the queue
+    UI->>R: GET /moderation/queue (kinds, status)
+    R->>A: queue(db, kinds, status, page, page_size)
+    A-->>UI: 200 cases with content, source and reporters
+    M->>UI: removes or restores an item
+    UI->>R: POST /moderation/cases/{id}/decision (action, reason)
+    R->>A: decide(db, moderator, case_id, action, reason)
+    alt case already closed
+        A-->>UI: 409 INVALID_REQUEST_STATE
+    end
+    A->>DB: apply to the listing, message or bio, close all open cases of it
+    A->>DB: record_action (moderator, action, target, reason) — NFR-20
+    A->>N: notify the author
+    opt suspend or ban the author
+        UI->>R: PUT /moderation/users/{id}/suspension (permanent, until, reason)
+        R->>A: suspend(db, moderator, user_id, permanent, until, reason)
+        A->>DB: set suspended_until / banned_at, sessions_valid_from = now, ban addresses
+    end
+    opt reinstate
+        UI->>R: POST /moderation/users/{id}/reinstatement (reason)
+        R->>A: reinstate(db, moderator, user_id, reason)
+    end
+    opt club request or no-show dispute
+        UI->>R: POST /moderation/club-requests/{id}/decision, /disputes/{id}/decision
+        R->>A: decide_club_request(...) / decide_dispute(...)
+    end
+    A->>DB: commit
+    R-->>UI: 200 decided case

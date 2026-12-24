@@ -1,0 +1,30 @@
+flowchart TB
+    Student["Student / Organizer /<br/>Club administrator"]
+    Mod["Moderator"]
+
+    subgraph System["GetIn — system boundary"]
+        Web["Web client<br/>React + TypeScript (Vercel)"]
+        Mobile["Mobile client<br/>React Native / Expo"]
+        API["Backend API<br/>FastAPI, one process (Render)"]
+        DB[("PostgreSQL 16 + pgvector<br/>(Neon)")]
+    end
+
+    Gemini["Google Gemini API"]
+    Mail["Brevo email API"]
+    Push["Expo Push Service<br/>(FCM / APNs)"]
+    OSM["OpenStreetMap tiles"]
+
+    Student -->|"user actions"| Web
+    Student -->|"user actions"| Mobile
+    Mod -->|"moderation actions"| Web
+    Web -->|"HTTPS REST /api/v1, JWT"| API
+    Mobile -->|"HTTPS REST /api/v1, JWT"| API
+    API -->|"JSON / problem+json"| Web
+    API -->|"JSON / problem+json"| Mobile
+    API <-->|"SQL over TLS"| DB
+    API <-->|"text → class, fields, embeddings"| Gemini
+    API -->|"verification and reset links"| Mail
+    API -->|"push messages ← receipts"| Push
+    Push -->|"notifications"| Mobile
+    Web -->|"tile requests ← tiles"| OSM
+    Mobile -->|"tile requests ← tiles"| OSM

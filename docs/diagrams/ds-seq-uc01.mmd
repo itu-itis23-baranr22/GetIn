@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    actor V as Visitor
+    participant UI as Web / mobile client
+    participant R as Auth router
+    participant S as AuthService
+    participant B as Bans
+    participant DB as Database
+
+    V->>UI: fills the sign-up form
+    UI->>R: POST /auth/register (name, email, password, isAdult, privacyNoticeAccepted)
+    Note over R: RegisterRequest checks password rules, 18+ and privacy consent (422 on failure)
+    R->>S: register(db, data)
+    S->>B: is_email_banned(email)
+    alt banned or already registered
+        S-->>UI: 409 EMAIL_BANNED / EMAIL_ALREADY_REGISTERED
+    end
+    S->>DB: insert user (bcrypt hash, role participant), commit
+    S-->>UI: 201 accessToken, expiresAt, user
+    UI-->>V: signed in
+
+    V->>UI: signs in later
+    UI->>R: POST /auth/login (email, password)
+    R->>S: login(db, data)
+    S->>DB: failed attempts in the last 15 minutes
+    alt 5 or more failures
+        S-->>UI: 429 TOO_MANY_LOGIN_ATTEMPTS, Retry-After
+    end
+    S->>DB: get user, verify_password, record the attempt, commit
+    alt wrong credentials or suspended account
+        S-->>UI: 401 INVALID_CREDENTIALS / 403 ACCOUNT_SUSPENDED
+    end
+    S-->>UI: 200 accessToken (JWT, 24 h)
+    UI-->>V: home page

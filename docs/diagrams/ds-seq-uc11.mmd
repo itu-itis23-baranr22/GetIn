@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    actor P1 as Participant
+    actor W as Waitlisted applicant
+    participant R as Participation router
+    participant P as ParticipationService
+    participant N as NotificationService
+    participant J as Background job
+    participant DB as Database
+
+    P1->>R: POST /join-requests/{id}/withdraw
+    R->>P: withdraw(db, request_id, user)
+    P->>DB: request status withdrawn
+    P->>N: participant_left (to the organizer)
+    P->>P: refresh(listing, now)
+    Note over P: waitlisted users who are suspended now are skipped, they keep their position
+    P->>DB: first waitlisted request becomes offered, offer_expires_at set
+    P->>N: offer_made (to the waitlisted applicant)
+    P->>DB: commit
+    R-->>P1: 200, lastMinuteCancellation flag
+
+    alt the applicant answers in time
+        W->>R: POST /join-requests/{id}/offer/accept
+        R->>P: accept_offer(db, request_id, user)
+        P->>P: refresh(listing, now)
+        P->>DB: status approved, promoted_from_waitlist = true
+        P->>DB: sync listing status, commit
+        R-->>W: 200 request
+    else the applicant declines
+        W->>R: POST /join-requests/{id}/offer/decline
+        R->>P: decline_offer(db, request_id, user)
+        P->>P: refresh(listing, now) offers the place to the next in line
+    else the deadline passes
+        J->>P: refresh_due_listings(db, now)
+        P->>DB: offer becomes expired, no penalty
+        P->>N: offer_expired
+        P->>DB: next waitlisted request becomes offered
+        P->>N: offer_made
+    end

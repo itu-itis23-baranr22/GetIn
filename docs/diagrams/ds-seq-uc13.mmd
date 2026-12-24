@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    actor U as Organizer / approved participant
+    participant UI as Web / mobile client
+    participant R as Board router
+    participant B as BoardService
+    participant M as ModerationService
+    participant N as NotificationService
+    participant DB as Database
+
+    U->>UI: opens the message board
+    UI->>R: GET /listings/{id}/messages
+    R->>B: list_messages(db, listing_id, user, after, limit)
+    alt not organizer or approved participant
+        B-->>UI: 403 BOARD_ACCESS_DENIED
+    end
+    B-->>UI: 200 messages
+    loop every 8 seconds while open
+        UI->>R: GET /listings/{id}/messages?after=…&changedSince=…
+        R->>B: list_messages / changed_messages
+        B-->>UI: new, deleted or re-moderated messages
+    end
+    U->>UI: sends a message
+    UI->>R: POST /listings/{id}/messages (body)
+    R->>B: post_message(db, listing_id, user, body, moderation)
+    B->>DB: insert message (visible)
+    B->>M: check(ContentRef of the message)
+    alt flagged
+        B->>DB: message under_review, hidden from others
+    else visible
+        B->>N: new_message to other members
+    end
+    B->>DB: commit
+    R-->>UI: 201 message
+    opt delete own message
+        UI->>R: DELETE /listings/{id}/messages/{messageId}
+        R->>B: delete_message(db, listing_id, message_id, user)
+    end

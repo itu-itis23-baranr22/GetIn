@@ -1,0 +1,53 @@
+classDiagram
+    direction TB
+    class ListingsRouter {
+        +parse_description(text) ListingDraft
+    }
+    class ListingAiService {
+        <<module listing_ai.service>>
+        +DAILY_PARSE_LIMIT: int = 20
+        +parse_description(db, user, text, extractor) ListingDraft
+        +build_draft(answer, text, now, category_keys) ListingDraft
+        -_count_request(db, user, now) void
+    }
+    class ListingExtractor {
+        <<interface>>
+        +extract(text, today, categories) Answer
+    }
+    class GeminiListingExtractor {
+        +extract(text, today, categories) Answer
+    }
+    class Prompt {
+        <<module listing_ai.prompt>>
+        +build_system_instruction(today, categories) str
+        +build_user_content(text) str
+        +response_schema(category_keys) dict
+    }
+    class CategoryOption {
+        +key: str
+        +name: str
+        +description: str
+    }
+    class ListingDraft {
+        +title: str | None
+        +category_id: UUID | None
+        +description: str | None
+        +start_date: date | None
+        +start_time_of_day: ClockTime | None
+        +duration_minutes: int | None
+        +location_query: str | None
+        +capacity: int | None
+        +difficulty: Difficulty | None
+        +cost: CostOut | None
+        +unfilled_fields: list~DraftField~
+    }
+    class ExtractionUnavailable {
+        <<exception>>
+    }
+    ListingsRouter ..> ListingAiService : calls
+    ListingAiService ..> ListingExtractor : uses
+    ListingExtractor <|.. GeminiListingExtractor
+    GeminiListingExtractor ..> Prompt : builds request
+    GeminiListingExtractor ..> ExtractionUnavailable : raises
+    ListingAiService ..> CategoryOption : passes
+    ListingAiService ..> ListingDraft : returns

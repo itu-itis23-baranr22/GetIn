@@ -1,0 +1,82 @@
+classDiagram
+    direction TB
+    class RecommendationsRouter {
+        <<module>>
+        +get_recommendations(user, db)
+    }
+    class Recommendations {
+        <<module>>
+        +recommend_for(db, user, now, model, use_pgvector)
+    }
+    class RecommendationService {
+        +user_vector(user) Vector
+        +rank(user, eligible) list
+        +recommend(user, candidates, now) RecommendationResult
+    }
+    class UserContext {
+        +interest_category_ids
+        +history
+    }
+    class HistoryItem {
+        +category_id
+        +embedding
+    }
+    class ListingCandidate {
+        +category_id
+        +start_time
+        +embedding
+    }
+    class Eligibility {
+        <<module>>
+        +is_recommendable(listing, user, now)
+    }
+    class RecommendationResult {
+        +status ResultStatus
+        +items
+    }
+    class Embedder {
+        <<interface>>
+        +embed(texts) list
+    }
+    class GeminiEmbedder
+    class ListingEmbeddings {
+        <<module>>
+        +refresh(db, embedder, now, backoff)
+    }
+    class Backoff
+    class ListingEmbedding {
+        +str model
+        +str text_hash
+        +embedding
+    }
+    class CategoryEmbedding {
+        +str model
+        +embedding
+    }
+    class Listing
+    class Category
+    class ParticipationService {
+        <<module>>
+        +joinable_conditions(user, now, club_ids)
+    }
+    class Jobs {
+        <<module>>
+    }
+    RecommendationsRouter ..> Recommendations : recommend_for
+    Recommendations ..> ParticipationService : eligibility in SQL
+    Recommendations ..> RecommendationService : user_vector, rank
+    Recommendations ..> ListingEmbedding : pgvector distance
+    Recommendations ..> CategoryEmbedding : category vectors
+    RecommendationService ..> UserContext : reads
+    UserContext *-- HistoryItem : history
+    RecommendationService ..> ListingCandidate : ranks by cosine similarity
+    RecommendationService ..> Eligibility : recommend filters
+    RecommendationService ..> RecommendationResult : returns
+    ListingEmbedding "0..1" --> "1" Listing
+    CategoryEmbedding "0..1" --> "1" Category
+    Embedder <|.. GeminiEmbedder
+    Jobs ..> ListingEmbeddings : refresh
+    ListingEmbeddings ..> Embedder : missing or outdated vectors
+    ListingEmbeddings ..> ListingEmbedding
+    ListingEmbeddings ..> CategoryEmbedding
+    ListingEmbeddings o-- Backoff : skips rounds after errors

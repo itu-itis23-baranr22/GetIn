@@ -1,0 +1,94 @@
+classDiagram
+    direction TB
+    class User {
+        +UUID id
+        +str email
+        +str display_name
+        +UserRole role
+        +datetime verified_at
+        +datetime sessions_valid_from
+        +datetime suspended_until
+        +datetime banned_at
+    }
+    class UserRole {
+        <<enumeration>>
+        PARTICIPANT
+        MODERATOR
+    }
+    class University {
+        +UUID id
+        +str name
+    }
+    class UniversityDomain {
+        +UUID id
+        +str domain
+    }
+    class StudentVerificationRequest {
+        +str email_hash
+        +str token_hash
+        +datetime expires_at
+        +datetime used_at
+    }
+    class PasswordResetToken {
+        +str token_hash
+        +datetime expires_at
+        +datetime used_at
+    }
+    class RevokedToken {
+        +UUID jti
+        +datetime expires_at
+    }
+    class LoginAttempt {
+        +str email
+        +bool succeeded
+        +datetime attempted_at
+    }
+    class BannedEmail {
+        +str email_hash
+    }
+    class AuthService {
+        <<module>>
+        +register(db, data)
+        +login(db, data)
+        +logout(db, claims)
+    }
+    class VerificationService {
+        <<module>>
+        +request_verification(db, user, email)
+        +confirm_verification(db, token)
+        +add_domain(db, domain, university_id, university_name)
+        +remove_domain(db, domain_id)
+    }
+    class PasswordResetService {
+        <<module>>
+        +request_reset(db, normalized_email)
+        +confirm_reset(db, token, new_password)
+    }
+    class Bans {
+        <<module>>
+        +is_email_banned(db, normalized_email)
+        +ban_addresses(db, user)
+    }
+    class EmailSender {
+        <<interface>>
+        +send(message)
+    }
+    class ConsoleEmailSender
+    User --> UserRole
+    User "0..*" --> "0..1" University : verified_university
+    University "1" *-- "1..*" UniversityDomain : domains
+    StudentVerificationRequest "0..*" --> "1" User
+    StudentVerificationRequest "0..*" --> "1" University
+    PasswordResetToken "0..*" --> "1" User
+    RevokedToken "0..*" --> "1" User
+    AuthService ..> User : creates and loads
+    AuthService ..> RevokedToken : sign-out
+    AuthService ..> LoginAttempt : lock-out count
+    AuthService ..> Bans : checks the address
+    VerificationService ..> StudentVerificationRequest
+    VerificationService ..> UniversityDomain : finds the university
+    PasswordResetService ..> PasswordResetToken
+    Bans ..> BannedEmail
+    EmailSender <|.. ConsoleEmailSender
+    VerificationService ..> EmailSender : builds the message
+    PasswordResetService ..> EmailSender : builds the message
