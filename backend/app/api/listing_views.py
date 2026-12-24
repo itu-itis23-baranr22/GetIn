@@ -18,7 +18,7 @@ from app.schemas.listing import (
     UniversityRef,
     ViewerRelation,
 )
-from app.services import listing_service, min_participants, participation_service
+from app.services import listing_service, min_participants, participation_service, trust_service
 from app.services.geo import distance_km
 
 
@@ -119,4 +119,15 @@ def viewer_relation(listing: Listing, viewer: User | None) -> ViewerRelation:
         role = "applicant"
     else:
         role = "none"
-    return ViewerRelation(role=role, join_request_id=request.id, join_request_status=status)
+    removal_reason = (
+        trust_service.MODERATION_REMOVAL_REASON
+        if status is JoinRequestStatus.REMOVED
+        and request.reason == trust_service.MODERATION_REMOVAL_REASON
+        else None
+    )
+    return ViewerRelation(
+        role=role,
+        join_request_id=request.id,
+        join_request_status=status,
+        removal_reason=removal_reason,
+    )

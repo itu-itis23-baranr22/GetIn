@@ -56,9 +56,14 @@ def test_fourth_consecutive_flagged_message_rejects_removes_participant_and_prom
     assert len(read(client, organizer, item["id"])["items"]) == 3
     assert_problem(client.get(board(item["id"]), headers=ali), 403, "BOARD_ACCESS_DENIED")
 
-    # Katılım isteği `removed` olmuş, yeniden başvuru reddedilir.
+    # Katılım isteği `removed` olmuş; yeniden başvuru reddedilir, moderasyon gerekçesi döner.
     ali_requests = client.get(f"{API}/users/me/join-requests", headers=ali).json()["items"]
     assert ali_requests[0]["status"] == "removed"
+    ali_detail = client.get(f"{API}/listings/{item['id']}", headers=ali).json()
+    assert ali_detail["viewer"]["joinRequestStatus"] == "removed"
+    assert ali_detail["viewer"]["removalReason"] == (
+        "Removed automatically after repeated flagged messages."
+    )
     rejoin = client.post(f"{API}/listings/{item['id']}/join-requests", json={}, headers=ali)
     assert_problem(rejoin, 409, "PREVIOUSLY_REJECTED")
 
@@ -68,6 +73,23 @@ def test_fourth_consecutive_flagged_message_rejects_removes_participant_and_prom
     assert "repeated flagged messages" in ali_notes[0]["body"]
     can_requests = client.get(f"{API}/users/me/join-requests", headers=can).json()["items"]
     assert can_requests[0]["status"] == "offered"
+
+
+def test_organizer_manual_removal_leaves_viewer_removal_reason_empty(client, people):
+    organizer = people.add("Ece")
+    item = new_listing(client, organizer, joinMode="open", capacity=3)
+    ali = people.add("Ali")
+    req = joined(client, ali, item["id"])
+
+    removed = client.post(
+        f"{API}/join-requests/{req['id']}/remove",
+        json={"reason": "No equipment"},
+        headers=organizer,
+    )
+    assert removed.status_code == 200, removed.text
+    detail = client.get(f"{API}/listings/{item['id']}", headers=ali).json()
+    assert detail["viewer"]["joinRequestStatus"] == "removed"
+    assert detail["viewer"]["removalReason"] is None
 
 
 def test_streak_counts_across_different_listings(client, people, session_factory, clock):

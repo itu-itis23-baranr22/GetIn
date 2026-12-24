@@ -123,6 +123,13 @@ function wholeNumber(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : null
 }
 
+function isDecimalNumber(value: string): boolean {
+  const trimmed = value.trim().replace(',', '.')
+  if (!trimmed) return false
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) && !Number.isInteger(parsed)
+}
+
 /** #171: başlangıca bundan az kala en az katılımcı sayısı konamaz ve değiştirilemez. */
 export const MIN_PARTICIPANTS_LOCK_MS = 3 * 60 * 60 * 1000
 
@@ -178,17 +185,23 @@ export function validateListing(
     errors.start = 'The start time must be in the future.'
   }
   const duration = wholeNumber(values.durationMinutes)
-  if (duration === null || duration < DURATION_MIN || duration > DURATION_MAX) {
+  if (isDecimalNumber(values.durationMinutes)) {
+    errors.durationMinutes = `Duration must be a whole number of minutes (${DURATION_MIN}–${DURATION_MAX}).`
+  } else if (duration === null || duration < DURATION_MIN || duration > DURATION_MAX) {
     errors.durationMinutes = `Duration must be ${DURATION_MIN}–${DURATION_MAX} minutes.`
   }
   const capacity = wholeNumber(values.capacity)
-  if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
+  if (isDecimalNumber(values.capacity)) {
+    errors.capacity = `Capacity must be a whole number of people (${CAPACITY_MIN}–${CAPACITY_MAX}, including you).`
+  } else if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
     errors.capacity = `Capacity must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`
   }
   const minimumText = values.minParticipants.trim()
   if (minimumText !== '') {
     const minimum = wholeNumber(minimumText)
-    if (minimum === null || minimum < CAPACITY_MIN || minimum > CAPACITY_MAX) {
+    if (isDecimalNumber(minimumText)) {
+      errors.minParticipants = `Minimum must be a whole number of people (${CAPACITY_MIN}–${CAPACITY_MAX}, including you).`
+    } else if (minimum === null || minimum < CAPACITY_MIN || minimum > CAPACITY_MAX) {
       errors.minParticipants = `Minimum must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`
     } else if (capacity !== null && !errors.capacity && minimum > capacity) {
       errors.minParticipants = 'The minimum number of participants cannot be higher than the capacity.'

@@ -17,7 +17,7 @@ const PAGE_SIZE = 100
 const MAX_PAGES = 50
 
 export type ActivityRole = 'organizer' | 'participant'
-export type ActivitySection = 'upcoming' | 'past'
+export type ActivitySection = 'upcoming' | 'past' | 'cancelled'
 export type ActivityFilter = 'all' | 'joined' | 'organized'
 
 export interface Activity {
@@ -36,16 +36,20 @@ export interface Activity {
 export interface MyActivities {
   upcoming: Activity[]
   past: Activity[]
+  cancelled: Activity[]
 }
 
 // Bölüm ilan durumuna göre belirlenir. `upcomingOnly=true` başlamış etkinlikleri dışarıda
-// bıraktığı için kullanılmaz; "started" da yaklaşan bölümünde kalır. Taslaklar gösterilmez.
+// bıraktığı için kullanılmaz; "started" da yaklaşan bölümünde kalır. İptal edilenler gelecek
+// tarihli olabileceğinden "Past" altında değil ayrı "Cancelled" bölümünde gösterilir. Taslaklar gösterilmez.
 const UPCOMING: readonly ListingStatus[] = ['under_review', 'open', 'full', 'started']
-const PAST: readonly ListingStatus[] = ['completed', 'cancelled']
+const PAST: readonly ListingStatus[] = ['completed']
+const CANCELLED: readonly ListingStatus[] = ['cancelled']
 
 export function sectionOf(status: ListingStatus): ActivitySection | null {
   if (UPCOMING.includes(status)) return 'upcoming'
   if (PAST.includes(status)) return 'past'
+  if (CANCELLED.includes(status)) return 'cancelled'
   return null
 }
 
@@ -129,6 +133,9 @@ export function buildActivities(listings: ListingSummary[], requests: JoinReques
       .sort((a, b) => time(a) - time(b)),
     past: all
       .filter((activity) => sectionOf(activity.listingStatus) === 'past')
+      .sort((a, b) => time(b) - time(a)),
+    cancelled: all
+      .filter((activity) => sectionOf(activity.listingStatus) === 'cancelled')
       .sort((a, b) => time(b) - time(a)),
   }
 }

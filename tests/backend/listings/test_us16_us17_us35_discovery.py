@@ -465,12 +465,25 @@ def test_us35_s1_dotted_and_dotless_i_match(client, add, keyword, title):
         ("Çığır Öğle", "ÇIĞIR ÖĞLE"),
         ("DAĞ", "dağ"),
         ("şölen", "ŞÖLEN"),
+        ("Kadıköy yürüyüşü", "kadikoy"),
+        ("SATRANÇ gecesi", "satranc"),
+        ("BİSİKLET turu", "bisiklet"),
+        ("Işıklı Çığır Öğle Şöleni", "isikli cigir ogle soleni"),
     ],
 )
 def test_us35_s1_turkish_letters_are_case_insensitive(client, add, title, keyword):
     add(title)
 
     assert titles(client, q=keyword) == [title]
+
+
+def test_us35_s1_ascii_search_matches_public_district_but_not_exact_address(client, add):
+    add("Sahil yürüyüşü", location=MODA, days=1)
+    add("Orman turu", location=BELGRAD, days=2)
+
+    assert titles(client, q="kadikoy") == ["Sahil yürüyüşü"]
+    assert titles(client, q="sariyer") == ["Orman turu"]
+    assert titles(client, q="neset suyu") == []
 
 
 @pytest.mark.parametrize("keyword", ["%", "_", "\\", "/", "100%", "a_b"])

@@ -149,6 +149,22 @@ describe('participant', () => {
     expect(await screen.findByText('The deadline of this offer passed.')).toBeVisible();
     expect(await screen.findByText('Your earlier request or offer expired.')).toBeVisible();
   });
+
+  it('distinguishes automatic moderation removal from organizer removal', async () => {
+    fakeApi({
+      ...me200,
+      [`GET ${listingPath}`]: open({
+        joinRequestId: requestId,
+        joinRequestStatus: 'removed',
+        removalReason: 'Removed after repeated flagged messages.',
+      }),
+    });
+    await openActivity();
+    expect(
+      screen.getByText('You were removed from this activity after repeated flagged messages.'),
+    ).toBeVisible();
+    expect(screen.queryByText('The organizer removed you from this activity.')).toBeNull();
+  });
 });
 
 describe('organizer', () => {
