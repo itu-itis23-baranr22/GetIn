@@ -152,9 +152,12 @@ export default function Navbar() {
                 {unread !== null && unread > 0 && (
                   <>
                     {' '}
-                    {/* Düğme turuncuyken rozet ters renge döner, yoksa zeminde kaybolur. */}
+                    {/* Düğme turuncuyken rozet ters renge döner, yoksa zeminde kaybolur. `key`: sayı
+                        değişince rozet yeniden belirir; dar ekranda menü her açıldığında oynamasın
+                        diye yalnızca `lg` ve üstünde. */}
                     <span
-                      className={`rounded-full px-1.5 text-xs ${
+                      key={unread}
+                      className={`rounded-full lg:animate-pop px-1.5 text-xs ${
                         onNotifications
                           ? 'bg-primary-foreground text-primary'
                           : 'bg-primary text-primary-foreground'

@@ -13,16 +13,17 @@ export default function HomePage() {
           {notice}
         </p>
       )}
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-secondary">
+      {/* Başlık önce, açıklama ve düğmeler hemen ardından girer. */}
+      <p className="animate-hero text-xs font-bold uppercase tracking-[0.16em] text-secondary">
         On campus this week
       </p>
-      <h1 className="max-w-[16ch] font-display text-5xl leading-[1.02] font-bold tracking-tight md:text-7xl">
+      <h1 className="max-w-[16ch] animate-hero font-display text-5xl leading-[1.02] font-bold tracking-tight md:text-7xl">
         Don't do it alone, do it <em className="text-primary">together</em>.
       </h1>
-      <p className="max-w-xl text-lg text-muted-foreground">
+      <p className="max-w-xl animate-hero text-lg text-muted-foreground [animation-delay:80ms]">
         Meet university students who share your interests, post listings and join activities.
       </p>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex animate-hero flex-wrap gap-3 [animation-delay:140ms]">
         {status === 'anonymous' && (
           <>
             <Button asChild size="lg">

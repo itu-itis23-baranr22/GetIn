@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -105,6 +106,7 @@ export default function ListingAutofill({ onDraft, onStart }: ListingAutofillPro
           {length} / {PARSE_TEXT_MAX} characters
         </p>
         <Button type="submit" disabled={busy}>
+          {busy && <LoaderCircle aria-hidden className="motion-safe:animate-spin" />}
           {busy ? 'Filling the form…' : 'Fill the form'}
         </Button>
       </div>
