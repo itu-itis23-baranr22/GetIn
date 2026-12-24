@@ -16,7 +16,19 @@ export function randomEmail(): string {
 }
 
 /** Üst menüdeki bağlantı (sayfadaki benzer adlı bağlantılarla karışmasın). */
+const menuReady = new WeakSet<Page>()
+export function openMenuOnPhone(page: Page) {
+  if (menuReady.has(page)) return
+  menuReady.add(page)
+  void page.addLocatorHandler(
+    page.getByRole('button', { name: 'Open navigation menu' }),
+    async (button) => { await button.click() },
+    { noWaitAfter: true },
+  )
+}
+
 export function navLink(page: Page, name: string) {
+  openMenuOnPhone(page)
   return page
     .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name, exact: true })
