@@ -46,9 +46,11 @@ marked TBD.
       participants), #173 (faster sign-in), #139 (E2E fixes of Sprint 4), and #157 once it is
       merged (not merged on 24 Dec). The steps in section 3 that use these features
       need this release.
-- [ ] After the release: migrations up to `0018_min_participants` ran on Render start
-      (`/health/db` OK), and `python tests/smoke/smoke.py` passes against live.
-- [ ] After the release: `python tests/smoke/smoke.py` passes against live.
+- [ ] After the release: migrations ran on Render start up to `0018_min_participants` (up to
+      `0020_user_photos` if #170 and #167 are merged), `/health/db` is OK, and
+      `python tests/smoke/smoke.py` passes against live.
+- [ ] If #167 is merged: `PUBLIC_API_URL` is set on Render; otherwise photo links point to
+      localhost.
 - [ ] Android **preview APK** built from the released code (`npx eas-cli build --platform android
       --profile preview`) and installed on the demo phone (owner: Hakan).
 
@@ -176,6 +178,8 @@ Render + Vercel + Neon. No clicking.
 - **(new, shown) 18 categories (#161, FR-04):** the interest list now has 18 predefined
   categories, among them Language exchange, Study groups, Cinema and **Other**. Still a fixed
   list, no free text.
+- **(if merged before the release) Profile photo (#167):** E uploads a JPG or PNG file and it
+  appears on the profile. Backend only on 24 Dec; show it only if the web form is merged too.
 - **Requirements:** FR-04, FR-53.1.
 
 ### Step 3 — Recommendations (Rojhat) · UC-16
@@ -381,4 +385,5 @@ universities/categories exist in option A without extra seeding: TBD (check in r
 10. Test numbers after the release; Android M-01…M-08; final link to the test report.
 11. Backup video (who records, where stored); hotspot owner.
 12. Second organizer account in case of the daily listing limit.
-13. Whether #170 (case board) is merged before the release, and its web screen.
+13. Whether #170 (case board) and #167 (photo upload) are merged before the release, and their
+    web screens.
