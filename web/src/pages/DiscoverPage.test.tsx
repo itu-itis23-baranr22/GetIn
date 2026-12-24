@@ -600,10 +600,23 @@ describe('US-17: harita', () => {
 
 describe('navbar', () => {
   it('"Discover" bağlantısı keşif sayfasını açar', async () => {
-    fakeApi()
+    startSignedIn()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input).replace(API_URL, 'http://api'))
+        const path = url.pathname.replace(API_PREFIX, '')
+        if (path === '/users/me') return jsonResponse(USER)
+        if (path === '/notifications') return jsonResponse({ page: 1, pageSize: 1, totalItems: 0, unreadCount: 0, items: [] })
+        if (path === '/categories') return jsonResponse(CATEGORIES)
+        if (path === '/listings') return page([FOREST, FULL])
+        if (path === '/recommendations') return jsonResponse({ basis: 'interests', items: [] })
+        throw new Error(`Beklenmeyen istek: ${path}`)
+      }),
+    )
     renderApp('/')
 
-    await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Discover' }))
 
     expect(await screen.findByRole('heading', { name: 'Find your next activity' })).toBeInTheDocument()
   })
