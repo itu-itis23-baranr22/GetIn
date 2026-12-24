@@ -206,9 +206,13 @@ export type MessageList = {
 
 // ───────── bildirimler (app/schemas/notification.py) ─────────
 
+export type NotificationGroup = 'requests' | 'activities' | 'messages' | 'ratings' | 'account';
+
 export type AppNotification = {
   id: string;
   type: string;
+  /** Bildirimin grubu (#165). */
+  group: NotificationGroup;
   title: string;
   body: string;
   target: { listingId: string | null; clubId: string | null; joinRequestId: string | null };
@@ -222,6 +226,8 @@ export type NotificationPage = {
   totalItems: number;
   /** Sayfadan bağımsız, tüm okunmamışlar. */
   unreadCount: number;
+  /** Grup başına okunmamışlar (#165); filtreden bağımsız. */
+  unreadByGroup?: Partial<Record<NotificationGroup, number>>;
   items: AppNotification[];
 };
 

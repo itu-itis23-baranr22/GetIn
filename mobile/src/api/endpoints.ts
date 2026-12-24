@@ -12,6 +12,7 @@ import type {
   JoinRequestStatus,
   ListingDetail,
   ListingPage,
+  NotificationGroup,
   NotificationPage,
   ParticipantList,
   LoginRequest,
@@ -247,8 +248,21 @@ export function deletePushToken(token: string): Promise<void> {
   return apiFetch(`/users/me/push-tokens/${encodeURIComponent(token)}`, { method: 'DELETE' });
 }
 
-export function getNotifications(): Promise<NotificationPage> {
-  return apiFetch<NotificationPage>('/notifications?page=1&pageSize=50');
+/** Bildirim grupları ve sekme sırası (#165). */
+export const NOTIFICATION_GROUPS: { value: NotificationGroup; label: string }[] = [
+  { value: 'requests', label: 'Requests' },
+  { value: 'activities', label: 'Activities' },
+  { value: 'messages', label: 'Messages' },
+  { value: 'ratings', label: 'Ratings' },
+  { value: 'account', label: 'Account & moderation' },
+];
+
+export function getNotifications(group?: NotificationGroup): Promise<NotificationPage> {
+  const search = new URLSearchParams();
+  if (group) search.set('group', group);
+  search.set('page', '1');
+  search.set('pageSize', '50');
+  return apiFetch<NotificationPage>(`/notifications?${search.toString()}`);
 }
 
 export function markNotificationRead(notificationId: string): Promise<void> {

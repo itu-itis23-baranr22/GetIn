@@ -212,9 +212,19 @@ describe('organizer', () => {
 });
 
 describe('notifications', () => {
-  const notification = (id: string, readAt: string | null, listing: string | null) => ({
-    id, type: 'join_request_approved', title: `Title ${id}`, body: `Body ${id}`,
+  const notification = (
+    id: string,
+    readAt: string | null,
+    listing: string | null,
+    group: 'requests' | 'activities' | 'messages' | 'ratings' | 'account' = 'requests',
+  ) => ({
+    id, type: group === 'messages' ? 'new_message' : 'join_request_approved', group,
+    title: `Title ${id}`, body: `Body ${id}`,
     target: { listingId: listing, clubId: null, joinRequestId: null }, readAt, createdAt: '2030-01-02T10:00:00+03:00',
+  });
+
+  const unreadByGroup = (overrides: Partial<Record<'requests' | 'activities' | 'messages' | 'ratings' | 'account', number>> = {}) => ({
+    requests: 0, activities: 0, messages: 0, ratings: 0, account: 0, ...overrides,
   });
 
   it('lists notifications, opens the activity and marks everything read (US-22)', async () => {
@@ -224,6 +234,7 @@ describe('notifications', () => {
         status: 200,
         body: {
           page: 1, pageSize: 50, totalItems: 3, unreadCount: 2,
+          unreadByGroup: unreadByGroup({ requests: 2 }),
           items: [notification('n1', null, listingId), notification('n2', null, null), notification('n3', '2030-01-02T11:00:00+03:00', null)],
         },
       },
@@ -233,11 +244,14 @@ describe('notifications', () => {
     });
     await renderRouter('./src/app', { initialUrl: '/notifications' });
     expect(await screen.findByRole('header', { name: '2 unread' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'All, 2 unread', selected: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Requests, 2 unread' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Unread: Title n1' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Title n3' })).toBeVisible();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Mark all as read' }));
     expect(await screen.findByRole('header', { name: 'All read' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Requests' })).toBeVisible();
     expect(backend.callsTo('POST', `${api}/notifications/read-all`)).toHaveLength(1);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Title n1' }));
@@ -250,7 +264,12 @@ describe('notifications', () => {
     const backend = fakeApi({
       ...me200,
       [`GET ${api}/notifications?page=1&pageSize=50`]: {
-        status: 200, body: { page: 1, pageSize: 50, totalItems: 1, unreadCount: 1, items: [notification('n1', null, listingId)] },
+        status: 200,
+        body: {
+          page: 1, pageSize: 50, totalItems: 1, unreadCount: 1,
+          unreadByGroup: unreadByGroup({ requests: 1 }),
+          items: [notification('n1', null, listingId)],
+        },
       },
       [`POST ${api}/notifications/n1/read`]: { status: 204 },
       [`GET ${listingPath}`]: open(),
@@ -259,5 +278,54 @@ describe('notifications', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Unread: Title n1' }));
     expect(screen).toHavePathname(`/activity/${listingId}`);
     expect(backend.callsTo('POST', `${api}/notifications/n1/read`)).toHaveLength(1);
+  });
+
+  it('filters by notification group and keeps per-group unread badges in sync (#165)', async () => {
+    const counts = unreadByGroup({ requests: 1, messages: 2 });
+    const backend = fakeApi({
+      ...me200,
+      [`GET ${api}/notifications?page=1&pageSize=50`]: {
+        status: 200,
+        body: {
+          page: 1, pageSize: 50, totalItems: 2, unreadCount: 3, unreadByGroup: counts,
+          items: [notification('n-req', null, null, 'requests'), notification('n-msg', null, null, 'messages')],
+        },
+      },
+      [`GET ${api}/notifications?group=messages&page=1&pageSize=50`]: {
+        status: 200,
+        body: {
+          page: 1, pageSize: 50, totalItems: 1, unreadCount: 3, unreadByGroup: counts,
+          items: [notification('n-msg', null, null, 'messages')],
+        },
+      },
+      [`GET ${api}/notifications?group=ratings&page=1&pageSize=50`]: {
+        status: 200,
+        body: { page: 1, pageSize: 50, totalItems: 0, unreadCount: 2, unreadByGroup: unreadByGroup({ requests: 1, messages: 1 }), items: [] },
+      },
+      [`POST ${api}/notifications/n-msg/read`]: { status: 204 },
+    });
+
+    await renderRouter('./src/app', { initialUrl: '/notifications' });
+    expect(await screen.findByRole('button', { name: 'All, 3 unread', selected: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Requests, 1 unread' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Messages, 2 unread' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Activities' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ratings' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Account & moderation' })).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Messages, 2 unread' }));
+    expect(await screen.findByRole('button', { name: 'Messages, 2 unread', selected: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Unread: Title n-msg' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Unread: Title n-req' })).toBeNull();
+    expect(backend.callsTo('GET', `${api}/notifications?group=messages&page=1&pageSize=50`)).toHaveLength(1);
+
+    // Reading an unread message decrements both total and Messages group badge.
+    await fireEvent.press(screen.getByRole('button', { name: 'Unread: Title n-msg' }));
+    expect(await screen.findByRole('button', { name: 'Messages, 1 unread', selected: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'All, 2 unread' })).toBeVisible();
+
+    // Switching to an empty group shows the group-specific empty message.
+    await fireEvent.press(screen.getByRole('button', { name: 'Ratings' }));
+    expect(await screen.findByText('No notifications in Ratings yet.')).toBeVisible();
   });
 });
