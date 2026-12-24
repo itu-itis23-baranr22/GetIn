@@ -80,6 +80,20 @@ describe('Navbar (US-22)', () => {
     expect(await within(nav).findByRole('link', { name: 'Sign up' })).not.toHaveAttribute('aria-current')
   })
 
+  // /login navbar'sız tam ekran sayfadır (LoginPage.test); diğer kimlik ekranları navbar'lıdır.
+  it.each(['/register', '/forgot-password'])(
+    '%s ekranında Discover ve Clubs bağlantıları gösterilmez',
+    async (path) => {
+      stubApi({})
+      renderApp(path)
+
+      const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+      expect(await within(nav).findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+      expect(within(nav).queryByRole('link', { name: 'Discover' })).not.toBeInTheDocument()
+      expect(within(nav).queryByRole('link', { name: 'Clubs' })).not.toBeInTheDocument()
+    },
+  )
+
   it('yalnızca md ve üstünde yapışıktır; dar ekranda normal akıştadır', () => {
     stubApi({})
     renderApp('/')

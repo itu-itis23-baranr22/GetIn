@@ -26,9 +26,8 @@ describe('MainLayout atlama bağlantısı (#54)', () => {
         'GET /categories': jsonResponse({ items: [] }),
         'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
       })
-      // Giriş sayfası MainLayout dışında; kayıt sayfası navbar'lı olduğu için oradan başlanır.
-      const router = renderApp('/register')
-      await screen.findByRole('heading', { name: 'Create your account' })
+      const router = renderApp('/')
+      await screen.findByRole('link', { name: 'Join GetIn' })
       scrollTo.mockClear()
 
       await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
@@ -37,7 +36,7 @@ describe('MainLayout atlama bağlantısı (#54)', () => {
 
       scrollTo.mockClear()
       await router.navigate(-1)
-      await screen.findByRole('heading', { name: 'Create your account' })
+      await screen.findByRole('link', { name: 'Join GetIn' })
       expect(scrollTo).not.toHaveBeenCalled()
     } finally {
       scrollTo.mockRestore()

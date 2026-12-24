@@ -11,6 +11,9 @@ function isUnder(path: string, to: string) {
   return path === to || path.startsWith(`${to}/`)
 }
 
+/** Oturumsuz kimlik doğrulama ekranlarında Discover ve Clubs bağlantıları gösterilmez. */
+const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password']
+
 /**
  * Menü düğmesi: bulunulan sayfanınki turuncu (dolu) görünür ve `aria-current="page"` alır,
  * diğerleri sade kalır. `also`, aynı menü öğesine sayılan başka sayfalardır.
@@ -48,6 +51,8 @@ export default function Navbar() {
   const { pathname } = useLocation()
   const unread = useUnreadCount()
   const onNotifications = isUnder(pathname, '/notifications')
+  const hideBrowseLinks =
+    status !== 'authenticated' && AUTH_PAGES.some((path) => isUnder(pathname, path))
   const menuId = useId()
   const toggleRef = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -116,12 +121,16 @@ export default function Navbar() {
               : 'hidden lg:ml-auto lg:flex lg:flex-row lg:flex-nowrap lg:items-center lg:gap-1'
           }
         >
-          <NavItem to="/discover" onSelect={closeMenu}>
-            Discover
-          </NavItem>
-          <NavItem to="/clubs" onSelect={closeMenu}>
-            Clubs
-          </NavItem>
+          {!hideBrowseLinks && (
+            <>
+              <NavItem to="/discover" onSelect={closeMenu}>
+                Discover
+              </NavItem>
+              <NavItem to="/clubs" onSelect={closeMenu}>
+                Clubs
+              </NavItem>
+            </>
+          )}
           {/* Oturum doğrulanırken (loading) yanlış düğmeler görünmesin diye hiçbiri gösterilmez. */}
           {status === 'anonymous' && (
             <>
@@ -154,9 +163,12 @@ export default function Navbar() {
                 {unread !== null && unread > 0 && (
                   <>
                     {' '}
-                    {/* Düğme turuncuyken rozet ters renge döner, yoksa zeminde kaybolur. */}
+                    {/* Düğme turuncuyken rozet ters renge döner, yoksa zeminde kaybolur. `key`: sayı
+                        değişince rozet yeniden belirir; dar ekranda menü her açıldığında oynamasın
+                        diye yalnızca `lg` ve üstünde. */}
                     <span
-                      className={`rounded-full px-1.5 text-xs ${
+                      key={unread}
+                      className={`rounded-full lg:animate-pop px-1.5 text-xs ${
                         onNotifications
                           ? 'bg-primary-foreground text-primary'
                           : 'bg-primary text-primary-foreground'
