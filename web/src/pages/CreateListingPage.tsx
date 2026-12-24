@@ -124,7 +124,7 @@ export default function CreateListingPage() {
         <div
           role="alertdialog"
           aria-labelledby="autofill-confirm"
-          className="grid gap-3 rounded-xl border border-primary/50 bg-primary/10 px-4 py-3 text-sm"
+          className="grid animate-enter gap-3 rounded-xl border border-primary/50 bg-primary/10 px-4 py-3 text-sm"
         >
           <p id="autofill-confirm">
             This replaces what you entered in: {pending.fields.join(', ')}. Replace it?
@@ -141,7 +141,7 @@ export default function CreateListingPage() {
       )}
 
       {summary && (
-        <p role="status" className="rounded-xl border bg-muted px-4 py-3 text-sm">
+        <p role="status" className="animate-enter rounded-xl border bg-muted px-4 py-3 text-sm">
           {summary}
         </p>
       )}
@@ -162,12 +162,12 @@ export default function CreateListingPage() {
       />
 
       {blocker.state === 'blocked' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-background/80 p-4 backdrop-blur-xs">
           <div
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="leave-confirm"
-            className="grid w-full max-w-md gap-4 rounded-card border bg-card p-6 text-card-foreground shadow-lg"
+            className="grid w-full max-w-md animate-modal gap-4 rounded-card border bg-card p-6 text-card-foreground shadow-lg"
           >
             <div className="grid gap-1.5">
               <h2 id="leave-confirm" className="font-display text-lg font-semibold">

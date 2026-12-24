@@ -260,6 +260,26 @@ describe('US-23: mesaj panosu', () => {
     expect(changes!.query.get('changedSince')).not.toBeNull()
   })
 
+  it('yalnızca pano açıldıktan sonra gelen mesajlar belirerek eklenir', async () => {
+    board.add('Please bring water.', ECE)
+    await openBoard()
+    expect(row('Please bring water.')).not.toHaveClass('animate-enter')
+
+    board.add('I will be there.', MERT)
+    await poll()
+    expect(row('I will be there.')).toHaveClass('animate-enter')
+    expect(row('Please bring water.')).not.toHaveClass('animate-enter')
+  })
+
+  it('boş panoya gönderilen ilk mesaj da belirerek eklenir', async () => {
+    await openBoard()
+    await write('See you there!')
+    await send()
+
+    await screen.findByText('See you there!')
+    expect(row('See you there!')).toHaveClass('animate-enter')
+  })
+
   it('kendi mesajım imleci ilerletmez: benden önce yazılan mesaj kaybolmaz', async () => {
     board.add('first')
     await openBoard()

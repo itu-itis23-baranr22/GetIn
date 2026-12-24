@@ -15,6 +15,7 @@ import {
   type BoardMessage,
 } from '@/lib/board-api'
 import { errorMessage, fieldErrorMap, toProblem } from '@/lib/problem'
+import { cn } from '@/lib/utils'
 
 interface MessageBoardProps {
   listingId: string
@@ -57,6 +58,9 @@ function Board({ listingId, listing: pageListing }: MessageBoardProps) {
   // Sunucunun DELETE_WINDOW_PASSED ile reddettiği mesajlar: düğme kalkar, hata mesajı kalır.
   const [windowPassed, setWindowPassed] = useState<ReadonlySet<string>>(() => new Set())
   const loaded = state.phase === 'ready' ? state.messages : null
+  // Pano açılırken yüklenen mesajlar yerinde durur; yalnızca sonradan gelenler belirerek eklenir.
+  const [initialIds, setInitialIds] = useState<ReadonlySet<string> | null>(null)
+  if (loaded && !initialIds) setInitialIds(new Set(loaded.map((message) => message.id)))
 
   // #164: silme süresi sayfa açıkken dolarsa düğme kendiliğinden kalkar. Yoklama (changedSince)
   // süresi dolan mesajı yeniden göndermez; bu yüzden en yakın süre sonuna zamanlayıcı kurulur.
@@ -134,6 +138,7 @@ function Board({ listingId, listing: pageListing }: MessageBoardProps) {
                 message={message}
                 own={message.author?.id === user.id}
                 byOrganizer={message.author?.id === listing.organizer.id}
+                arrived={initialIds !== null && !initialIds.has(message.id)}
                 onDelete={
                   // #164: yetki ve süre sunucudan gelir (canDelete, deletableUntil).
                   isDeletable(message, now) && !windowPassed.has(message.id)
@@ -208,11 +213,13 @@ interface MessageItemProps {
   message: BoardMessage
   own: boolean
   byOrganizer: boolean
+  /** Pano açıldıktan sonra geldi (yoklamayla ya da kendisi gönderdi). */
+  arrived: boolean
   /** Verilmezse kullanıcının silme yetkisi yoktur. */
   onDelete?: (message: BoardMessage) => Promise<void>
 }
 
-function MessageItem({ message, own, byOrganizer, onDelete }: MessageItemProps) {
+function MessageItem({ message, own, byOrganizer, arrived, onDelete }: MessageItemProps) {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = message.author?.displayName ?? 'Deleted user'
@@ -229,7 +236,12 @@ function MessageItem({ message, own, byOrganizer, onDelete }: MessageItemProps) 
   }
 
   return (
-    <li className="grid grid-cols-[auto_1fr_auto] items-start gap-x-4 gap-y-2">
+    <li
+      className={cn(
+        'grid grid-cols-[auto_1fr_auto] items-start gap-x-4 gap-y-2',
+        arrived && 'animate-enter',
+      )}
+    >
       <span
         aria-hidden
         className="grid size-10 place-items-center rounded-full bg-muted text-xs font-bold text-secondary"

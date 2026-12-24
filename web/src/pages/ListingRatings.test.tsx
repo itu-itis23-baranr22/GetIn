@@ -185,7 +185,10 @@ describe('Puanlama (US-24)', () => {
     await userEvent.click(within(stars).getByRole('button', { name: '4 stars' }))
     await userEvent.click(rate)
 
-    expect(await within(panel).findAllByText('✓ Rated')).toHaveLength(2)
+    const rated = await within(panel).findAllByText('✓ Rated')
+    expect(rated).toHaveLength(2)
+    // Yalnızca şimdi puanlanan belirerek girer; zaten puanlı olan yerinde durur.
+    expect(rated.filter((item) => item.classList.contains('animate-enter'))).toHaveLength(1)
     expect(bodyOf(fetchMock, 'POST', `${PATH}/ratings`)).toEqual({ rateeId: GRACE.id, stars: 4 })
   })
 
