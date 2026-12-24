@@ -167,10 +167,15 @@ def test_unknown_listing(client, people):
 
 def test_message_is_limited(client, people):
     item = new_listing(client, people.add("Ece"))
+    ali = people.add("Ali")
 
-    response = join(client, people.add("Ali"), item["id"], "x" * 301)
+    response = join(client, ali, item["id"], "x" * 301)
 
     assert_problem(response, 422, "VALIDATION_FAILED")
+
+    ok = join(client, ali, item["id"], "x" * 300)
+    assert ok.status_code == 201
+    assert ok.json()["message"] == "x" * 300
 
 
 def test_sign_in_required(client, people):

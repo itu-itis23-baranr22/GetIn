@@ -116,6 +116,7 @@ def test_us36_s1_join_mode_must_be_chosen(client, organizer):
         ({"title": "   "}, "title"),
         ({"description": ""}, "description"),
         ({"durationMinutes": 10}, "durationMinutes"),
+        ({"durationMinutes": 14}, "durationMinutes"),
         ({"durationMinutes": 1441}, "durationMinutes"),
         ({"capacity": 101}, "capacity"),
         ({"difficulty": "expert"}, "difficulty"),
