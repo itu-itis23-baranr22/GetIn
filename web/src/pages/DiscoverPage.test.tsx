@@ -472,6 +472,7 @@ describe('US-16: keşif listesi', () => {
     const queries = fakeApi()
     const router = await openDiscover()
     await activities()
+    await openFilters()
 
     const maxCost = screen.getByLabelText('Max cost (₺)')
     await userEvent.type(maxCost, '250')
