@@ -62,6 +62,9 @@ src/
   düğme (`ThemeToggle`, `useTheme`) bunu değiştirir ve seçimi `localStorage`'da (`getin-theme`) saklar.
   `index.html` içindeki küçük script kayıtlı temayı sayfa çizilmeden uygular (titremeyi önler).
 - Başlıklarda Fraunces (serif), gövdede Inter kullanılır (`@fontsource-variable`).
+- **Hareket** de `src/index.css`'teki token'lardan gelir: sonradan beliren kutu `animate-enter`, diyalog
+  `animate-modal`, arkasındaki perde `animate-fade`, rozet `animate-pop`. İşletim sisteminde "hareketi azalt"
+  açıksa hepsi kendiliğinden yalnızca belirmeye döner. Sık yenilenen listelere (keşif, moderasyon) eklemeyin.
 - Yeni shadcn/ui bileşeni eklemek için `components.json` hazırdır: `npx shadcn@latest add <bileşen>`
   (bileşenler `src/components/ui/` altına gelir).
 - Arayüz metinleri İngilizcedir.

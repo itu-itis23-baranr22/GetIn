@@ -288,7 +288,7 @@ function StarPicker({
           aria-label={`${stars} ${stars === 1 ? 'star' : 'stars'}`}
           aria-pressed={value === stars}
           onClick={() => onChange(stars)}
-          className={`text-xl leading-none ${stars <= value ? 'text-primary' : 'text-muted-foreground'} disabled:opacity-50`}
+          className={`text-xl leading-none transition-[color,scale] ease-out motion-safe:active:scale-90 ${stars <= value ? 'text-primary' : 'text-muted-foreground'} disabled:opacity-50`}
         >
           {stars <= value ? '★' : '☆'}
         </button>
@@ -399,7 +399,10 @@ function RatingPanel({ listingId, isOrganizer }: { listingId: string; isOrganize
               <li key={user.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <Person user={user} />
                 {ratedByMe ? (
-                  <span className="text-muted-foreground">✓ Rated</span>
+                  // Yalnızca şimdi puanlanan belirir; sayfa açılırken zaten puanlı olanlar yerinde durur.
+                  <span className={`text-muted-foreground ${stars[user.id] ? 'animate-enter' : ''}`}>
+                    ✓ Rated
+                  </span>
                 ) : (
                   <span className="flex flex-wrap items-center gap-2">
                     <StarPicker

@@ -98,7 +98,7 @@ export default function ReportDialog({ targetType, targetId, triggerLabel }: Rep
           ref={dialogRef}
           aria-labelledby={`${id}-title`}
           onClose={() => setOpen(false)}
-          className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-card border bg-card p-6 text-card-foreground backdrop:bg-black/40"
+          className="m-auto w-[min(32rem,calc(100%-2rem))] animate-modal rounded-card border bg-card p-6 text-card-foreground backdrop:animate-fade backdrop:bg-black/40"
         >
           <h2 id={`${id}-title`} className="font-display text-2xl font-bold">
             Report this {noun}
