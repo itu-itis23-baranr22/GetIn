@@ -108,6 +108,12 @@ export default function DiscoverPage() {
     )
   }
 
+  /** "Use my location" düğmeleri (sayfadaki ve filtre panelindeki): sayfa 1'e döner. */
+  function requestLocation() {
+    if (filters.page > 1) update({})
+    locate()
+  }
+
   function showMap() {
     // US-17-S1: haritayı açınca konum istenir; izin yoksa nokta seçtirilir (US-17-S2).
     update({ view: 'map' })
@@ -153,6 +159,8 @@ export default function DiscoverPage() {
         errors={fieldErrors}
         open={panelOpen}
         onToggle={() => setFiltersOpen(!panelOpen)}
+        onLocate={requestLocation}
+        locating={location === 'locating'}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -178,10 +186,7 @@ export default function DiscoverPage() {
               Centre: {filters.lat!.toFixed(3)}, {filters.lng!.toFixed(3)}
             </span>
           )}
-          <Button variant="outline" size="sm" disabled={location === 'locating'} onClick={() => {
-            if (filters.page > 1) update({})
-            locate()
-          }}>
+          <Button variant="outline" size="sm" disabled={location === 'locating'} onClick={requestLocation}>
             {location === 'locating' ? 'Locating…' : 'Use my location'}
           </Button>
         </div>

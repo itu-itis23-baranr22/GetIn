@@ -1,9 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { LocateFixed, SlidersHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Category } from '@/lib/auth-api'
-import { activeFilterCount, DIFFICULTIES, DISTANCES_KM, type DiscoverFilters } from '@/lib/discover'
+import {
+  DIFFICULTIES,
+  DISTANCES_KM,
+  filterChips,
+  NO_PANEL_FILTERS,
+  type DiscoverFilters,
+} from '@/lib/discover'
 import type { Difficulty } from '@/lib/listings-api'
 import { cn } from '@/lib/utils'
 
@@ -20,6 +26,9 @@ interface FiltersProps {
   /** "Filters" paneli açık mı; sayfada tutulur, böylece metin kutuları yeniden kurulunca kapanmaz. */
   open: boolean
   onToggle: () => void
+  /** Cihaz konumunu ister (mesafe filtresini açar); sayfadaki "Use my location" ile aynı. */
+  onLocate: () => void
+  locating: boolean
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -31,12 +40,22 @@ function FieldError({ message }: { message?: string }) {
  * diğer tüm filtreleri bir panelde toplar. Seçimler hemen uygulanır; arama metni ve en yüksek
  * ücret "Search" ile. Mesafe, bir nokta seçilene kadar kapalıdır (US-17-S2).
  */
-export default function Filters({ filters, categories, onChange, errors, open, onToggle }: FiltersProps) {
+export default function Filters({
+  filters,
+  categories,
+  onChange,
+  errors,
+  open,
+  onToggle,
+  onLocate,
+  locating,
+}: FiltersProps) {
   // Yazılan metin URL'den gelen değerle başlar; sayfa URL'si değişince bileşen yeniden kurulur.
   const [q, setQ] = useState(filters.q)
   const [maxCost, setMaxCost] = useState(filters.maxCost)
   const hasPoint = filters.lat !== null && filters.lng !== null
-  const active = activeFilterCount(filters)
+  const chips = filterChips(filters, categories)
+  const active = chips.length
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -91,8 +110,38 @@ export default function Filters({ filters, categories, onChange, errors, open, o
         <FieldError message={errors.q} />
       </div>
 
+      {chips.length > 0 && (
+        <ul aria-label="Active filters" className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <span className="inline-flex h-8 items-center gap-1 rounded-full border bg-card pr-1 pl-3 text-sm font-medium text-card-foreground">
+                {chip.label}
+                <button
+                  type="button"
+                  aria-label={`Remove filter: ${chip.label}`}
+                  title="Remove filter"
+                  onClick={() => onChange(chip.remove)}
+                  className="grid size-6 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X aria-hidden className="size-3.5" />
+                </button>
+              </span>
+            </li>
+          ))}
+          {chips.length > 1 && (
+            <li>
+              <Button type="button" variant="ghost" size="sm" className="h-8 px-3" onClick={() => onChange(NO_PANEL_FILTERS)}>
+                Clear all
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
+
       <div
         id="discover-filters"
+        role="region"
+        aria-label="Filter options"
         hidden={!open}
         className="grid gap-4 rounded-card border bg-card p-4 md:grid-cols-2 lg:grid-cols-4"
       >
@@ -161,8 +210,21 @@ export default function Filters({ filters, categories, onChange, errors, open, o
           <span id="filter-distance-help" className="text-xs text-muted-foreground">
             {hasPoint
               ? 'Measured from the centre of each district.'
-              : 'Choose your location first (Use my location or click on the map).'}
+              : 'Choose your location first, or click on the map.'}
           </span>
+          {!hasPoint && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="justify-self-start"
+              disabled={locating}
+              onClick={onLocate}
+            >
+              <LocateFixed aria-hidden />
+              {locating ? 'Locating…' : 'Use my location'}
+            </Button>
+          )}
           <FieldError message={errors.radiusKm} />
         </div>
 

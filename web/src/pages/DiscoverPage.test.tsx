@@ -181,6 +181,55 @@ describe('US-16: keşif listesi', () => {
     expect(screen.getByLabelText('Difficulty')).not.toBeVisible()
   })
 
+  it('etkin filtreler arama satırının altında etiket olarak görünür; ✕ ve "Clear all" ile kaldırılır', async () => {
+    const queries = fakeApi()
+    const router = await openDiscover(
+      `/discover?q=hike&category=${HIKING}&from=2026-12-10&to=2026-12-12&difficulty=beginner` +
+        '&maxCost=100&lat=41.01&lng=29.02&radiusKm=10',
+    )
+    await activities()
+
+    // Panel kapalıyken de neyin uygulandığı görünür; Search metni etiket olmaz (kutuda görünüyor).
+    expect(filtersButton()).toHaveAttribute('aria-expanded', 'false')
+    const chips = screen.getByRole('list', { name: 'Active filters' })
+    await waitFor(() =>
+      expect(within(chips).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Hiking',
+        'From 10 Dec 2026',
+        'Until 12 Dec 2026',
+        'Beginner',
+        'Within 10 km',
+        'Up to ₺100',
+        'Clear all',
+      ]),
+    )
+
+    await userEvent.click(within(chips).getByRole('button', { name: 'Remove filter: Beginner' }))
+    await waitFor(() => expect(router.state.location.search).not.toContain('difficulty'))
+    expect(last(queries)).not.toHaveProperty('difficulty')
+    expect(last(queries)).toMatchObject({ q: 'hike', category: HIKING, radiusKm: '10' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Up to ₺100' }))
+    await waitFor(() => expect(router.state.location.search).not.toContain('maxCost'))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    // Search metni ve seçilen nokta kalır; diğer filtreler kalkar ve etiketler kaybolur.
+    await waitFor(() => expect(router.state.location.search).toBe('?q=hike&lat=41.01&lng=29.02'))
+    expect(screen.queryByRole('list', { name: 'Active filters' })).not.toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('hike')
+    expect(filtersButton()).toHaveAccessibleName('Filters')
+  })
+
+  it('tek etkin filtrede yalnızca etiketi görünür ("Clear all" yok)', async () => {
+    fakeApi()
+    await openDiscover('/discover?freeOnly=true')
+    await activities()
+
+    const chips = screen.getByRole('list', { name: 'Active filters' })
+    expect(within(chips).getByText('Free only')).toBeInTheDocument()
+    expect(within(chips).queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument()
+  })
+
   it('kart: başlık bağlantısı, kategori, zaman, ilçe, ücret, organizatör, güven puanı ve rozetler', async () => {
     fakeApi(() =>
       page([
@@ -280,6 +329,27 @@ describe('US-16: keşif listesi', () => {
 
     await waitFor(() => expect(last(queries)).toMatchObject({ lat: '41.01', lng: '29.02', radiusKm: '10' }))
     expect(screen.getByText('Measured from the centre of each district.')).toBeInTheDocument()
+  })
+
+  it('filtre panelindeki "Use my location", mesafe filtresini açar', async () => {
+    stubGeolocation({ lat: 41.04321, lng: 29.00987 })
+    const queries = fakeApi()
+    await openDiscover()
+    await activities()
+    await openFilters()
+
+    const panel = screen.getByRole('region', { name: 'Filter options' })
+    expect(within(panel).getByLabelText('Distance')).toBeDisabled()
+    await userEvent.click(within(panel).getByRole('button', { name: 'Use my location' }))
+
+    await waitFor(() => expect(within(panel).getByLabelText('Distance')).toBeEnabled())
+    expect(last(queries)).toMatchObject({ lat: '41.04321', lng: '29.00987' })
+    // Konum alındıktan sonra paneldeki düğme kalkar; panel açık kalır.
+    expect(within(panel).queryByRole('button', { name: 'Use my location' })).not.toBeInTheDocument()
+    expect(within(panel).getByText('Measured from the centre of each district.')).toBeVisible()
+
+    await userEvent.selectOptions(within(panel).getByLabelText('Distance'), '10')
+    await waitFor(() => expect(last(queries)).toMatchObject({ lat: '41.04321', lng: '29.00987', radiusKm: '10' }))
   })
 
   it('US-16-S4: sonuç yoksa "No activities found" ve filtreleri temizleme seçeneği', async () => {
