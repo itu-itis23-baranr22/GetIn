@@ -37,6 +37,28 @@ describe('apiFetch', () => {
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
   })
 
+  it('FormData gövdesinde JSON Content-Type eklemez; sınırı tarayıcı koyar (#167)', async () => {
+    const fetchMock = mockFetch(200, { id: 1 })
+    const body = new FormData()
+    body.append('file', new File(['x'], 'a.png', { type: 'image/png' }))
+
+    await apiFetch('/users/me/photo', { method: 'PUT', body })
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(init?.body).toBe(body)
+    expect(new Headers(init?.headers).has('Content-Type')).toBe(false)
+    expect(new Headers(init?.headers).get('Accept')).toBe('application/json')
+  })
+
+  it('çağıranın verdiği Content-Type korunur', async () => {
+    const fetchMock = mockFetch(200, {})
+
+    await apiFetch('/items', { method: 'POST', body: 'a=1', headers: { 'Content-Type': 'text/plain' } })
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('text/plain')
+  })
+
   it('boş yanıt gövdesinde undefined döndürür', async () => {
     mockFetch(204)
 

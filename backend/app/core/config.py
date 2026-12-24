@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     access_token_ttl_hours: int = 24
     bcrypt_rounds: int = Field(default=10, ge=4, le=31)
 
+    # API'nin dışarıdan görünen adresi (#167): yüklenen profil fotoğraflarının photoUrl'si bununla
+    # kurulur. Sondaki "/" atılır.
+    public_api_url: str = "http://localhost:8000"
+
     # E-postadaki doğrulama ve şifre sıfırlama linklerinin açılacağı istemci adresi (#29).
     frontend_url: str = "http://localhost:5173"
     # Okul e-postası ve yasaklı adreslerin HMAC anahtarı (FR-56). Değişirse eski kayıtlar
@@ -105,7 +109,13 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + value[len(prefix) :]
         return value
 
+    @field_validator("public_api_url")
+    @classmethod
+    def strip_trailing_slash(cls, value: str) -> str:
+        return value.strip().rstrip("/")
+
     @field_validator(
+        "public_api_url",
         "expo_push_access_token",
         "brevo_api_key",
         "email_from",
