@@ -223,26 +223,32 @@ def test_changes_are_polled_with_changed_since(client, people, clock):
 
 
 def test_moderation_runs_before_the_listing_lock(client, people, monkeypatch):
-    """Yavaş yapay zekâ çağrısı ilan kilidini tutmasın: önce denetim, sonra kilit."""
+    """Yavaş yapay zekâ çağrısı ilan kilidini tutmasın: önce sınıflandırma, sonra kilit ve kayıt."""
     from app.moderation import ModerationService
     from app.services import participation_service
 
     _, ali, item = board_with_member(client, people)
     order = []
-    original_check = ModerationService.check
+    original_classify = ModerationService.classify
+    original_record = ModerationService.record
     original_lock = participation_service.lock_listing
 
-    def check(self, ref):
-        order.append("check")
-        return original_check(self, ref)
+    def classify(self, ref):
+        order.append("classify")
+        return original_classify(self, ref)
+
+    def record(self, ref, decision):
+        order.append("record")
+        return original_record(self, ref, decision)
 
     def lock(db, listing_id):
         order.append("lock")
         return original_lock(db, listing_id)
 
-    monkeypatch.setattr(ModerationService, "check", check)
+    monkeypatch.setattr(ModerationService, "classify", classify)
+    monkeypatch.setattr(ModerationService, "record", record)
     monkeypatch.setattr(participation_service, "lock_listing", lock)
 
     posted(client, ali, item["id"], "Merhaba")
 
-    assert order == ["check", "lock"]
+    assert order == ["classify", "lock", "record"]
