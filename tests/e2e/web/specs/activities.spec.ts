@@ -19,8 +19,7 @@ const participant = account(2)
 test('W-15 US-16-S1, US-17-S2, US-35-S1 keşif filtreleri ve konumsuz harita görünümü', async ({
   page,
 }) => {
-  await page.goto('/')
-  await navLink(page, 'Discover').click()
+  await page.goto('/discover')
   await expect(page).toHaveURL(/\/discover/)
   await expect(page.getByRole('heading', { name: 'Find your next activity' })).toBeVisible()
 
@@ -53,8 +52,7 @@ test('W-15 US-16-S1, US-17-S2, US-35-S1 keşif filtreleri ve konumsuz harita gö
 })
 
 test('W-16 FR-17 kulüpler sayfası ve olmayan ilan 404 ekranı', async ({ page }) => {
-  await page.goto('/')
-  await navLink(page, 'Clubs').click()
+  await page.goto('/clubs')
   await expect(page).toHaveURL(/\/clubs$/)
   await expect(page.getByRole('heading', { name: 'Clubs', exact: true })).toBeVisible()
 

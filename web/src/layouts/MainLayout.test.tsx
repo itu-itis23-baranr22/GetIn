@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { jsonResponse, renderApp, stubApi } from '@/test/utils'
+import { renderApp, stubApi } from '@/test/utils'
 
 describe('MainLayout atlama bağlantısı (#54)', () => {
   it('ilk Tab "Skip to main content" bağlantısına gelir ve bağlantı içeriğe gider', async () => {
@@ -22,16 +22,13 @@ describe('MainLayout atlama bağlantısı (#54)', () => {
   it('yeni sayfaya geçince en üste kaydırır, geri tuşunda (POP) konumu korur', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
     try {
-      stubApi({
-        'GET /categories': jsonResponse({ items: [] }),
-        'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
-      })
+      stubApi({})
       const router = renderApp('/')
       await screen.findByRole('link', { name: 'Join GetIn' })
       scrollTo.mockClear()
 
-      await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
-      await screen.findByRole('heading', { name: 'Find your next activity' })
+      await userEvent.click(screen.getByRole('link', { name: 'Sign up' }))
+      await screen.findByRole('heading', { name: 'Create your account' })
       expect(scrollTo).toHaveBeenCalledWith(0, 0)
 
       scrollTo.mockClear()
