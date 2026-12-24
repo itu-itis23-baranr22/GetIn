@@ -41,6 +41,11 @@ import ProtectedRoute from '@/routes/ProtectedRoute'
  * herkese açık sayfalar doğrudan, giriş gerektirenler ProtectedRoute altına.
  */
 export const routes: RouteObject[] = [
+  // Giriş sayfası kendi tam ekran düzenini kullanır (navbar ve footer yok).
+  {
+    element: <GuestRoute />,
+    children: [{ path: 'login', element: <LoginPage /> }],
+  },
   {
     element: <MainLayout />,
     children: [
@@ -48,7 +53,6 @@ export const routes: RouteObject[] = [
       {
         element: <GuestRoute />,
         children: [
-          { path: 'login', element: <LoginPage /> },
           { path: 'register', element: <RegisterPage /> },
           { path: 'forgot-password', element: <ForgotPasswordPage /> },
         ],

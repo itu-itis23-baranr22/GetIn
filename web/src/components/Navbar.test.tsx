@@ -71,19 +71,31 @@ describe('Navbar (US-22)', () => {
     expect(await within(nav).findByRole('link', { name })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('ziyaretçide Discover sayfasında yalnızca Discover seçilidir', async () => {
-    stubApi({})
+  it('oturumlu kullanıcıda Discover sayfasında yalnızca Discover seçilidir', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      [NAVBAR]: jsonResponse(page(0)),
+      'GET /categories': jsonResponse({ items: [] }),
+      'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
+      'GET /recommendations': jsonResponse({ basis: 'interests', items: [] }),
+    })
     renderApp('/discover')
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(within(nav).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
-    expect(await within(nav).findByRole('link', { name: 'Sign up' })).not.toHaveAttribute('aria-current')
+    expect(await within(nav).findByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Clubs' })).not.toHaveAttribute('aria-current')
   })
 
-  it.each(['/login', '/register', '/forgot-password'])(
-    '%s ekranında Discover ve Clubs bağlantıları gösterilmez',
+  // /login navbar'sız tam ekran sayfadır (LoginPage.test); diğer oturumsuz ekranlarda da
+  // Discover ve Clubs bağlantıları gösterilmez.
+  it.each(['/', '/discover', '/register', '/forgot-password'])(
+    'oturumsuzken %s ekranında Discover ve Clubs bağlantıları gösterilmez',
     async (path) => {
-      stubApi({})
+      stubApi({
+        'GET /categories': jsonResponse({ items: [] }),
+        'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
+      })
       renderApp(path)
 
       const nav = screen.getByRole('navigation', { name: 'Main navigation' })
@@ -125,7 +137,7 @@ describe('Navbar (US-22)', () => {
 
     await userEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.click(within(menu).getByRole('link', { name: 'Clubs' }))
+    await userEvent.click(within(menu).getByRole('link', { name: 'Sign up' }))
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 

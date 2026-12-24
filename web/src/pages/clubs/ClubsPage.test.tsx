@@ -97,7 +97,7 @@ describe('kulüp listesi (FR-17)', () => {
     stubApi({ 'GET /users/me': jsonResponse(USER), [MINE]: page([]), 'GET /clubs?page=1&pageSize=20': page([]) })
     renderApp('/')
 
-    await userEvent.click(screen.getByRole('link', { name: 'Clubs' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Clubs' }))
 
     expect(await screen.findByRole('heading', { name: 'Clubs' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Request a club' })).toHaveAttribute('href', '/clubs/new')
