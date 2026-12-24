@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert as Popup, StyleSheet, Text, TextInput, View } from 'react-native';
 import { errorMessage } from '../api/client';
 import { MESSAGE_MAX } from '../api/endpoints';
 import type { BoardMessage } from '../api/types';
@@ -17,17 +17,30 @@ function validate(text: string): string | undefined {
   return undefined;
 }
 
-function hiddenText(message: BoardMessage): string {
+/**
+ * Silme düğmesi görünsün mü (US-37, #164)? Yazar mesajını gönderdikten sonra 3 saat içinde,
+ * organizatör her zaman silebilir; süreyi sunucu bildirir. Pano her yoklamada yeniden çizilir.
+ */
+function canDeleteMessage(message: BoardMessage, viewer: { own: boolean; organizer: boolean }): boolean {
+  if (message.deleted) return false;
+  if (message.canDelete === undefined) return viewer.own || viewer.organizer;
+  return message.canDelete && (!message.deletableUntil || Date.now() < Date.parse(message.deletableUntil));
+}
+
+function hiddenText(message: BoardMessage, mine: boolean): string {
+  if (message.deletedBy === 'organizer') return 'This message was deleted by the organizer.';
+  if (message.deleted) return mine ? 'You deleted this message.' : 'This message was deleted.';
   if (message.moderationStatus === 'under_review') return 'This message is being reviewed by the moderators.';
   return 'This message was removed.';
 }
 
 /**
  * Etkinliğin mesaj panosu (US-23, US-37): organizatör ve onaylı katılımcılar yazar; herkes kendi
- * mesajını, organizatör panodaki her mesajı silebilir. Yeni mesajlar 8 sn'de bir yoklanır.
+ * mesajını 3 saat içinde, organizatör her mesajı silebilir (#164). Silmeden önce onay istenir; silinen mesajın
+ * metni gider, yerinde izi kalır. Yeni mesajlar 8 sn'de bir yoklanır.
  */
 export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: string; myId: string; isOrganizer: boolean }) {
-  const board = useMessageBoard(listingId);
+  const board = useMessageBoard(listingId, myId);
   const [text, setText] = useState('');
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +94,19 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
     }
   }
 
+  /** Silme geri alınamaz: önce telefonun kendi onay penceresi açılır. */
+  function confirmRemove(message: BoardMessage, mine: boolean) {
+    Popup.alert(
+      mine ? 'Delete your message?' : `Delete this message from ${message.author?.displayName ?? 'a deleted account'}?`,
+      `The text is removed for everyone on this board and cannot be brought back. A note stays in its place${mine ? '.' : ' that says the organizer deleted it.'}`,
+      [
+        { text: 'Keep it', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void remove(message) },
+      ],
+      { cancelable: true },
+    );
+  }
+
   return (
     <Section title="Message board">
       {state.pollError && <Body muted>{`Could not refresh messages: ${state.pollError}`}</Body>}
@@ -94,11 +120,11 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
             <Text style={styles.author}>
               {`${message.author ? (mine ? 'You' : message.author.displayName) : 'Deleted account'} · ${formatDateTime(message.createdAt)}`}
             </Text>
-            {message.body === null ? <Body muted>{hiddenText(message)}</Body> : <Body>{message.body}</Body>}
-            {(mine || isOrganizer) && message.body !== null && (
+            {message.body === null ? <Body muted>{hiddenText(message, mine)}</Body> : <Body>{message.body}</Body>}
+            {message.body !== null && canDeleteMessage(message, { own: mine, organizer: isOrganizer }) && (
               <Button variant="ghost" label={deleting === message.id ? 'Deleting…' : 'Delete'}
                 accessibilityLabel={`Delete message: ${message.body}`} disabled={deleting !== null}
-                onPress={() => remove(message)} />
+                onPress={() => confirmRemove(message, mine)} />
             )}
             {!mine && message.body !== null && (
               <ReportButton targetType="message" targetId={message.id} label="Report"

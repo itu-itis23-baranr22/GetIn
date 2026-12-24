@@ -1,6 +1,7 @@
 import { fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { requestForegroundPermissionsAsync } from 'expo-location';
+import { getForegroundPermissionsAsync, requestForegroundPermissionsAsync } from 'expo-location';
+import { Alert } from 'react-native';
 import { getItemAsync } from 'expo-secure-store';
 import type { ListingSummary } from '../src/api/types';
 import { fakeApi } from './fakeApi';
@@ -79,7 +80,11 @@ it('uses the device location for distances and filters by radius (US-16)', async
 });
 
 it('shows pins on the map and lets the user pick a place when location is denied (US-17)', async () => {
+  jest.mocked(getForegroundPermissionsAsync).mockResolvedValueOnce({ status: 'undetermined', canAskAgain: true } as never);
   jest.mocked(requestForegroundPermissionsAsync).mockResolvedValueOnce({ status: 'denied' } as never);
+  const popup = jest.spyOn(Alert, 'alert').mockImplementation((_title, _text, buttons) => {
+    buttons?.find((button) => button.text === 'Continue')?.onPress?.();
+  });
   const backend = fakeApi({
     ...base,
     [`GET ${api}/listings?page=1&pageSize=20`]: page([summary('l1', 'Morning hike')]),
@@ -92,6 +97,8 @@ it('shows pins on the map and lets the user pick a place when location is denied
   await fireEvent.press(screen.getByRole('button', { name: 'Map' }));
 
   expect(await screen.findByText(/Location is off/)).toBeVisible();
+  expect(popup.mock.calls.map(([title]) => title)).toEqual(['Use your location?']);
+  popup.mockRestore();
   expect(await screen.findByRole('button', { name: 'Pin: Laser tag night' })).toBeVisible();
 
   await fireEvent(screen.getByLabelText('Map of activities'), 'longPress');

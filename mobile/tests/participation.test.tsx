@@ -246,6 +246,57 @@ describe('notifications', () => {
     expect(backend.callsTo('POST', `${api}/notifications/n1/read`)).toHaveLength(0);
   });
 
+  it('splits notifications into tabs with unread counts', async () => {
+    const counts = { messages: 1, requests: 1, activities: 0, ratings: 0, account: 0 };
+    const page = (items: ReturnType<typeof notification>[]) => ({
+      status: 200, body: { page: 1, pageSize: 50, totalItems: items.length, unreadCount: 2, unreadByGroup: counts, items },
+    });
+    const backend = fakeApi({
+      ...me200,
+      [`GET ${api}/notifications?page=1&pageSize=50`]: page([notification('n1', null, listingId), notification('n2', null, listingId)]),
+      [`GET ${api}/notifications?group=messages&page=1&pageSize=50`]: page([notification('n2', null, listingId)]),
+      [`GET ${api}/notifications?group=account&page=1&pageSize=50`]: page([]),
+      [`POST ${api}/notifications/n2/read`]: { status: 204 },
+    });
+    await renderRouter('./src/app', { initialUrl: '/notifications' });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Messages, 1 unread' }));
+
+    expect(await screen.findByRole('header', { name: '1 unread' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Unread: Title n1' })).toBeNull();
+    backend.set(`GET ${api}/notifications?group=messages&page=1&pageSize=50`, {
+      status: 200, body: { ...page([notification('n2', '2030-01-02T11:00:00+03:00', listingId)]).body, unreadCount: 1, unreadByGroup: { ...counts, messages: 0 } },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Mark all as read' }));
+    expect(await screen.findByRole('header', { name: 'All read' })).toBeVisible();
+    // Diğer sekmeler okunmamış kalır: toplu "read-all" çağrılmaz.
+    expect(backend.callsTo('POST', `${api}/notifications/n2/read`)).toHaveLength(1);
+    // Diğer sekmenin sayacı değişmez.
+    expect(screen.getByRole('tab', { name: 'Requests, 1 unread' })).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Account' }));
+    expect(await screen.findByText('No account or moderation notices yet.')).toBeVisible();
+  });
+
+  it('fills the tabs itself when the server does not know them yet', async () => {
+    const items = [
+      { ...notification('n1', null, listingId), type: 'join_request_approved' },
+      { ...notification('n2', null, listingId), type: 'new_message' },
+      { ...notification('n3', null, listingId), type: 'something_new' },
+    ];
+    const old = { status: 200, body: { page: 1, pageSize: 50, totalItems: 3, unreadCount: 3, items } };
+    fakeApi({
+      ...me200,
+      [`GET ${api}/notifications?page=1&pageSize=50`]: old,
+      [`GET ${api}/notifications?group=messages&page=1&pageSize=50`]: old,
+    });
+    await renderRouter('./src/app', { initialUrl: '/notifications' });
+    expect(await screen.findByRole('tab', { name: 'Account, 1 unread' })).toBeVisible();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Messages, 1 unread' }));
+    expect(await screen.findByRole('header', { name: '1 unread' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Unread: Title n2' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Unread: Title n1' })).toBeNull();
+  });
+
   it('marks a single notification read when opened', async () => {
     const backend = fakeApi({
       ...me200,

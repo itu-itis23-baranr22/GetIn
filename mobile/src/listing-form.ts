@@ -14,6 +14,8 @@ export const DURATION_MIN = 15;
 export const DURATION_MAX = 1440;
 export const CAPACITY_MIN = 2;
 export const CAPACITY_MAX = 100;
+/** Bu süreden az kala en az katılımcı sayısı değiştirilemez; sunucu da bu anda denetler (#171). */
+export const MINIMUM_CHECK_MS = 3 * 60 * 60 * 1000;
 export const REASON_MAX = 300;
 
 export const JOIN_MODE_LABEL: Record<JoinMode, string> = {
@@ -38,6 +40,8 @@ export type ListingFormValues = {
   time: string;
   durationMinutes: string;
   capacity: string;
+  /** Boşsa en az katılımcı sınırı yoktur. */
+  minParticipants: string;
   difficulty: Difficulty;
   requirements: string;
   costType: 'free' | 'estimated';
@@ -52,7 +56,7 @@ export type ListingFormValues = {
 export type ListingFormErrors = Partial<Record<keyof ListingFormValues, string>>;
 
 export const EMPTY_LISTING: ListingFormValues = {
-  title: '', categoryId: '', description: '', date: '', time: '', durationMinutes: '120', capacity: '8',
+  title: '', categoryId: '', description: '', date: '', time: '', durationMinutes: '120', capacity: '8', minParticipants: '',
   difficulty: 'beginner', requirements: '', costType: 'free', costAmount: '', joinMode: 'approval_required',
   audience: 'everyone', universityId: '', point: null, address: '',
 };
@@ -77,8 +81,13 @@ function wholeNumber(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : null;
 }
 
-/** Sunucuya gitmeden yakalanabilen hatalar; mesajlar backend'inkilerle aynı anlamda. */
-export function validateListing(values: ListingFormValues, now: Date = new Date()): ListingFormErrors {
+/**
+ * Sunucuya gitmeden yakalanabilen hatalar; mesajlar backend'inkilerle aynı anlamda. Düzenlemede
+ * `initial` ilanın kayıtlı değerleridir.
+ */
+export function validateListing(
+  values: ListingFormValues, now: Date = new Date(), initial: ListingFormValues = EMPTY_LISTING,
+): ListingFormErrors {
   const errors: ListingFormErrors = {};
   const title = values.title.trim();
   if (title.length < TITLE_MIN || title.length > TITLE_MAX) errors.title = `Title must be ${TITLE_MIN}–${TITLE_MAX} characters.`;
@@ -99,6 +108,19 @@ export function validateListing(values: ListingFormValues, now: Date = new Date(
   const capacity = wholeNumber(values.capacity);
   if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
     errors.capacity = `Capacity must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`;
+  }
+  const startsAt = validDate && !errors.time ? Date.parse(toIso(values.date.trim(), values.time.trim())) : null;
+  if (values.minParticipants.trim()) {
+    const minimum = wholeNumber(values.minParticipants);
+    if (minimum === null || minimum < CAPACITY_MIN) {
+      errors.minParticipants = `The minimum must be at least ${CAPACITY_MIN} people, including you.`;
+    } else if (capacity !== null && minimum > capacity) {
+      errors.minParticipants = 'The minimum cannot be higher than the capacity.';
+    }
+  }
+  if (!errors.minParticipants && values.minParticipants.trim() !== initial.minParticipants
+    && startsAt !== null && startsAt - now.getTime() < MINIMUM_CHECK_MS) {
+    errors.minParticipants = 'The minimum can only be set or changed until 3 hours before the start.';
   }
   if (values.requirements.trim().length > REQUIREMENTS_MAX) errors.requirements = `Requirements must be at most ${REQUIREMENTS_MAX} characters.`;
   if (values.costType === 'estimated') {
@@ -121,6 +143,8 @@ export type ListingInput = {
   durationMinutes: number;
   location: { lat: number; lng: number; address: string };
   capacity: number;
+  /** Oluştururken boşsa gönderilmez; düzenlemede null sınırı kaldırır. */
+  minParticipants?: number | null;
   difficulty: Difficulty;
   requirements: string | null;
   cost: { type: 'free' } | { type: 'estimated'; amountPerPerson: number };
@@ -139,6 +163,7 @@ export function toCreateInput(values: ListingFormValues): ListingInput {
     durationMinutes: Number(values.durationMinutes),
     location: { lat: values.point!.lat, lng: values.point!.lng, address: values.address.trim() },
     capacity: Number(values.capacity),
+    ...(values.minParticipants.trim() && { minParticipants: Number(values.minParticipants) }),
     difficulty: values.difficulty,
     requirements: values.requirements.trim() || null,
     cost: values.costType === 'free'
@@ -159,6 +184,7 @@ export function toFormValues(listing: ListingDetail): ListingFormValues {
     ...fromIso(listing.startTime),
     durationMinutes: String(listing.durationMinutes),
     capacity: String(listing.capacity),
+    minParticipants: listing.minParticipants ? String(listing.minParticipants) : '',
     difficulty: listing.difficulty,
     requirements: listing.requirements ?? '',
     costType: listing.cost.type,
@@ -183,6 +209,7 @@ export function toUpdateInput(initial: ListingFormValues, values: ListingFormVal
   for (const key of keys) {
     if (before[key] !== after[key]) Object.assign(patch, { [key]: after[key] });
   }
+  if (before.minParticipants !== after.minParticipants) patch.minParticipants = after.minParticipants ?? null;
   if (JSON.stringify(before.location) !== JSON.stringify(after.location)) patch.location = after.location;
   if (JSON.stringify(before.cost) !== JSON.stringify(after.cost)) patch.cost = after.cost;
   if (before.audience !== after.audience || before.restrictedUniversityId !== after.restrictedUniversityId) {
@@ -196,7 +223,8 @@ export function toUpdateInput(initial: ListingFormValues, values: ListingFormVal
 export function mapServerErrors(fields: Record<string, string>): ListingFormErrors {
   const map: Record<string, keyof ListingFormValues> = {
     title: 'title', categoryId: 'categoryId', description: 'description', startTime: 'time',
-    durationMinutes: 'durationMinutes', capacity: 'capacity', difficulty: 'difficulty', requirements: 'requirements',
+    durationMinutes: 'durationMinutes', capacity: 'capacity', minParticipants: 'minParticipants',
+    difficulty: 'difficulty', requirements: 'requirements',
     cost: 'costAmount', amountPerPerson: 'costAmount', joinMode: 'joinMode', audience: 'audience',
     restrictedUniversityId: 'universityId', location: 'point', lat: 'point', lng: 'point', address: 'address',
   };

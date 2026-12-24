@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ListingSummary } from '../api/types';
 import { formatCost, formatDateTime } from '../format';
+import { minimumStatus } from '../minimum';
 import { theme } from '../theme';
 import { StudentBadge, trustLabel } from './Person';
 
@@ -11,6 +12,7 @@ import { StudentBadge, trustLabel } from './Person';
  */
 export function ListingCard({ listing }: { listing: ListingSummary }) {
   const places = listing.waitlistOnly ? 'Full · waitlist' : `${listing.placesLeft} places left`;
+  const minimum = minimumStatus(listing);
   const distance = listing.distanceKm !== null ? ` · ${listing.distanceKm} km` : '';
   return (
     <Link href={{ pathname: '/activity/[id]', params: { id: listing.id } }} asChild>
@@ -20,6 +22,7 @@ export function ListingCard({ listing }: { listing: ListingSummary }) {
         <Text style={styles.meta}>{`${formatDateTime(listing.startTime)} · ${listing.publicArea.district}${distance}`}</Text>
         <View style={styles.row}>
           <Text style={styles.meta}>{`${places} · ${formatCost(listing.cost)}`}</Text>
+          {minimum && <Text style={styles.meta}>{`· ${minimum.text}`}</Text>}
           {listing.club && <Text style={styles.meta}>{`· ${listing.club.name}`}</Text>}
         </View>
         <Text style={styles.meta}>

@@ -9,6 +9,7 @@ import { LoginForm } from '../../components/LoginForm';
 import { Person, TrustBadge } from '../../components/Person';
 import { StudentVerification } from '../../components/StudentVerification';
 import { ProfileEditor } from '../../components/ProfileEditor';
+import { ProfilePhoto } from '../../components/ProfilePhoto';
 import { RegisterForm } from '../../components/RegisterForm';
 import { Alert, Body, Button, Heading, Loading, Screen, Section, Status, styles as ui } from '../../components/ui';
 import { useLoad } from '../../components/useLoad';
@@ -91,6 +92,7 @@ export default function Profile() {
     <Screen>
       <Heading>Profile</Heading>
       <Section title={user.displayName}>
+        <ProfilePhoto user={user} />
         <Body muted>{user.email}</Body>
         {user.bio && <Body>{user.bio}</Body>}
         {user.interests.map((interest) => (
