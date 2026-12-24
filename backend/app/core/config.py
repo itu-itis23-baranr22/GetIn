@@ -30,9 +30,15 @@ class Settings(BaseSettings):
     # docker-compose `postgresql://...@db:5432/...` verir; yerelde localhost varsayılır.
     database_url: str = "postgresql+psycopg://getin:getin@localhost:5432/getin"
     jwt_secret: str = DEFAULT_JWT_SECRET
-    # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür).
+    # Oturum süresi (NFR-03) ve bcrypt maliyeti (NFR-01; testlerde 4'e düşürülür). 12, Render'ın
+    # ücretsiz CPU'sunda yanlış şifre yanıtını 2-7 saniyeye çıkarıyordu (#163); 10 OWASP'ın alt
+    # sınırıdır. Eski maliyetle saklanan hash'ler ilk başarılı girişte yenilenir.
     access_token_ttl_hours: int = 24
-    bcrypt_rounds: int = 12
+    bcrypt_rounds: int = Field(default=10, ge=4, le=31)
+
+    # API'nin dışarıdan görünen adresi (#167): yüklenen profil fotoğraflarının photoUrl'si bununla
+    # kurulur. Sondaki "/" atılır.
+    public_api_url: str = "http://localhost:8000"
 
     # E-postadaki doğrulama ve şifre sıfırlama linklerinin açılacağı istemci adresi (#29).
     frontend_url: str = "http://localhost:5173"
@@ -53,6 +59,13 @@ class Settings(BaseSettings):
     push_sender: Literal["logging", "expo"] = "logging"
     expo_push_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
     expo_push_access_token: SecretStr | None = None
+
+    # Pano mesajı silme süresi (FR-32, US-37, #164). Yazar mesajını gönderdikten sonra bu kadar
+    # saat silebilir. Organizatör `board_organizer_deletes_anytime` açıkken her mesajı süresiz
+    # siler; kapalıyken kendi mesajları dahil aynı süre ona da uygulanır. PO kararı kesinleşene
+    # kadar ikisi de ayardan okunur.
+    board_delete_window_hours: int = Field(default=3, gt=0)
+    board_organizer_deletes_anytime: bool = True
 
     # Virgülle ayrılmış liste: web (Vite) ve Expo geliştirme sunucuları.
     cors_origins: str = "http://localhost:5173,http://localhost:8081,http://localhost:19006"
@@ -96,7 +109,13 @@ class Settings(BaseSettings):
                 return "postgresql+psycopg://" + value[len(prefix) :]
         return value
 
+    @field_validator("public_api_url")
+    @classmethod
+    def strip_trailing_slash(cls, value: str) -> str:
+        return value.strip().rstrip("/")
+
     @field_validator(
+        "public_api_url",
         "expo_push_access_token",
         "brevo_api_key",
         "email_from",
@@ -110,6 +129,8 @@ class Settings(BaseSettings):
         "embedding_timeout_seconds",
         "gemini_extraction_model",
         "extraction_timeout_seconds",
+        "board_delete_window_hours",
+        "board_organizer_deletes_anytime",
         mode="before",
     )
     @classmethod

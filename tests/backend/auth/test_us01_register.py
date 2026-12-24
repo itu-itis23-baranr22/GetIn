@@ -1,5 +1,6 @@
 """US-01 — Register an account (FR-01, FR-58, NFR-01, NFR-19)."""
 
+import pytest
 from sqlalchemy import text
 
 from .conftest import API, PASSWORD, assert_problem, auth_header, count_users, register
@@ -37,6 +38,30 @@ def test_us01_s1_email_is_stored_trimmed_and_lower_case(client, session_factory)
     with session_factory() as db:
         email = db.execute(text("SELECT email FROM users")).scalar_one()
     assert email == "deniz@example.com"
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 61], ids=["empty", "blank", "61"])
+def test_us01_invalid_name_is_refused(client, session_factory, name):
+    body = assert_problem(register(client, name=name), 422, "VALIDATION_FAILED")
+
+    assert "name" in field_errors(body)
+    assert count_users(session_factory) == 0
+
+
+@pytest.mark.parametrize("length", [1, 60])
+def test_us01_name_of_1_and_60_characters_is_accepted(client, length):
+    response = register(client, name="x" * length)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["user"]["displayName"] == "x" * length
+
+
+@pytest.mark.parametrize("email", ["", "deniz", "deniz@", "@example.com", "deniz@ex ample.com"])
+def test_us01_malformed_email_is_refused(client, session_factory, email):
+    body = assert_problem(register(client, email=email), 422, "VALIDATION_FAILED")
+
+    assert "email" in field_errors(body)
+    assert count_users(session_factory) == 0
 
 
 def test_us01_s2_email_already_in_use_in_any_letter_case(client, session_factory):

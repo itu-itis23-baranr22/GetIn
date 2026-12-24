@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
-from app.models.notification import Notification, NotificationType
+from app.models.notification import GROUP_OF, Notification, NotificationGroup, NotificationType
 from app.models.user import User
 from app.schemas.notification import (
     NotificationOut,
@@ -16,6 +16,7 @@ from app.schemas.notification import (
     NotificationTarget,
     PushPreference,
     PushTokenRequest,
+    UnreadByGroup,
 )
 from app.services import notification_service as service
 
@@ -26,6 +27,7 @@ def _out(notification: Notification) -> NotificationOut:
     return NotificationOut(
         id=notification.id,
         type=notification.type,
+        group=GROUP_OF[notification.type],
         title=notification.title,
         body=notification.text,
         target=NotificationTarget(
@@ -41,18 +43,22 @@ def _out(notification: Notification) -> NotificationOut:
 @router.get("/notifications", response_model=NotificationPage)
 def list_notifications(
     unread_only: bool = Query(default=False, alias="unreadOnly"),
+    group: NotificationGroup | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> NotificationPage:
-    """En yeni önce; `unreadCount` her zaman tüm okunmamışları sayar."""
-    items, total, unread = service.list_for_user(db, user.id, unread_only, page, page_size)
+    """En yeni önce. `group` verilirse yalnızca o grubun türleri (#165). `unreadCount` ve
+    `unreadByGroup` her zaman tüm okunmamışları sayar (filtreden bağımsız)."""
+    items, total = service.list_for_user(db, user.id, unread_only, page, page_size, group)
+    unread, unread_by_group = service.unread_counts(db, user.id)
     return NotificationPage(
         page=page,
         page_size=page_size,
         total_items=total,
         unread_count=unread,
+        unread_by_group=UnreadByGroup(**{g.value: n for g, n in unread_by_group.items()}),
         items=[_out(n) for n in items],
     )
 

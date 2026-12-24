@@ -18,6 +18,8 @@ export type ListingSummary = Pick<
   | 'capacity'
   | 'placesLeft'
   | 'waitlistOnly'
+  | 'minParticipants'
+  | 'participantCount'
   | 'difficulty'
   | 'cost'
   | 'joinMode'

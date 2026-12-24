@@ -46,6 +46,11 @@ it('shows the native back icon without a route-group title and returns to My Act
   )[0];
   expect(header).toBeDefined();
   expect(header.props.backButtonDisplayMode === 'minimal' || header.props.backTitleVisible === false).toBe(true);
+  expect(
+    screen.getByText(
+      'Moderators can read the messages of an activity board while they review a report or flagged content from that board.',
+    ),
+  ).toBeVisible();
   await testRouter.back('/my-activities');
   expect(screen.getByRole('tab', { name: 'My Activities', selected: true })).toBeVisible();
 });

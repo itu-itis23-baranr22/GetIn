@@ -5,6 +5,7 @@ import { MESSAGE_MAX } from '../api/endpoints';
 import type { BoardMessage } from '../api/types';
 import { formatDateTime } from '../format';
 import { theme } from '../theme';
+import { ReportButton } from './ReportButton';
 import { Alert, Body, Button, Loading, Section, styles as ui } from './ui';
 import { useMessageBoard } from './useMessageBoard';
 
@@ -98,6 +99,10 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
               <Button variant="ghost" label={deleting === message.id ? 'Deleting…' : 'Delete'}
                 accessibilityLabel={`Delete message: ${message.body}`} disabled={deleting !== null}
                 onPress={() => remove(message)} />
+            )}
+            {!mine && message.body !== null && (
+              <ReportButton targetType="message" targetId={message.id} label="Report"
+                accessibilityLabel={`Report message: ${message.body}`} />
             )}
           </View>
         );

@@ -10,9 +10,11 @@ import { account, API, apiSession, auth, navLink, PREFIX, signIn, type Account }
  *
  * Puanlama burada yok: yoklama kesinleşince, etkinlik bittikten 24 saat sonra açılır
  * (tests/backend/ratings). No-show itirazı gönderilmez; canlıda moderasyon kuyruğuna düşerdi.
+ *
+ * Organizatör üçüncü test hesabıdır (SMOKE_EMAIL_3), çok hesaplı akışlarda olduğu gibi.
  */
 
-const accounts = [account(1), account(2), account(3)]
+const accounts = [account(3), account(2), account(1)]
 const START_IN_MS = 3 * 60_000
 const DURATION_MINUTES = 15
 
@@ -93,15 +95,19 @@ test('R-01 US-24, US-45 etkinlik bitince yoklama alınıyor, no-show itiraz edeb
     ).toHaveAttribute('aria-pressed', 'true')
     await context.close()
 
-    // No-show işaretlenen C itiraz formunu görür (göndermez).
+    // No-show işaretlenen C itiraz formunu açar (göndermez). Yoklama 24 saat sonra kesinleşir;
+    // o zamana kadar form kapalı bir düğmenin arkasındadır ama itiraz gönderilebilir (FR-57.2).
     const cContext = await browser.newContext({ baseURL: WEB_URL })
     const cPage = await cContext.newPage()
     await cPage.goto('/login')
     await signIn(cPage, whoC)
     await expect(navLink(cPage, 'Profile')).toBeVisible()
     await cPage.goto(`/listings/${listing.id}`)
-    await expect(cPage.getByText('If you were there, tell the moderators what happened.')).toBeVisible()
-    await expect(cPage.getByRole('button', { name: 'Send dispute' })).toBeVisible()
+    const ratings = cPage.getByRole('region', { name: 'Ratings' })
+    await expect(ratings.getByText(/^Rating opens when attendance is final/)).toBeVisible()
+    await ratings.getByRole('button', { name: 'Marked as a no-show by mistake?' }).click()
+    await expect(ratings.getByLabel('Dispute the no-show marking')).toBeVisible()
+    await expect(ratings.getByRole('button', { name: 'Send dispute' })).toBeVisible()
     await cContext.close()
   } finally {
     for (const who of [a, b, c]) {

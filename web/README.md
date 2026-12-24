@@ -152,6 +152,9 @@ Kutu yalnızca oluşturma sayfasında var, düzenleme sayfasında yok.
   değişince yeniden yüklenir; işlem sürerken oturum değişirse sonucu yok sayılır.
 - `/my-requests` (isteklerim; yaklaşan / tümü, sayfalı) ve `/notifications` (bildirimler; okunmamış filtresi,
   tekil ve toplu okundu işaretleme, 20'şer sayfa) yalnızca girişliler içindir.
+- Bildirimler sayfasında gruplar (#165): All, Requests, Activities, Messages, Ratings, Account & moderation.
+  Filtre sunucuda (`GET /notifications?group=`), sekme adreste (`?group=`) tutulur, sekme değişince 1. sayfaya
+  dönülür. Rozetler yanıttaki `unreadByGroup`'tan gelir. "Mark all as read" tüm grupları okundu yapar.
 - Navbar okunmamış bildirim sayısını `useUnreadCount` ile gösterir; bir sayfa okundu işaretleyince
   `notifyNotificationsChanged()` çağırır, sayı yenilenir.
 - Testlerde katılım örnekleri `@/test/listings`'te (`joinRequest`, `viewerWith`). `stubApi` anahtarı sorgu
@@ -171,3 +174,20 @@ Kutu yalnızca oluşturma sayfasında var, düzenleme sayfasında yok.
   mistake?" ile itiraz edilebilir (10–500 karakter, bir kez).
 - **Engelleme** (US-40): herkese açık profilde onaylı "Block" / "Unblock"; kendi profilinde "Blocked users"
   ile engellenenler listelenir ve engel kaldırılır. Liste yalnızca istenince yüklenir.
+
+## Etkinliklerim (#166)
+
+- `/my-activities` (yalnızca girişliler): düzenlediğim ve katıldığım etkinlikler tek sayfada, **Upcoming**
+  (under_review, open, full, started; en yakın önce) ve **Past** (completed, cancelled; en yeni önce). Taslaklar
+  gösterilmez. Mobildeki "My Activities" sekmesi referanstır.
+- Veri `@/lib/my-activities`'te: `GET /listings?organizer=me` ve
+  `GET /users/me/join-requests?upcomingOnly=false&status=pending,approved,waitlisted,offered`, iki ucun da tüm
+  sayfaları (100'er) çekilir. Bölüm ilanın durumuna göre seçilir; `upcomingOnly=true` başlamış etkinlikleri
+  dışarıda bıraktığı için kullanılmaz. Aynı ilan bir kez gösterilir, organizatörlük önce gelir.
+- İlan iptal edilince istek kendi durumunda kalır; "Cancelled" etiketi ilan durumundan gelir. Mobil iptal
+  edilenleri göstermez, web gösterir (issue #166). Bekleyen istek ilanın başlangıç saati geçince `expired` sayılır
+  ve listeden düşer.
+- All / Joined / Organized filtresi istemcide uygulanır ve adreste (`?filter=`) tutulur.
+- Menüde yalnızca "My activities" var (PO kararı): "My listings" (`/my-listings`) ve "My requests"
+  (`/my-requests`) menüden kalktı, rotaları duruyor ve bu sayfanın üstünden bağlanıyor. Teklif yanıtlama, istek
+  geri çekme ve etkinlikten ayrılma `/my-requests`'te.

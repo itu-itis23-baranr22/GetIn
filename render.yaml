@@ -29,6 +29,9 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+      # API'nin kendi adresi: yüklenen profil fotoğraflarının photoUrl'si bununla kurulur (#167).
+      - key: PUBLIC_API_URL
+        value: https://getin-api.onrender.com
       - key: GEMINI_API_KEY
         sync: false
       # E-posta (Brevo): ikisi birlikte girilir, bkz. docs/deployment.md adım 6.

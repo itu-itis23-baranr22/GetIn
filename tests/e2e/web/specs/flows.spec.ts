@@ -22,9 +22,12 @@ import {
  * Testler sırayla birbirinin bıraktığı durumdan devam eder (serial): biri düşerse sonrakiler
  * atlanır. Organizatör iki ilan harcar (günlük sınır 5); ilanlar sonunda iptal edilir.
  * Yalnızca masaüstü projesinde çalışır; telefon projesi aynı ilanları ikinci kez açmasın.
+ *
+ * Organizatör (A) üçüncü test hesabıdır (SMOKE_EMAIL_3): birinci hesap smoke, API ve W-19 ile
+ * günlük 5 ilanını zaten harcıyor.
  */
 
-const accounts = [account(1), account(2), account(3)]
+const accounts = [account(3), account(2), account(1)]
 
 type Actor = { who: Account; session: Session; context: BrowserContext; page: Page }
 

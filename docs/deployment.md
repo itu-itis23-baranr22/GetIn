@@ -35,6 +35,9 @@ Sıra önemli: Render'a veritabanı adresi, Vercel'e API adresi, Render'a da Ver
    | `FRONTEND_URL` | Aynı şekilde adım 4'te |
    | `GEMINI_API_KEY` | Rojhat'tan (boş bırakılırsa moderasyon anahtar kelime listesiyle çalışır) |
 
+   `PUBLIC_API_URL` `render.yaml`'da `https://getin-api.onrender.com` olarak gelir; profil
+   fotoğraflarının adresi bununla kurulur (#167). Render farklı bir adres verdiyse onu gir.
+
    `JWT_SECRET` ve `EMAIL_HASH_KEY` Render tarafından rastgele üretilir. **`EMAIL_HASH_KEY`
    sonradan değiştirilmemeli**: değişirse yasaklı ve doğrulanmış okul adresleri tanınmaz.
 4. İlk deploy birkaç dakika sürer. Bitince kontrol et:

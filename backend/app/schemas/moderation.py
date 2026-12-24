@@ -188,3 +188,30 @@ class AuditPage(CamelModel):
     page_size: int
     total_items: int
     items: list[AuditEntry]
+
+
+class CaseBoardMessage(CamelModel):
+    """Moderatörün vaka panosundaki mesaj (#170). Gövde her durumda görünür: moderatör
+    silinen ve gizlenen mesajları da inceler."""
+
+    id: uuid.UUID
+    # Silinmiş kullanıcının mesajında null (FR-06).
+    author: UserSummary | None
+    body: str
+    status: Literal["visible", "deleted", "hidden", "removed"]
+    deleted_at: IstanbulDateTime | None
+    # Vakanın konusu olan (şikayet edilen veya işaretlenen) mesaj.
+    highlighted: bool
+    created_at: IstanbulDateTime
+
+
+class CaseBoardListing(CamelModel):
+    id: uuid.UUID
+    title: str
+
+
+class CaseBoard(CamelModel):
+    case_id: uuid.UUID
+    listing: CaseBoardListing
+    items: list[CaseBoardMessage]
+    next_cursor: uuid.UUID | None

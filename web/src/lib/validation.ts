@@ -73,20 +73,10 @@ export const MAX_INTERESTS = 20
 export interface ProfileValues {
   displayName: string
   bio: string
-  photoUrl: string
   interests: { categoryId: string; experienceLevel: string }[]
 }
 
 export type ProfileErrors = FormErrors<ProfileValues>
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
 
 const LEVELS = ['beginner', 'intermediate', 'advanced']
 
@@ -103,9 +93,6 @@ export function validateProfile(values: ProfileValues): ProfileErrors {
     errors.bio = `Bio must be at most ${MAX_BIO_LENGTH} characters.`
   }
 
-  const photo = values.photoUrl.trim()
-  if (photo && !isHttpUrl(photo)) errors.photoUrl = 'Enter a valid http(s) link.'
-
   const ids = values.interests.map((interest) => interest.categoryId)
   if (values.interests.length > MAX_INTERESTS) {
     errors.interests = `You can add at most ${MAX_INTERESTS} interests.`
@@ -117,6 +104,17 @@ export function validateProfile(values: ProfileValues): ProfileErrors {
     errors.interests = 'Choose beginner, intermediate or advanced for every interest.'
   }
   return errors
+}
+
+/** Profil fotoğrafı sınırları (#167, app/services/photo_service.py). */
+export const PHOTO_TYPES = ['image/jpeg', 'image/png']
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
+/** Seçilen dosyanın istemci tarafı kontrolü; mesajlar backend'inkilerle aynı. Gerçek tür sunucuda doğrulanır. */
+export function validatePhoto(file: File): string | null {
+  if (!PHOTO_TYPES.includes(file.type)) return 'Upload a JPEG or PNG image.'
+  if (file.size > PHOTO_MAX_BYTES) return 'The photo can be at most 5 MB.'
+  return null
 }
 
 export interface ResetPasswordValues {
