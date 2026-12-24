@@ -211,6 +211,49 @@ def test_cost(answer, cost):
 
 
 @pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("Cumartesi yürüyüşü, kişi başı -20 TL", -20),
+        ("Cumartesi yürüyüşü, kişi başı -20 TL", 20),
+        ("20 kişilik yürüyüş, kişi başı -20 TL", 20),
+        ("Cumartesi yürüyüşü, kişi başı -20,5₺", 20.5),
+        ("Cumartesi yürüyüşü, kişi başı -20", 20),
+    ],
+)
+def test_negative_cost_in_description_stays_unfilled_even_if_model_drops_minus(text, amount):
+    result = build_draft(
+        {**FULL_ANSWER, "is_free": False, "amount_per_person": amount, "currency": "TRY"},
+        text=text,
+        now=NOW,
+        category_keys=KEYS,
+    )
+
+    assert result.cost is None
+    assert "cost" in result.unfilled_fields
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Cumartesi yürüyüşü, kişi başı 20 TL",
+        "Cumartesi yürüyüşü, 10-20 TL arası",
+        "Belgrad yürüyüşü - 20 TL kişi başı",
+    ],
+)
+def test_positive_cost_with_dash_or_range_is_kept(text):
+    result = build_draft(
+        {**FULL_ANSWER, "is_free": False, "amount_per_person": 20, "currency": "TRY"},
+        text=text,
+        now=NOW,
+        category_keys=KEYS,
+    )
+
+    assert result.cost is not None
+    assert result.cost.amount_per_person == 20.0
+    assert "cost" not in result.unfilled_fields
+
+
+@pytest.mark.parametrize(
     "text,written,expected",
     [
         # Live test of 22 Dec 2026: "ö" came back as "f".

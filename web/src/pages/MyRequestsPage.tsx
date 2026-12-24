@@ -5,7 +5,7 @@ import PageLoader from '@/components/PageLoader'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { formatStart } from '@/lib/listing-form'
-import { STATUS_LABEL } from '@/lib/participation'
+import { requestStatusLabel } from '@/lib/participation'
 import {
   acceptOffer,
   declineOffer,
@@ -29,6 +29,9 @@ function detail(request: JoinRequest): string | null {
   }
   if (request.status === 'offered' && request.offer) {
     return `Confirm before ${formatStart(request.offer.expiresAt)}`
+  }
+  if (request.status === 'removed' && request.removalReason) {
+    return 'Removed after repeated flagged messages.'
   }
   return null
 }
@@ -162,7 +165,7 @@ export default function MyRequestsPage() {
                       {request.listing.title}
                     </Link>
                     <span className="text-xs font-bold tracking-[0.12em] text-primary uppercase">
-                      {STATUS_LABEL[request.status]}
+                      {requestStatusLabel(request)}
                     </span>
                   </div>
                   <p className="text-sm text-muted-foreground">

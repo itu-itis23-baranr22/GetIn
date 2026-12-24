@@ -246,7 +246,22 @@ def test_us16_s2_date_range_is_inclusive(client, add, clock):
     assert titles(client, **{"from": start}) == ["day 1", "day 2", "day 3"]
     assert titles(client, to=end) == ["day 1", "day 2"]
     assert titles(client, **{"from": end, "to": end}) == ["day 2"]
-    assert titles(client, **{"from": end, "to": start}) == []
+
+    # Aynı günün başı ve sonu geçerlidir.
+    same_day_start = "2026-11-22T00:00:00+03:00"
+    same_day_end = "2026-11-22T23:59:59+03:00"
+    assert titles(client, **{"from": same_day_start, "to": same_day_end}) == ["day 2"]
+
+    # Ters tarih aralığı (from > to) 422 VALIDATION_FAILED döner.
+    reversed_resp = client.get(LISTINGS, params={"from": end, "to": start})
+    body = assert_problem(reversed_resp, 422, "VALIDATION_FAILED")
+    assert body["errors"] == [
+        {
+            "field": "to",
+            "code": "invalid_date_range",
+            "message": "End date must be on or after the start date.",
+        }
+    ]
 
 
 def test_us16_s2_max_cost_always_matches_free_listings(client, add):
@@ -466,8 +481,12 @@ def test_us35_s1_dotted_and_dotless_i_match(client, add, keyword, title):
         ("DAĞ", "dağ"),
         ("şölen", "ŞÖLEN"),
         ("Kadıköy yürüyüşü", "kadikoy"),
+        ("Kadıköy yürüyüşü", "KADIKÖY"),
         ("SATRANÇ gecesi", "satranc"),
         ("BİSİKLET turu", "bisiklet"),
+        ("bisiklet turu", "BİSİKLET"),
+        ("Belgrad yürüyüşü", "yuruyusu"),
+        ("Boğaz turu", "bogaz"),
         ("Işıklı Çığır Öğle Şöleni", "isikli cigir ogle soleni"),
     ],
 )

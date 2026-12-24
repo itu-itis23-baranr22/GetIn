@@ -200,4 +200,34 @@ describe('MyRequestsPage', () => {
     renderApp('/my-requests')
     expect(await screen.findByText('Something broke.')).toBeInTheDocument()
   })
+
+  it('otomatik moderasyon çıkarmasını organizatör çıkarmasından ayırır', async () => {
+    await open([
+      page([
+        joinRequest({
+          id: ids[0],
+          status: 'removed',
+          removalReason: 'Removed automatically after repeated flagged messages.',
+          listing: { ...joinRequest().listing, title: 'Flagged hike' },
+        }),
+        joinRequest({
+          id: ids[1],
+          status: 'removed',
+          removalReason: null,
+          listing: { ...joinRequest().listing, title: 'Organizer hike' },
+        }),
+      ]),
+    ])
+
+    await screen.findByRole('link', { name: 'Flagged hike' })
+    expect(within(item('Flagged hike')).getByText('Removed for flagged messages')).toBeInTheDocument()
+    expect(
+      within(item('Flagged hike')).getByText(/Removed after repeated flagged messages\./),
+    ).toBeInTheDocument()
+    expect(
+      within(item('Flagged hike')).queryByText('Removed by the organizer'),
+    ).not.toBeInTheDocument()
+
+    expect(within(item('Organizer hike')).getByText('Removed by the organizer')).toBeInTheDocument()
+  })
 })

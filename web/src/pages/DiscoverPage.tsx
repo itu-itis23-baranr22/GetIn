@@ -54,6 +54,8 @@ export default function DiscoverPage() {
   const [load, setLoad] = useState<Load | null>(null)
   const [location, setLocation] = useState<LocationState>('idle')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // null: kullanıcı henüz açıp kapatmadı; panel yalnızca içindeki bir alanda hata varsa açılır.
+  const [filtersOpen, setFiltersOpen] = useState<boolean | null>(null)
   const hasPoint = filters.lat !== null && filters.lng !== null
 
   useEffect(() => {
@@ -130,6 +132,12 @@ export default function DiscoverPage() {
     )
   }
 
+  /** "Use my location" düğmeleri (sayfadaki ve filtre panelindeki): sayfa 1'e döner. */
+  function requestLocation() {
+    if (filters.page > 1) update({})
+    locate()
+  }
+
   function showMap() {
     // US-17-S1: haritayı açınca konum istenir; izin yoksa nokta seçtirilir (US-17-S2).
     update({ view: 'map' })
@@ -158,6 +166,7 @@ export default function DiscoverPage() {
   }
   const pages = page ? Math.max(1, Math.ceil(page.totalItems / PAGE_SIZE.list)) : 1
   const selected = page?.items.find((item) => item.id === selectedId) ?? null
+  const panelOpen = filtersOpen ?? Object.keys(fieldErrors).some((field) => field !== 'q')
 
   return (
     <section className="grid gap-6 py-10">
@@ -174,6 +183,10 @@ export default function DiscoverPage() {
         onChange={update}
         onToggleCategory={toggleCategory}
         errors={fieldErrors}
+        open={panelOpen}
+        onToggle={() => setFiltersOpen(!panelOpen)}
+        onLocate={requestLocation}
+        locating={location === 'locating'}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -199,10 +212,7 @@ export default function DiscoverPage() {
               Centre: {filters.lat!.toFixed(3)}, {filters.lng!.toFixed(3)}
             </span>
           )}
-          <Button variant="outline" size="sm" disabled={location === 'locating'} onClick={() => {
-            if (filters.page > 1) update({})
-            locate()
-          }}>
+          <Button variant="outline" size="sm" disabled={location === 'locating'} onClick={requestLocation}>
             {location === 'locating' ? 'Locating…' : 'Use my location'}
           </Button>
         </div>
@@ -247,13 +257,37 @@ export default function DiscoverPage() {
           </ul>
           {pages > 1 && (
             <nav aria-label="Pagination" className="flex items-center gap-3 text-sm">
-              <Button variant="outline" size="sm" disabled={filters.page <= 1} onClick={() => update({ page: filters.page - 1 }, true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={filters.page <= 1}
+                onClick={() => {
+                  update({ page: filters.page - 1 }, true)
+                  try {
+                    window.scrollTo(0, 0)
+                  } catch {
+                    // jsdom does not implement window.scrollTo
+                  }
+                }}
+              >
                 Previous
               </Button>
               <span className="text-muted-foreground">
                 Page {filters.page} of {pages}
               </span>
-              <Button variant="outline" size="sm" disabled={filters.page >= pages} onClick={() => update({ page: filters.page + 1 }, true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={filters.page >= pages}
+                onClick={() => {
+                  update({ page: filters.page + 1 }, true)
+                  try {
+                    window.scrollTo(0, 0)
+                  } catch {
+                    // jsdom does not implement window.scrollTo
+                  }
+                }}
+              >
                 Next
               </Button>
             </nav>

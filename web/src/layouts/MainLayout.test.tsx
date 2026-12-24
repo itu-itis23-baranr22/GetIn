@@ -19,21 +19,26 @@ describe('MainLayout atlama bağlantısı (#54)', () => {
     expect(main).toHaveAttribute('tabindex', '-1')
   })
 
-  it('sayfa değişince görünümü en üste kaydırır', async () => {
+  it('yeni sayfaya geçince en üste kaydırır, geri tuşunda (POP) konumu korur', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
     try {
       stubApi({
         'GET /categories': jsonResponse({ items: [] }),
         'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
       })
-      renderApp('/register')
+      // Giriş sayfası MainLayout dışında; kayıt sayfası navbar'lı olduğu için oradan başlanır.
+      const router = renderApp('/register')
       await screen.findByRole('heading', { name: 'Create your account' })
       scrollTo.mockClear()
 
       await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
       await screen.findByRole('heading', { name: 'Find your next activity' })
-
       expect(scrollTo).toHaveBeenCalledWith(0, 0)
+
+      scrollTo.mockClear()
+      await router.navigate(-1)
+      await screen.findByRole('heading', { name: 'Create your account' })
+      expect(scrollTo).not.toHaveBeenCalled()
     } finally {
       scrollTo.mockRestore()
     }

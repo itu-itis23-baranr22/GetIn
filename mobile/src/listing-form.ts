@@ -81,6 +81,13 @@ function wholeNumber(value: string): number | null {
   return /^\d+$/.test(value.trim()) ? Number(value.trim()) : null;
 }
 
+function isDecimalNumber(value: string): boolean {
+  const trimmed = value.trim().replace(',', '.');
+  if (!trimmed) return false;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && !Number.isInteger(parsed);
+}
+
 /**
  * Sunucuya gitmeden yakalanabilen hatalar; mesajlar backend'inkilerle aynı anlamda. Düzenlemede
  * `initial` ilanın kayıtlı değerleridir.
@@ -102,17 +109,23 @@ export function validateListing(
     errors.time = 'The start time must be in the future.';
   }
   const duration = wholeNumber(values.durationMinutes);
-  if (duration === null || duration < DURATION_MIN || duration > DURATION_MAX) {
+  if (isDecimalNumber(values.durationMinutes)) {
+    errors.durationMinutes = `Duration must be a whole number of minutes (${DURATION_MIN}–${DURATION_MAX}).`;
+  } else if (duration === null || duration < DURATION_MIN || duration > DURATION_MAX) {
     errors.durationMinutes = `Duration must be ${DURATION_MIN}–${DURATION_MAX} minutes.`;
   }
   const capacity = wholeNumber(values.capacity);
-  if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
+  if (isDecimalNumber(values.capacity)) {
+    errors.capacity = `Capacity must be a whole number of people (${CAPACITY_MIN}–${CAPACITY_MAX}, including you).`;
+  } else if (capacity === null || capacity < CAPACITY_MIN || capacity > CAPACITY_MAX) {
     errors.capacity = `Capacity must be ${CAPACITY_MIN}–${CAPACITY_MAX} people, including you.`;
   }
   const startsAt = validDate && !errors.time ? Date.parse(toIso(values.date.trim(), values.time.trim())) : null;
   if (values.minParticipants.trim()) {
     const minimum = wholeNumber(values.minParticipants);
-    if (minimum === null || minimum < CAPACITY_MIN) {
+    if (isDecimalNumber(values.minParticipants)) {
+      errors.minParticipants = `The minimum must be a whole number of people (at least ${CAPACITY_MIN}, including you).`;
+    } else if (minimum === null || minimum < CAPACITY_MIN) {
       errors.minParticipants = `The minimum must be at least ${CAPACITY_MIN} people, including you.`;
     } else if (capacity !== null && minimum > capacity) {
       errors.minParticipants = 'The minimum cannot be higher than the capacity.';

@@ -17,6 +17,7 @@ import re
 import unicodedata
 from collections.abc import Collection, Mapping
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -100,7 +101,7 @@ def build_draft(
         "location_query": _text(_restore_letters(answer.get("location"), text), _ADDRESS),
         "capacity": _form_value(_CAPACITY, answer.get("capacity")),
         "difficulty": _difficulty(answer.get("difficulty")),
-        "cost": _cost(answer),
+        "cost": _cost(answer, text),
     }
     unfilled = [
         ListingDraft.model_fields[name].alias for name, value in values.items() if value is None
@@ -245,7 +246,26 @@ def _difficulty(value: Any) -> Difficulty | None:
         return None
 
 
-def _cost(answer: Mapping[str, Any]) -> CostOut | None:
+def _mentions_negative_amount(text: str, amount: Decimal) -> bool:
+    """Metinde aynı sayı negatif ücret olarak geçiyorsa (ör. 'kişi başı -20 TL') modelin eksi
+    işaretini düşürüp pozitif döndürmesini engeller; '10-20 TL' gibi aralıklara dokunmaz."""
+    if amount <= 0:
+        return False
+    normalized = format(amount.normalize(), "f")
+    if "." in normalized:
+        whole, frac = normalized.split(".", 1)
+        num = rf"{re.escape(whole)}[.,]{re.escape(frac)}0*"
+    else:
+        num = rf"{re.escape(normalized)}(?:[.,]0+)?"
+    currency = r"\s*(?:tl\b|₺|lira\b|try\b)"
+    neg = rf"(?<![\w.,])[-−]{num}(?!\d)"
+    pos = rf"(?<![\w.,\-−]){num}(?!\d)"
+    if re.search(neg + currency, text, re.IGNORECASE):
+        return re.search(pos + currency, text, re.IGNORECASE) is None
+    return bool(re.search(neg, text)) and re.search(pos, text) is None
+
+
+def _cost(answer: Mapping[str, Any], text: str = "") -> CostOut | None:
     """Free, or an estimated cost per person in TRY (the only currency of the form)."""
     is_free = answer.get("is_free")
     amount = answer.get("amount_per_person")
@@ -263,6 +283,12 @@ def _cost(answer: Mapping[str, Any]) -> CostOut | None:
     try:
         cost = CostInput.model_validate(data)
     except ValidationError:
+        return None
+    if (
+        cost.amount_per_person is not None
+        and text
+        and _mentions_negative_amount(text, cost.amount_per_person)
+    ):
         return None
     return CostOut(
         type=cost.type,

@@ -30,6 +30,8 @@ export interface JoinRequest {
   /** Yalnızca `offered` durumunda: yer teklifinin son geçerlilik zamanı (US-20). */
   offer: { offeredAt: string; expiresAt: string } | null
   promotedFromWaitlist: boolean
+  /** Yalnızca otomatik moderasyon çıkarmasında dolu; organizatör çıkarmasında null. */
+  removalReason?: string | null
   createdAt: string
   updatedAt: string
 }
