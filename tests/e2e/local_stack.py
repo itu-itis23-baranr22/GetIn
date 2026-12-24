@@ -29,12 +29,15 @@ sys.path.insert(0, str(ROOT / "backend"))
 PASSWORD = "e2e-local-password"
 
 
-def configure(database: Path, web_origin: str) -> None:
+def configure(database: Path, web_origin: str, background_jobs: bool = False) -> None:
     # Ortam değişkenleri .env'den önce gelir: yereldeki gerçek anahtarlar kullanılmaz.
     os.environ.update(
         DATABASE_URL=f"sqlite:///{database.as_posix()}",
         ENVIRONMENT="development",
-        BACKGROUND_JOBS_ENABLED="false",
+        # Arka plan görevi biten ilanları tamamlar (yoklama testi, R-01). AI, e-posta ve push
+        # anahtarları boş olduğundan dışarıya istek göndermez.
+        BACKGROUND_JOBS_ENABLED="true" if background_jobs else "false",
+        BACKGROUND_JOBS_INTERVAL_SECONDS="10",
         GEMINI_API_KEY="",
         BREVO_API_KEY="",
         BCRYPT_ROUNDS="4",
@@ -133,12 +136,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--web-origin", default="http://localhost:4173")
     parser.add_argument("--accounts", type=int, default=0, choices=range(0, 4))
+    parser.add_argument(
+        "--background-jobs",
+        action="store_true",
+        help="arka plan görevini aç (biten ilanların tamamlanması; R-01 yoklama testi için)",
+    )
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     database = Path(tempfile.gettempdir()) / f"getin-e2e-{uuid.uuid4().hex[:8]}.db"
-    configure(database, args.web_origin)
+    configure(database, args.web_origin, args.background_jobs)
     enable_sqlite_features()
     seed()
     accounts = create_accounts(args.accounts)

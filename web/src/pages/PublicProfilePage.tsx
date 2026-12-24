@@ -7,6 +7,7 @@ import PageLoader from '@/components/PageLoader'
 import ReportDialog from '@/components/ReportDialog'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { OftenCancelsBadge, StudentBadge } from '@/components/UserBadges'
 import { getPublicProfile, type PublicProfile } from '@/lib/auth-api'
 import { errorMessage, toProblem } from '@/lib/problem'
 import { formatDate, LEVEL_LABEL, trustLabel } from '@/lib/profile'
@@ -71,15 +72,12 @@ export default function PublicProfilePage() {
   const { profile } = result
   return (
     <section className="mx-auto grid w-full max-w-2xl gap-8 py-12 md:py-20">
-      <div className="flex items-center gap-5">
+      {/* Dar ekranda "Report user" alt satıra geçer; ad ve rozet sıkışmaz. */}
+      <div className="flex flex-wrap items-center gap-5">
         <Avatar name={profile.displayName} photoUrl={profile.photoUrl} />
-        <div className="grid flex-1 gap-1">
+        <div className="grid min-w-52 flex-1 gap-1">
           <h1 className="font-display text-4xl font-bold tracking-tight">{profile.displayName}</h1>
-          {profile.verifiedStudent && (
-            <p className="text-sm font-semibold text-secondary">
-              ✓ Verified student · {profile.verifiedStudent.universityName}
-            </p>
-          )}
+          <StudentBadge student={profile.verifiedStudent} />
         </div>
         <ReportDialog targetType="user" targetId={profile.id} />
       </div>
@@ -95,11 +93,7 @@ export default function PublicProfilePage() {
           <dt className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">Trust</dt>
           <dd className="flex flex-wrap items-center gap-2 text-sm">
             {trustLabel(profile.trust)}
-            {profile.trust.oftenCancels && (
-              <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
-                Often cancels
-              </span>
-            )}
+            <OftenCancelsBadge trust={profile.trust} />
           </dd>
         </div>
         {profile.bio && (

@@ -41,7 +41,7 @@ describe('VerifyStudentPage', () => {
     await router.navigate('/profile')
 
     expect(
-      await screen.findByText('✓ Verified student · Istanbul Technical University'),
+      await screen.findByText('Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
   })
 
@@ -127,7 +127,7 @@ describe('VerifyStudentPage', () => {
     await router.navigate('/profile')
 
     expect(
-      await screen.findByText('✓ Verified student · Istanbul Technical University'),
+      await screen.findByText('Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
     expect(screen.queryByText('Not verified yet')).not.toBeInTheDocument()
   })

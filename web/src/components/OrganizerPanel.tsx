@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { OftenCancelsBadge } from '@/components/UserBadges'
 import { formatStart } from '@/lib/listing-form'
 import type { ListingDetail, UserSummary } from '@/lib/listings-api'
 import {
@@ -35,11 +36,7 @@ function Person({ user }: { user: UserSummary }) {
       <Link to={`/users/${user.id}`} className="font-medium underline-offset-4 hover:underline">
         {user.displayName}
       </Link>
-      {user.trust.oftenCancels && (
-        <span className="rounded-full border border-primary/50 bg-primary/10 px-3 py-0.5 text-xs font-semibold">
-          Often cancels
-        </span>
-      )}
+      <OftenCancelsBadge trust={user.trust} />
     </>
   )
 }
