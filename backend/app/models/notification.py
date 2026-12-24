@@ -92,6 +92,7 @@ NOTIFICATION_GROUPS: dict[NotificationGroup, tuple[NotificationType, ...]] = {
         _T.PARTICIPANT_LEFT,
         _T.PARTICIPANT_REMOVED,
         _T.ACTIVITY_REMINDER,
+        _T.PARTICIPANTS_NEEDED,
     ),
     NotificationGroup.MESSAGES: (_T.NEW_MESSAGE,),
     NotificationGroup.RATINGS: (
