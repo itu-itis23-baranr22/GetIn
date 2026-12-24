@@ -4,13 +4,18 @@
     "slug": "getin",
     "owner": "getin-itu",
     "version": "0.1.0",
+    "icon": "./assets/icon.png",
     "platforms": [
       "android",
       "ios"
     ],
     "scheme": "getin",
     "android": {
-      "package": "edu.itu.getin"
+      "package": "edu.itu.getin",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#14181c"
+      }
     },
     "plugins": [
       "expo-router",
