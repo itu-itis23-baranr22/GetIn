@@ -25,7 +25,7 @@ const THANKS = 'Thank you. Moderators will review your report.';
 
 function message(id: string, author: BoardMessage['author'], body: string | null): BoardMessage {
   const at = '2030-01-02T10:00:00+03:00';
-  return { id, author, body, moderationStatus: body === null ? 'removed' : 'visible', deleted: false, createdAt: at, updatedAt: at };
+  return { id, author, body, moderationStatus: body === null ? 'removed' : 'visible', deleted: false, deletedBy: null, createdAt: at, updatedAt: at };
 }
 
 function setup(role: 'none' | 'participant' | 'organizer', extra: Record<string, unknown> = {}) {

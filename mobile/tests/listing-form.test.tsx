@@ -80,6 +80,32 @@ describe('listing form rules', () => {
     expect(validateListing(filled)).toEqual({});
   });
 
+  it('checks the optional minimum number of participants (#171)', () => {
+    const now = new Date('2099-01-04T03:00:00Z'); // başlangıca tam 3 saat var
+    const minimum = (minParticipants: string, at = now, initial = EMPTY_LISTING) =>
+      validateListing({ ...filled, capacity: '8', minParticipants }, at, initial).minParticipants;
+    expect([minimum(''), minimum('2'), minimum('8')]).toEqual([undefined, undefined, undefined]);
+    expect(minimum('1')).toBe('The minimum must be at least 2 people, including you.');
+    expect(minimum('two')).toBe('The minimum must be at least 2 people, including you.');
+    expect(minimum('9')).toBe('The minimum cannot be higher than the capacity.');
+
+    const late = new Date(now.getTime() + 1000);
+    const saved = { ...filled, minParticipants: '5' };
+    const locked = 'The minimum can only be set or changed until 3 hours before the start.';
+    expect(minimum('5', late)).toBe(locked);
+    expect(minimum('5', late, saved)).toBeUndefined();
+    expect(minimum('4', late, saved)).toBe(locked);
+    expect(minimum('', late, saved)).toBe(locked);
+  });
+
+  it('sends the minimum only when it is set, changed or removed (#171)', () => {
+    const saved = { ...filled, minParticipants: '5' };
+    expect(toCreateInput(filled)).not.toHaveProperty('minParticipants');
+    expect(toCreateInput(saved).minParticipants).toBe(5);
+    expect(toUpdateInput(saved, { ...saved, minParticipants: '4' })).toEqual({ minParticipants: 4 });
+    expect(toUpdateInput(saved, { ...saved, minParticipants: '' })).toEqual({ minParticipants: null });
+  });
+
   it('sends only the fields that changed when editing', () => {
     expect(toUpdateInput(filled, filled)).toEqual({});
     expect(toUpdateInput(filled, { ...filled, title: ' Sunset hike ', costType: 'estimated', costAmount: '12,5' })).toEqual({
@@ -183,6 +209,48 @@ describe('create', () => {
     await fireEvent.changeText(screen.getByLabelText('Meeting point description'), 'Main gate');
     await fireEvent.press(screen.getByRole('button', { name: 'Publish activity' }));
     expect(await screen.findByText('Verify your student status first.')).toBeVisible();
+  });
+});
+
+describe('minimum participants (#171)', () => {
+  const open = (extra: object) => {
+    fakeApi({ ...base, ...organizerRoutes, [`GET ${listingPath}`]: { status: 200, body: mine(extra) } });
+    return renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+  };
+
+  it('shows how many people are still needed', async () => {
+    await open({ capacity: 14, minParticipants: 11, participantCount: 6 });
+    expect(await screen.findByText('6 / 11 needed')).toBeVisible();
+    expect(screen.getByText(/cancelled automatically/)).toBeVisible();
+  });
+
+  it('shows that the minimum is reached, also when the server sends no count', async () => {
+    await open({ capacity: 14, placesLeft: 3, minParticipants: 11 });
+    expect(await screen.findByText('11 joined, minimum reached')).toBeVisible();
+    expect(screen.queryByText(/cancelled automatically/)).toBeNull();
+  });
+
+  it('shows why an activity was cancelled', async () => {
+    await open({ status: 'cancelled', minParticipants: 11, participantCount: 6, cancelReason: 'Not enough participants' });
+    expect(await screen.findByText('Reason: Not enough participants')).toBeVisible();
+    expect(screen.queryByText('6 / 11 needed')).toBeNull();
+  });
+
+  it('shows the server’s answer when the minimum is raised after someone joined', async () => {
+    const backend = fakeApi({
+      ...base, ...organizerRoutes,
+      [`GET ${listingPath}`]: { status: 200, body: mine({ minParticipants: 4 }) },
+      [`PATCH ${listingPath}`]: validationProblem(listingPath, {
+        field: 'body.minParticipants', code: 'cannot_raise', message: 'The minimum cannot be raised after someone has joined.',
+      }),
+    });
+    await renderRouter('./src/app', { initialUrl: `/listings/${listingId}/edit` });
+    const field = await screen.findByLabelText('Minimum participants (optional)');
+    expect(field).toHaveDisplayValue('4');
+    await fireEvent.changeText(field, '6');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('The minimum cannot be raised after someone has joined.')).toBeVisible();
+    expect(backend.callsTo('PATCH', listingPath)[0]?.body).toEqual({ minParticipants: 6 });
   });
 });
 

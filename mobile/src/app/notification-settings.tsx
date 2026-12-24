@@ -23,6 +23,7 @@ const TYPE_LABEL: Record<string, string> = {
   participant_left: 'Someone leaves my activity',
   listing_changed: 'An activity I joined changes',
   listing_cancelled: 'An activity I joined is cancelled',
+  participants_needed: 'More people are needed for my activity',
   listing_removed: 'An activity is removed by moderators',
   new_message: 'New message on an activity board',
   activity_reminder: 'Reminder before an activity',

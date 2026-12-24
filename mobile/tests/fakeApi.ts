@@ -13,7 +13,7 @@ export function fakeApi(routes: Record<string, Handler>) {
     const { pathname, search } = new URL(url);
     const method = init.method ?? 'GET';
     const key = `${method} ${pathname}${search}`;
-    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body ?? undefined;
     calls.push({ method, path: `${pathname}${search}`, body, authorization: new Headers(init.headers).get('Authorization') });
     const handler = routes[key];
     if (!handler) throw new Error(`Unexpected request: ${key}`);

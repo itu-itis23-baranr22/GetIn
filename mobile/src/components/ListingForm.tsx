@@ -1,4 +1,4 @@
-import * as Location from 'expo-location';
+import { Accuracy } from 'expo-location';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
@@ -13,6 +13,7 @@ import {
   type ListingFormErrors,
   type ListingFormValues,
 } from '../listing-form';
+import { askForLocation } from '../location';
 import { theme } from '../theme';
 import { Body, Button, Section, styles as ui } from './ui';
 
@@ -56,16 +57,13 @@ function MeetingPoint({ point, onChange, error }: {
   async function locateDevice() {
     setLocating(true);
     setDenied(false);
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') throw new Error('denied');
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      onChange({ lat: position.coords.latitude, lng: position.coords.longitude });
-    } catch {
-      setDenied(true);
-    } finally {
-      setLocating(false);
-    }
+    const position = await askForLocation(
+      'GetIn puts the meeting point pin at your current location. Only approved participants see it.',
+      Accuracy.High,
+    );
+    setLocating(false);
+    setDenied(!position);
+    if (position) onChange(position);
   }
 
   const center = point ?? ISTANBUL;
@@ -181,6 +179,11 @@ export function ListingForm({ values, errors, onChange, aboveFields }: {
         <Field label="Capacity (including you)" error={errors.capacity}>
           <Input label="Capacity (including you)" error={errors.capacity} keyboardType="number-pad"
             value={values.capacity} onChangeText={(capacity) => onChange({ capacity })} />
+        </Field>
+        <Field label="Minimum participants (optional)" error={errors.minParticipants}
+          hint="Including you. If fewer people have joined 3 hours before the start, the activity is cancelled automatically.">
+          <Input label="Minimum participants (optional)" error={errors.minParticipants} keyboardType="number-pad"
+            value={values.minParticipants} onChangeText={(minParticipants) => onChange({ minParticipants })} />
         </Field>
         <Field label="Cost per person" error={errors.costAmount}>
           <View style={ui.row}>

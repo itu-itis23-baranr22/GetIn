@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { getProfile } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthProvider';
+import { Avatar } from '../../components/Avatar';
 import { BlockButton } from '../../components/BlockButton';
 import { LoginForm } from '../../components/LoginForm';
 import { TrustBadge } from '../../components/Person';
@@ -45,6 +46,7 @@ function UserProfile({ id, myId }: { id: string; myId: string }) {
   const isMe = data.id === myId;
   return (
     <Screen automaticallyAdjustKeyboardInsets={!isMe}>
+      <Avatar name={data.displayName} photoUrl={data.photoUrl} size={96} />
       <Heading>{data.displayName}</Heading>
       {data.verifiedStudent && <Body muted>{`Verified student · ${data.verifiedStudent.universityName}`}</Body>}
       <Section title="Trust">
@@ -58,6 +60,13 @@ function UserProfile({ id, myId }: { id: string; myId: string }) {
       {data.bio && (
         <Section title="About">
           <Body>{data.bio}</Body>
+        </Section>
+      )}
+      {data.interests.length > 0 && (
+        <Section title="Interests">
+          {data.interests.map((interest) => (
+            <Body key={interest.categoryId}>{`${interest.categoryName} · ${interest.experienceLevel}`}</Body>
+          ))}
         </Section>
       )}
       {!isMe && (
