@@ -157,19 +157,23 @@ export default function NotificationsPage() {
               size="sm"
               variant={selected ? 'default' : 'outline'}
               aria-pressed={selected}
-              aria-label={count > 0 ? `${tab.label}, ${count} unread` : undefined}
               onClick={() => changeGroup(tab.value)}
             >
+              {/* WCAG 2.5.3 (#54): ad görünen metni içerir ("Messages 3 unread"). */}
               {tab.label}
               {count > 0 && (
-                <span
-                  aria-hidden
-                  className={`rounded-full px-1.5 text-xs ${
-                    selected ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground'
-                  }`}
-                >
-                  {count}
-                </span>
+                <>
+                  {' '}
+                  <span
+                    className={`rounded-full px-1.5 text-xs ${
+                      selected ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                  {' '}
+                  <span className="sr-only">unread</span>
+                </>
               )}
             </Button>
           )
@@ -237,10 +241,10 @@ export default function NotificationsPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => run(() => markNotificationRead(notification.id))}
-                        aria-label={`Mark “${notification.title}” as read`}
                         className="relative z-10 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
                       >
                         Mark as read
+                        <span className="sr-only">: {notification.title}</span>
                       </button>
                     )}
                   </div>

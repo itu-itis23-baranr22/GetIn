@@ -12,7 +12,7 @@ describe('Navbar (US-22)', () => {
     stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
     renderApp('/profile')
 
-    expect(await screen.findByRole('link', { name: 'Notifications, 3 unread' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Notifications 3 unread' })).toHaveAttribute(
       'href',
       '/notifications',
     )
@@ -29,6 +29,55 @@ describe('Navbar (US-22)', () => {
     renderApp('/profile')
 
     expect(await screen.findByRole('link', { name: 'Notifications' })).toBeInTheDocument()
+  })
+
+  it('bildirim bağlantısının adı görünen metni içerir; ayrı aria-label yoktur (WCAG 2.5.3, #54)', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(3)) })
+    renderApp('/profile')
+
+    const link = await screen.findByRole('link', { name: 'Notifications 3 unread' })
+    expect(link).not.toHaveAttribute('aria-label')
+    expect(link.textContent).toBe('Notifications 3 unread')
+  })
+
+  it('bulunulan sayfanın menü öğesi turuncudur ve aria-current alır; diğerleri, Create listing dahil, sade kalır', async () => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(0)) })
+    renderApp('/profile')
+
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    const profile = await within(nav).findByRole('link', { name: 'Profile' })
+    expect(profile).toHaveAttribute('aria-current', 'page')
+    expect(profile).toHaveClass('bg-primary')
+
+    const create = within(nav).getByRole('link', { name: 'Create listing' })
+    expect(create).not.toHaveAttribute('aria-current')
+    expect(create).not.toHaveClass('bg-primary')
+    expect(within(nav).getAllByRole('link').filter((link) => link.hasAttribute('aria-current'))).toEqual([profile])
+  })
+
+  it.each([
+    ['/listings/new', 'Create listing'],
+    ['/profile/edit', 'Profile'],
+    ['/my-listings', 'My activities'],
+    ['/notifications', 'Notifications'],
+  ])('%s adresinde "%s" öğesi seçili görünür', async (path, name) => {
+    startSignedIn()
+    stubApi({ 'GET /users/me': jsonResponse(USER), [NAVBAR]: jsonResponse(page(0)) })
+    renderApp(path)
+
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' })
+    expect(await within(nav).findByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('ziyaretçide Discover sayfasında yalnızca Discover seçilidir', async () => {
+    stubApi({})
+    renderApp('/discover')
+
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page')
+    expect(await within(nav).findByRole('link', { name: 'Sign up' })).not.toHaveAttribute('aria-current')
   })
 
   it('yalnızca md ve üstünde yapışıktır; dar ekranda normal akıştadır', () => {
@@ -64,7 +113,7 @@ describe('Navbar (US-22)', () => {
       },
     })
     renderApp('/notifications')
-    expect(await screen.findByRole('link', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Notifications 2 unread' })).toBeInTheDocument()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Mark all as read' }))
 
