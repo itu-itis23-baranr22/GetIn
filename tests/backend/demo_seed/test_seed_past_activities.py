@@ -715,3 +715,118 @@ def test_without_the_university_nobody_is_verified(database, capsys):
 
     assert "nobody is verified" in capsys.readouterr().out
     assert user(database, script.fake_person_email("Elif Yıldırım")).verified_university_id is None
+
+
+# ───────── password of the seed accounts ─────────
+
+REMOTE_URL = "postgresql://demo:s3cret@db.neon.example.org/neondb"
+OWN_PASSWORD = "a-private-demo-password"
+CREATE = ("--organizer", ORGANIZER, "--ended-hours-ago", "48", "--create-participants", "2")
+
+
+@pytest.fixture
+def as_remote(monkeypatch):
+    """The test database is treated like one that is not local; nothing else is contacted."""
+    monkeypatch.setattr(seed_demo, "_is_local", lambda url: False)
+    monkeypatch.delenv("SEED_DEMO_PASSWORD", raising=False)
+
+
+@pytest.mark.parametrize("action", [CREATE, ("--reset-passwords",)])
+@pytest.mark.parametrize("password", [None, "short", "x" * 11, seed_demo.SEED_PASSWORD])
+def test_remote_seed_accounts_need_their_own_password(monkeypatch, capsys, action, password):
+    monkeypatch.setenv("DATABASE_URL", REMOTE_URL)
+    monkeypatch.setattr(script, "create_engine", lambda *_, **__: pytest.fail("connected"))
+    monkeypatch.delenv("SEED_DEMO_PASSWORD", raising=False)
+    if password is not None:
+        monkeypatch.setenv("SEED_DEMO_PASSWORD", password)
+
+    assert run(*action, "--allow-remote") == 2
+    out = capsys.readouterr().out
+    assert "SEED_DEMO_PASSWORD" in out
+    assert "s3cret" not in out and "neon.example.org" not in out
+
+
+def test_remote_fake_participants_get_the_private_password(
+    database, as_remote, monkeypatch, capsys
+):
+    monkeypatch.setenv("SEED_DEMO_PASSWORD", OWN_PASSWORD)
+
+    assert run(*CREATE, "--allow-remote") == 0
+
+    out = capsys.readouterr().out
+    assert OWN_PASSWORD not in out and seed_demo.SEED_PASSWORD not in out
+    account = user(database, script.fake_person_email(script.FAKE_PEOPLE[0].name))
+    assert verify_password(OWN_PASSWORD, account.password_hash)
+    assert not verify_password(seed_demo.SEED_PASSWORD, account.password_hash)
+
+
+def test_remote_run_without_fake_participants_needs_no_password(database, as_remote):
+    args = ("--organizer", ORGANIZER, "--participant", PARTICIPANT, "--ended-hours-ago", "2")
+
+    assert run(*args, "--allow-remote") == 0
+
+
+def _public_password_accounts(factory) -> tuple[str, str]:
+    """A persona of this script, an account of seed_demo.py and a look-alike that neither made."""
+    assert run(*CREATE) == 0
+    demo = seed_demo.USERS[0].email
+    with factory() as db:
+        for email in (demo, "seed-someone@example.com"):
+            db.add(
+                User(
+                    email=email,
+                    password_hash=hash_password(seed_demo.SEED_PASSWORD),
+                    display_name="Seed",
+                )
+            )
+        db.commit()
+    return script.fake_person_email(script.FAKE_PEOPLE[0].name), demo
+
+
+def test_reset_passwords_changes_only_the_accounts_of_both_scripts(
+    database, as_remote, monkeypatch, capsys
+):
+    with monkeypatch.context() as local:
+        local.setattr(seed_demo, "_is_local", lambda url: True)
+        persona, demo = _public_password_accounts(database)
+    others = (ORGANIZER, PARTICIPANT, OTHER, "seed-someone@example.com")
+    before = {email: user(database, email).password_hash for email in others}
+    counts = table_counts(database)
+    monkeypatch.setenv("SEED_DEMO_PASSWORD", OWN_PASSWORD)
+    capsys.readouterr()
+
+    assert run("--reset-passwords", "--allow-remote") == 0
+
+    out = capsys.readouterr().out
+    assert "3 seed account(s)" in out and persona in out and demo in out
+    assert OWN_PASSWORD not in out
+    for email in (persona, demo):
+        account = user(database, email)
+        assert verify_password(OWN_PASSWORD, account.password_hash)
+        assert account.sessions_valid_from == NOW  # signed in before: signed out
+    for email in others:
+        account = user(database, email)
+        assert account.password_hash == before[email]
+        assert account.sessions_valid_from is None
+    assert table_counts(database) == counts
+
+
+def test_reset_passwords_dry_run_writes_nothing(database, capsys):
+    persona, _ = _public_password_accounts(database)
+    before = user(database, persona).password_hash
+    capsys.readouterr()
+
+    assert run("--reset-passwords", "--dry-run") == 0
+
+    assert "[dry run] 3 seed account(s)" in capsys.readouterr().out
+    account = user(database, persona)
+    assert account.password_hash == before
+    assert account.sessions_valid_from is None
+
+
+@pytest.mark.parametrize("extra", [("--cleanup",), CREATE, ("--make-moderator", OTHER)])
+def test_reset_passwords_is_an_action_of_its_own(monkeypatch, capsys, extra):
+    monkeypatch.setattr(script, "create_engine", lambda *_, **__: pytest.fail("connected"))
+
+    assert run("--reset-passwords", *extra) == 2
+    assert "cannot be combined" in capsys.readouterr().out

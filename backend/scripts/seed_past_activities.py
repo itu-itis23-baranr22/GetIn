@@ -10,7 +10,9 @@ The listing is written with the normal rules of a listing (capacity, public area
 point, moderation visible) and an approved join request for every participant. Then
 rating_service.process_due runs once, like the API's background job: the listing becomes
 completed and the attendance / rating notifications are created. It processes every due listing
-of the database, exactly as the running API would.
+of the database, exactly as the running API would. Running it next to the API's background job is
+safe: a listing is completed under its row lock (participation_service.lock_listing), and the
+unique dedup_key of a notification keeps it from being created twice.
 
 With --with-ratings (only for activities that ended more than 72 h ago, so the rating window
 is closed and the ratings count in the trust score, FR-35.1) the attendance is final (everyone
@@ -22,7 +24,13 @@ score of every account involved is printed at the end (trust_service.trust_of).
 
 Seed rows are marked like in seed_demo.py: fake users have `seed-...@example.com` addresses,
 listings have fixed ids (uuid5 of SEED_NAMESPACE). --cleanup deletes the rows of both scripts
-and leaves real users and their own rows alone.
+and leaves real users and their own rows alone. Do not run it before or during the demo: the
+accounts and listings of seed_demo.py go too.
+
+SEED_PASSWORD of seed_demo.py is public (this repository). On a database that is not local,
+--create-participants and --reset-passwords therefore need the environment variable
+SEED_DEMO_PASSWORD (at least 12 characters), like seed_demo.py. --reset-passwords gives the
+existing seed accounts of both scripts that password and signs them out; no other account changes.
 
 The database comes only from the DATABASE_URL environment variable (not from .env). A database
 that is not local (localhost, 127.0.0.1, ::1, docker compose `db`, SQLite) is written only with
@@ -32,6 +40,7 @@ Usage, from the repo root:
     python backend/scripts/seed_past_activities.py --organizer a@x --participant b@x \
         --ended-hours-ago 2,48 [--create-participants 3] [--count 1] [--dry-run]
     python backend/scripts/seed_past_activities.py --make-moderator d@x
+    python backend/scripts/seed_past_activities.py --reset-passwords [--dry-run]
     python backend/scripts/seed_past_activities.py --cleanup [--dry-run]
 """
 
@@ -554,12 +563,12 @@ def _verified_university(db: Session) -> uuid.UUID | None:
     )
 
 
-def _ensure_fake_people(db: Session, count: int, now: datetime) -> None:
-    """Like seed_demo.py: fixed id from the email, SEED_PASSWORD; the profile (bio, interests,
+def _ensure_fake_people(db: Session, count: int, now: datetime, password: str) -> None:
+    """Like seed_demo.py: fixed id from the email, `password`; the profile (bio, interests,
     student status) is rewritten on every run. A verified persona gets the fields that
     verification_service.confirm_verification writes, with the fingerprint of the persona's own
     example.com address, so that no real school address is taken (FR-56.2). No link token."""
-    password_hash = hash_password(seed_demo.SEED_PASSWORD)
+    password_hash = hash_password(password)
     university = _verified_university(db)
     if university is None and any(p.verified for p in FAKE_PEOPLE[:count]):
         print(f"Warning: no university with the domain {VERIFIED_DOMAIN}; nobody is verified.")
@@ -592,9 +601,35 @@ def _ensure_fake_people(db: Session, count: int, now: datetime) -> None:
     db.flush()
 
 
-def write(db: Session, options: Options, planned: Sequence[Planned], now: datetime) -> None:
-    """Writes the planned listings and approved join requests and commits."""
-    _ensure_fake_people(db, options.create_participants, now)
+def seed_account_emails() -> list[str]:
+    """The exact addresses of the accounts that this script and seed_demo.py create."""
+    demo = [person.email for person in (*seed_demo.ORGANIZERS, *seed_demo.USERS)]
+    return demo + [fake_person_email(persona.name) for persona in FAKE_PEOPLE]
+
+
+def reset_passwords(db: Session, password: str, now: datetime, dry_run: bool) -> list[str]:
+    """Gives the existing seed accounts `password` and ends their sessions; returns their
+    emails. Commits, unless `dry_run`."""
+    accounts = db.scalars(
+        select(User).where(User.email.in_(seed_account_emails())).order_by(User.email)
+    ).all()
+    emails = [account.email for account in accounts]
+    if dry_run:
+        return emails
+    password_hash = hash_password(password)
+    for account in accounts:
+        account.password_hash = password_hash
+        account.sessions_valid_from = now.replace(microsecond=0)  # like a password reset
+    db.commit()
+    return emails
+
+
+def write(
+    db: Session, options: Options, planned: Sequence[Planned], now: datetime, password: str
+) -> None:
+    """Writes the planned listings and approved join requests and commits. `password` is for the
+    fake participants."""
+    _ensure_fake_people(db, options.create_participants, now, password)
     organizer = _active_user(db, options.organizer)
     assert organizer is not None  # checked in plan()
     for item in planned:
@@ -958,6 +993,12 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--make-moderator", metavar="EMAIL", help="only sets the moderator role")
     p.add_argument(
+        "--reset-passwords",
+        action="store_true",
+        help="give the existing seed accounts of both scripts a new password (SEED_DEMO_PASSWORD "
+        "if the database is not local) and sign them out",
+    )
+    p.add_argument(
         "--cleanup", action="store_true", help="delete the rows of this script and seed_demo.py"
     )
     p.add_argument("--dry-run", action="store_true", help="show what would happen; write nothing")
@@ -984,8 +1025,9 @@ def _options(args: argparse.Namespace) -> Options:
     )
 
 
-def _run(db: Session, args: argparse.Namespace) -> int:
+def _run(db: Session, args: argparse.Namespace, password: str, local: bool) -> int:
     now = clock.now()
+    shown = seed_demo.SEED_PASSWORD if local else "the value of SEED_DEMO_PASSWORD"
     prefix = "[dry run] " if args.dry_run else ""
     if args.cleanup:
         cleanup = plan_cleanup(db)
@@ -998,6 +1040,15 @@ def _run(db: Session, args: argparse.Namespace) -> int:
             return 0
         run_cleanup(db, cleanup)
         print("Deleted.")
+        return 0
+
+    if args.reset_passwords:
+        emails = reset_passwords(db, password, now, args.dry_run)
+        print(f"{prefix}{len(emails)} seed account(s) get a new password and are signed out:")
+        for email in emails:
+            print(f"  {email}")
+        if not args.dry_run:
+            print(f"New password: {shown}")
         return 0
 
     if args.make_moderator:
@@ -1013,7 +1064,7 @@ def _run(db: Session, args: argparse.Namespace) -> int:
     if args.dry_run:
         db.rollback()
         return 0
-    write(db, options, planned, now)
+    write(db, options, planned, now, password)
     rating_service.process_due(db, now)
     outcomes = check(db, planned, now)
     failed = [o for o in outcomes if not o.ok]
@@ -1031,7 +1082,7 @@ def _run(db: Session, args: argparse.Namespace) -> int:
     for line in trust_summary(db, [options.organizer, *planned[0].participant_emails], now):
         print(line)
     if options.create_participants:
-        print(f"Fake participants' password: {seed_demo.SEED_PASSWORD}")
+        print(f"Fake participants' password: {shown}")
     return 1 if failed else 0
 
 
@@ -1040,8 +1091,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.cleanup and (args.organizer or args.make_moderator):
         print("--cleanup cannot be combined with --organizer or --make-moderator.")
         return 2
-    if not (args.cleanup or args.organizer or args.make_moderator):
-        print("Nothing to do: give --organizer, --make-moderator or --cleanup.")
+    if args.reset_passwords and (args.cleanup or args.organizer or args.make_moderator):
+        print("--reset-passwords cannot be combined with another action.")
+        return 2
+    if not (args.cleanup or args.organizer or args.make_moderator or args.reset_passwords):
+        print("Nothing to do: give --organizer, --make-moderator, --reset-passwords or --cleanup.")
         return 2
     try:
         url = database_url()
@@ -1049,11 +1103,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not local and not args.allow_remote:
             print("Refusing: DATABASE_URL is not a local database. Pass --allow-remote.")
             return 2
+        password = seed_demo.seed_password(url)
+        if password is None and (args.create_participants or args.reset_passwords):
+            print(
+                "Refusing: set SEED_DEMO_PASSWORD to a password of at least "
+                f"{seed_demo.REMOTE_PASSWORD_MIN} characters for the seed accounts."
+            )
+            return 2
         print(f"Database: {'local' if local else 'remote (--allow-remote)'}")
         engine = create_engine(url, hide_parameters=True)
         try:
             with sessionmaker(bind=engine, expire_on_commit=False)() as db:
-                return _run(db, args)
+                return _run(db, args, password or "", local)
         finally:
             engine.dispose()
     except ScriptError as error:

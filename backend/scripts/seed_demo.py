@@ -471,6 +471,18 @@ def _is_local(url: str) -> bool:
     return parsed.get_backend_name() == "sqlite" or (parsed.host or "") in LOCAL_HOSTS
 
 
+def seed_password(url: str) -> str | None:
+    """Password for the seed accounts of the database at `url`: SEED_PASSWORD locally,
+    SEED_DEMO_PASSWORD elsewhere; None if that is missing, too short or the public one.
+    seed_past_activities.py uses the same rule."""
+    if _is_local(url):
+        return SEED_PASSWORD
+    password = os.environ.get("SEED_DEMO_PASSWORD", "")
+    if len(password) < REMOTE_PASSWORD_MIN or password == SEED_PASSWORD:
+        return None
+    return password
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -483,15 +495,13 @@ def main() -> int:
         print(f"Refusing to seed the database on {host}: not local. Use --allow-remote.")
         return 2
 
-    password = SEED_PASSWORD
-    if not _is_local(url):
-        password = os.environ.get("SEED_DEMO_PASSWORD", "")
-        if len(password) < REMOTE_PASSWORD_MIN or password == SEED_PASSWORD:
-            print(
-                f"Refusing to seed the database on {host}: set SEED_DEMO_PASSWORD to a password "
-                f"of at least {REMOTE_PASSWORD_MIN} characters for the seed accounts."
-            )
-            return 2
+    password = seed_password(url)
+    if password is None:
+        print(
+            f"Refusing to seed the database on {host}: set SEED_DEMO_PASSWORD to a password "
+            f"of at least {REMOTE_PASSWORD_MIN} characters for the seed accounts."
+        )
+        return 2
 
     from app.core.database import SessionLocal
 
