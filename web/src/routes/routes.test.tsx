@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { getMe } from '@/lib/auth-api'
@@ -255,16 +255,35 @@ describe('routes (giriş yapmış)', () => {
       'GET /users/me': jsonResponse(USER),
       'POST /auth/logout': new Response(null, { status: 204 }),
     })
-    renderApp('/profile')
+    const router = renderApp('/profile')
     await screen.findByRole('heading', { name: 'Ada Lovelace' })
 
     await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
 
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    // Korumalı sayfadan çıkışta ProtectedRoute'un /login yönlendirmesi ana sayfayı ezmez.
+    expect(router.state.location.pathname).toBe('/')
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/auth/logout'), expect.anything()),
     )
+  })
+
+  it('profil sayfasındaki "Sign out" da ana sayfaya döner (giriş sayfasında kalmaz)', async () => {
+    startSignedIn()
+    stubApi({
+      'GET /users/me': jsonResponse(USER),
+      'POST /auth/logout': new Response(null, { status: 204 }),
+    })
+    const router = renderApp('/profile')
+    await screen.findByRole('heading', { name: 'Ada Lovelace' })
+
+    const main = screen.getByRole('main')
+    await userEvent.click(within(main).getByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
   })
 
   it('doğrulanmış öğrenci rozeti profilde görünür', async () => {
