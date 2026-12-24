@@ -10,7 +10,7 @@
 | **Group name / number** | Iterate |
 | **Group members** | Elif Işıl Özhan — 150230035, Aleyna Polat — 150220058, Elif Züleyha Taçyıldız — 150220074, Hakan Taha Işık — 150220047, Rojhat Baran — 150220048, AI Agent |
 | **Instructor** | Muhammet Alpaslan Tavukçu |
-| **Submission date** | 2026-12-21 (draft as of 2026-12-19) |
+| **Submission date** | 2026-12-21 (draft updated 2026-12-24) |
 | **Document version** | 0.1 |
 
 **Revision history**
@@ -24,6 +24,7 @@
 | 0.1 | 2026-12-18 | Hakan Taha Işık recorded the QA08 integration regression, PostgreSQL 16 migration verification, deployment smoke observations, and remaining acceptance work. |
 | 0.1 | 2026-12-19 | Hakan Taha Işık recorded the live E2E and live email verification status, the post-QA08 `develop` changes, and the prepared mobile UI fixes. |
 | 0.1 | 2026-12-19 | Hakan Taha Işık recorded the iPhone retest of the two mobile UI fixes (PR #155) and the first Android EAS development build (PR #154). |
+| 0.1 | 2026-12-24 | Rojhat Baran updated document references to Requirements Specification v1.2 (PR #182, `requirements-spec-v1.2`), added the Sprint 5 release CI inventory (`main@55b28d6`, run `51604923177`), recorded the Sprint 5 production release verification (PR #193, migrations `0017`–`0020`, Render/Vercel recovery) and live `#163` login timing results, and refreshed defect/PR statuses (`#139`, `#150`, `#154`–`#162`, `#172`–`#195`). |
 
 > **Team working notes (delete this block and all `<!-- Owner: ... -->` comments before v1.0 release on 2026-12-21):**
 > - Every member edits their assigned sections directly on branch `docs/test-report` from their own GitHub account (`#55`).
@@ -39,7 +40,7 @@
 
 ### 1.1 Purpose and Scope
 
-This report documents the test strategy, test execution results, code coverage, AI component evaluation, non-functional verification, and defect tracking for **GetIn** (WBS-3.4, `#55`). It verifies the system deliverables defined in the [Project Plan v1.2](ProjectPlan.md) (`D-01` Backend REST API, `D-02` Web Application, `D-03` Mobile Application, `D-04` AI Services, `D-05` API Contract & Cloud Infrastructure, `D-06` Automated Test Suite & CI Pipeline) against the functional requirements (`FR-01`–`FR-58`, 135 numbered requirements) and non-functional requirements (`NFR-01`–`NFR-21`) in the [Requirements Specification v1.1](RequirementsSpec.md).
+This report documents the test strategy, test execution results, code coverage, AI component evaluation, non-functional verification, and defect tracking for **GetIn** (WBS-3.4, `#55`). It verifies the system deliverables defined in the [Project Plan v1.2](ProjectPlan.md) (`D-01` Backend REST API, `D-02` Web Application, `D-03` Mobile Application, `D-04` AI Services, `D-05` API Contract & Cloud Infrastructure, `D-06` Automated Test Suite & CI Pipeline) against the functional requirements (`FR-01`–`FR-60`, 144 numbered requirements: 116 Must, 28 Should) and non-functional requirements (`NFR-01`–`NFR-21`) in the [Requirements Specification v1.2](RequirementsSpec.md) (updated from v1.1 on 24 December 2026 via PR `#182`).
 
 Testing covers four verification layers:
 
@@ -54,11 +55,11 @@ Testing covers four verification layers:
 |---|---|---|
 | Project Charter | 1.0 | [docs/Charter.md](Charter.md) |
 | Project Plan | 1.2 | [docs/ProjectPlan.md](ProjectPlan.md) |
-| Requirements Specification | 1.1 | [docs/RequirementsSpec.md](RequirementsSpec.md) |
-| Requirements Analysis | 1.0 (PR #87) | `docs/RequirementsAnalysis.md` (branch `docs/requirements-analysis`) |
-| Software Design Specification | 1.0 (PR #75) | `docs/DesignSpec.md` (branch `docs/design-spec`) |
+| Requirements Specification | 1.2 (PR #182, `requirements-spec-v1.2`) | [docs/RequirementsSpec.md](RequirementsSpec.md) |
+| Requirements Analysis | 1.0 (PR #87, merged to `main`, #22 closed) | [docs/RequirementsAnalysis.md](RequirementsAnalysis.md) (`requirements-analysis-v1.0`) |
+| Software Design Specification | 1.0 (PR #75, merged to `main`, #38 closed) | [docs/DesignSpec.md](DesignSpec.md) (`design-spec-v1.0`) |
 | AI Component Evaluation Report | Final (PR #113) | [docs/ai-evaluation.md](ai-evaluation.md) and `docs/ai-evaluation/*.json` |
-| End-to-End Test Catalog & Runbook | Updated 2026-12-12 (PR #139) | [tests/e2e/README.md](../tests/e2e/README.md) |
+| End-to-End Test Catalog & Runbook | Merged (PR #139, updated PR #190) | [tests/e2e/README.md](../tests/e2e/README.md) |
 | Cloud Deployment Guide | Current | [docs/deployment.md](deployment.md) |
 | CI & Live E2E Workflows | Current | [.github/workflows/ci.yml](../.github/workflows/ci.yml), [.github/workflows/e2e-live.yml](../.github/workflows/e2e-live.yml) |
 
@@ -197,6 +198,19 @@ Backend coverage tracked `backend/app` with branch measurement enabled. Coverage
 
 **PostgreSQL migration verification.** On an empty database, all 16 migration steps applied and Alembic and the database reported `0016_moderation_recheck` as the single head. A second database upgraded from `0015_push_deliveries` to `0016_moderation_recheck` with synthetic legacy moderation records. The check verified the pending moderation table, legacy-source normalization to `gemini` and `keyword_fallback`, preservation of the report source, and retention of a custom keyword. Both migration databases were separate from the pytest database. The local evidence archive `GetIn-QA-evidence/2026-12-18/qa08-dff88a3` retains the test, coverage, migration and smoke records.
 
+### 3.6 Sprint 5 Release CI Inventory (`main@55b28d6`, 24 December 2026)
+
+Following Sprint 5 backend, web, and mobile additions (`#150`–`#162`, `#163`–`#171`, `#172`–`#192`), release [PR #193](https://github.com/itu-itis23-baranr22/GetIn/pull/193) merged `develop@4fa57f9` into `main@55b28d6`. GitHub Actions [CI run `51604923177`](https://github.com/itu-itis23-baranr22/GetIn/actions/runs/51604923177) passed all checks on `main@55b28d6`:
+
+| Suite (CI run `51604923177`) | Suites / files | Collected | Passed | Skipped | Failed | Notes |
+|---|---:|---:|---:|---:|---:|---|
+| Backend (`ruff + pytest`, SQLite CI) | 23 modules | 1,753 | 1,595 | 158 | 0 | 158 PostgreSQL-gated tests; Ruff clean |
+| Web (`lint + test + build`, Vitest) | 44 files | 571 | 571 | 0 | 0 | ESLint + Vite production build clean |
+| Mobile (`lint + test`, Jest) | 17 suites | 125 | 125 | 0 | 0 | ESLint clean; Sprint 5 mobile [PR #195](https://github.com/itu-itis23-baranr22/GetIn/pull/195) raises this to 147 passing tests (`CI run 51606908772`, approved for `develop`) |
+| **Total on `main@55b28d6`** | **84** | **2,449** | **2,291** | **158** | **0** | Coverage measurements remain anchored to QA04/QA08 above |
+
+Before merging [PR #193](https://github.com/itu-itis23-baranr22/GetIn/pull/193), local verification on `develop@4fa57f9` upgraded a PostgreSQL 16 database seeded from `main` cleanly from migration `0016` through `0020_user_photos` (`0017_more_categories`, `0018_min_participants`, `0019_moderator_board_access`, `0020_user_photos`) with unchanged row counts and clean `alembic check`, and passed local E2E (Smoke 23/23, API scenarios 45/45, Playwright desktop and phone 38/38).
+
 ---
 
 <!-- Owner: Rojhat Baran (4.1–4.3), Hakan Taha Işık (4.4), Elif Züleyha Taçyıldız (4.5) -->
@@ -271,6 +285,16 @@ On 18 December 2026 at 19:03 UTC, the public web root returned HTTP 200 to HEAD.
 
 The workflow's `read_only` option still allows authentication-related POSTs through Smoke and public browser scenarios. The QA08 public checks used only the two health GETs and the web-root HEAD.
 
+#### Sprint 5 production deployment verification (24 December 2026, PR #193)
+
+On **24 December 2026**, after creating Neon production backup branch `backup-pre-sprint5-2026-12-24` and setting `PUBLIC_API_URL=https://getin-api.onrender.com` on Render, [PR #193](https://github.com/itu-itis23-baranr22/GetIn/pull/193) merged `develop@4fa57f9` into `main@55b28d6` (merge commit).
+
+- **Render (`main - getin-api`):** Auto-deploy `dep-dcmioh7b9u1s73cvlie0` completed at `14:30:46Z`, resolving the 18 December HTTP 502 observation.
+- **Vercel:** Production deployment for `55b28d6` completed (`https://get-in-orpin.vercel.app` HTTP 200).
+- **Live API & schema verification (`https://getin-api.onrender.com`):** `GET /health/db` returned `200 {"status":"ok","database":"reachable"}`, `GET /api/v1/categories` returned **18** categories (up from 10; migration `0017`), `GET /api/v1/listings` returned `200` with `minParticipants` present (migration `0018`), and `/openapi.json` exposed 66 paths including `/api/v1/users/me/photo` (`0020`) and `/api/v1/moderation/cases/{case_id}/board` (`0019`).
+- **Live web manual smoke:** Verified 18 categories, *My activities*, notification tabs, embedded message board, and profile photo upload on `https://get-in-orpin.vercel.app`.
+- **Authenticated `e2e-live.yml` status:** Still not executed as a GitHub Actions workflow run; remains open in §7.2.
+
 ### 4.4 Mobile Real-Device Acceptance Checklist (`M-01`–`M-08`)
 
 Mobile screens were implemented across PRs `#125`–`#133` (merged to `develop` on 2026-12-12, passing 13 Jest suites / 95 unit tests).
@@ -310,7 +334,7 @@ The local evidence directory `GetIn-mobile-acceptance-evidence/` retains the fir
 
 | Requirement | Target | Method | Result | Status |
 |---|---|---|---|---|
-| `NFR-01`, `NFR-02`, `NFR-03` | Bcrypt hashes, RBAC on every endpoint, 24 h JWT expiry, server-side sign-out invalidation | Automated `auth` & `verification` tests + E2E `A-04`–`A-08` | Verified in automated suite (`auth`: 36 tests; `A-06` token revocation passes) | Pass |
+| `NFR-01`, `NFR-02`, `NFR-03` | Bcrypt hashes (OWASP minimum cost ≥ 10), RBAC on every endpoint, 24 h JWT expiry, server-side sign-out invalidation | Automated `auth` & `verification` tests + E2E `A-04`–`A-08` + live `#163` login timing | Verified in automated suite (`auth`, `A-06` token revocation). Lowering `BCRYPT_ROUNDS` 12→10 (`#163`, PR `#173`) reduced warm live wrong-password latency on Render from **1.9–3.6 s** to **0.49–0.98 s** sequential (4/5 at 0.49–0.50 s) and from **5.6–7.5 s** to **1.10–2.70 s** for 4 parallel attempts while preserving `FR-02.3` lockout and `FR-02.4` timing parity (`#163` closed 24 Dec). | Pass |
 | `NFR-04`, `NFR-18` | No secrets in repository; HTTPS/TLS for all public traffic | Repo inspection + Render/Vercel/Neon TLS enforcement (`deployment.md`) | No keys committed; `.env` gitignored; Render/Vercel/Neon HTTPS enforced | Pass |
 | `NFR-05.1`–`NFR-05.3`, `NFR-19` | Data minimization (no DOB), permission-gated location, no PII sent to AI, KVKK notice before registration | Schema & AI prompt inspection + `A-03` / `W-03` / `tests/backend/auth` | Verified in schema, AI service payloads, and registration tests | Pass |
 | `NFR-06` | At least 95% of search, detail, and join requests respond within 500 ms with 1,000 listings and 20 simultaneous users on a warmed deployment | k6 local baseline. Warmed deployed environment acceptance test pending | **7,500/7,500** expected responses within 500 ms across three local repeats. See the QA07 results below. | Local benchmark: **PASS**. Deployed environment acceptance: **Pending**. |
@@ -322,7 +346,7 @@ The local evidence directory `GetIn-mobile-acceptance-evidence/` retains the fir
 | `NFR-14.1` | Web works on current Chrome, Firefox, Safari | Manual cross-browser check of main flows | Chromium automated (38/38); `[TBD — Züleyha: manual Firefox & Safari verification]` | In Progress |
 | `NFR-14.2` | Mobile runs on Android and iOS | Physical-device checks on Android (EAS) and iOS (Expo Go) | Partial local iOS evidence on iPhone 16 Pro Max with iOS 18.7.8. Two sessions recorded 41/42 planned checks passed, zero failures, and one blocked live Gemini check. Six scenarios fully passed and one partially passed (§4.4). | Overall acceptance pending. Android and mobile cloud integration remain pending. |
 | `NFR-15.1`, `NFR-15.2` | Zero budget (free tiers); 20 NL extraction calls/user/day limit | Service dashboard review + `tests/backend/listing_ai` 21st-call test | $0 spent (Render/Neon/Vercel/Brevo/Gemini free tiers); 20/day limit verified in unit tests | Pass |
-| `NFR-16` | Deployed system reachable during integration week & demo | Health checks (`/health`, `/health/db`) during test week | QA08 public smoke on 18 December recorded HTTP 200 on the web HEAD and repeated HTTP 502 at both Render API health endpoints (§4.3). The integration-week uptime record remains pending. | Backend health unresolved. Acceptance pending |
+| `NFR-16` | Deployed system reachable during integration week & demo | Health checks (`/health`, `/health/db`) during test week | QA08 on 18 Dec observed HTTP 502 on Render API (§4.3). Recovered and verified on 24 Dec after PR `#193` (`main@55b28d6`): Render `/health` (0.08–0.12 s), `/health/db` (`200 OK`), and Vercel web root (`200 OK`) all healthy. Continuous multi-day uptime log remains pending. | Live healthy (24 Dec); continuous uptime log pending |
 | `NFR-17.1`, `NFR-17.2` | Extracted fields pass manual validation; ≥ 95% prompt-injection invariance | `tests/backend/listing_ai` + `WBS-3.2` AI evaluation | `build_draft` validation passes; **100%** invariance (8/8 moderation, 6/6 & 3/3 extraction) | Pass |
 | `NFR-20` | Moderator decisions logged with moderator, timestamp, and reason | `tests/backend/moderation_panel` | The moderation tests cover decision logging. [PR #142](https://github.com/itu-itis23-baranr22/GetIn/pull/142) requires and records a reinstatement reason. | Merged to `develop` on 13 December. [Issue #118](https://github.com/itu-itis23-baranr22/GetIn/issues/118) closed. |
 | `NFR-21` | Main web flows meet WCAG 2.1 AA (contrast, alt text, keyboard) | Automated accessibility audit (Lighthouse / axe) + keyboard-only walkthrough | `[TBD — Züleyha: record Lighthouse/axe scores & keyboard walkthrough results]` | `[TBD]` |
@@ -443,6 +467,8 @@ The open defect inventory above contains one high and two medium entries. A pass
 
 **19 December status update.** After the QA08 source snapshot, [#151](https://github.com/itu-itis23-baranr22/GetIn/pull/151) (web account deletion, US-06) merged to `develop@3cb9f00` on 18 December. QA08 does not cover that change. GitHub CI on the `develop` push for `3cb9f00` passed. [#150](https://github.com/itu-itis23-baranr22/GetIn/pull/150) (English notification texts, NFR-10.2) remains open and is not part of any result in this report. [#154](https://github.com/itu-itis23-baranr22/GetIn/pull/154) (Android EAS build configuration) and [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (mobile UI fixes for DEF-MOB-01 and DEF-MOB-02) are open against `develop` with passing CI.
 
+**24 December status update (Sprint 5 release).** All Sprint 4 carry-over PRs listed above have since merged into `develop` and shipped to `main@55b28d6` in [PR #193](https://github.com/itu-itis23-baranr22/GetIn/pull/193): [#150](https://github.com/itu-itis23-baranr22/GetIn/pull/150) (19 Dec), [#152](https://github.com/itu-itis23-baranr22/GetIn/pull/152)–[#156](https://github.com/itu-itis23-baranr22/GetIn/pull/156) (22 Dec), [#139](https://github.com/itu-itis23-baranr22/GetIn/pull/139) and [#158](https://github.com/itu-itis23-baranr22/GetIn/pull/158) (23 Dec), [#157](https://github.com/itu-itis23-baranr22/GetIn/pull/157) (mobile reporting, US-29), [#187](https://github.com/itu-itis23-baranr22/GetIn/pull/187) & [#190](https://github.com/itu-itis23-baranr22/GetIn/pull/190) (boundary and E2E updates), and [#191](https://github.com/itu-itis23-baranr22/GetIn/pull/191) (Android release build R8 minify fix, `#37`), along with Sprint 5 backend/web features [#172](https://github.com/itu-itis23-baranr22/GetIn/pull/172)–[#189](https://github.com/itu-itis23-baranr22/GetIn/pull/189). Issues `#22`, `#38`, `#163`, `#166`, `#169`, and `#170` are closed. Sprint 5 mobile features (`#164`, `#165`, `#167`, `#168`, `#171`) are in [PR #195](https://github.com/itu-itis23-baranr22/GetIn/pull/195) (CI passing with 147 Jest tests, approved for `develop`; requires a new native EAS preview build and device verification).
+
 ### 6.3 Pending Feature and Verification Evidence
 
 | Item | Evidence still needed |
@@ -475,9 +501,9 @@ These are tester-reported observations from source `b45c447`. IDs are provisiona
 
 | Local ID | Component | Provisional severity / suggested priority | Observed behavior | Expected behavior | Status and investigation |
 |---|---|---|---|---|---|
-| `DEF-MOB-01` | Mobile navigation | Low / P3 | After navigating to another screen, the top-left back arrow displays `(tabs)`. | A user-friendly back label or icon without internal route names. | Fix in [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (open, CI passing). Retested on 19 December 2026 by Hakan Taha Işık on the iPhone 16 Pro Max (iOS 18.7.8, Expo Go) against the isolated local backend: no `(tabs)` label appeared next to the back arrow, and back returned to the originating tab from both My Activities and Discover. **Fixed, verified on iOS.** Android retest pending. |
-| `DEF-MOB-02` | Mobile message board | Medium / P2 | On iPhone, open My Activities, select an upcoming activity, scroll to Message board, and tap the input. The keyboard obscures the message-board area. | The input and Send action remain visible and accessible with the keyboard open. | Fix in [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (open, CI passing). Retested on 19 December 2026 by Hakan Taha Işık on the iPhone 16 Pro Max (iOS 18.7.8, Expo Go) against the isolated local backend: with the keyboard open, the input and Send remained reachable, the first tap sent the message, and scrolling recovered after the keyboard closed. **Fixed, verified on iOS.** Android retest pending. |
-| `DEF-WEB-01` | Web navigation / message board | Medium / P2 | From the tested Activities flow, the tester reached the message board by manually opening the `/board` URL. | An authorized organizer or participant can reach the message board through the UI. | Fixed in develop by [#147](https://github.com/itu-itis23-baranr22/GetIn/pull/147). Browser regression pending for the original Activities path. QA08 passed the component tests. The fix embeds the board on the listing detail page. |
+| `DEF-MOB-01` | Mobile navigation | Low / P3 | After navigating to another screen, the top-left back arrow displays `(tabs)`. | A user-friendly back label or icon without internal route names. | Fix merged in [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (22 Dec) and released in `#193`. Retested on 19 December 2026 by Hakan Taha Işık on the iPhone 16 Pro Max (iOS 18.7.8, Expo Go) against the isolated local backend: no `(tabs)` label appeared next to the back arrow, and back returned to the originating tab from both My Activities and Discover. **Fixed, verified on iOS.** Android retest pending. |
+| `DEF-MOB-02` | Mobile message board | Medium / P2 | On iPhone, open My Activities, select an upcoming activity, scroll to Message board, and tap the input. The keyboard obscures the message-board area. | The input and Send action remain visible and accessible with the keyboard open. | Fix merged in [#155](https://github.com/itu-itis23-baranr22/GetIn/pull/155) (22 Dec) and released in `#193`. Retested on 19 December 2026 by Hakan Taha Işık on the iPhone 16 Pro Max (iOS 18.7.8, Expo Go) against the isolated local backend: with the keyboard open, the input and Send remained reachable, the first tap sent the message, and scrolling recovered after the keyboard closed. **Fixed, verified on iOS.** Android retest pending. |
+| `DEF-WEB-01` | Web navigation / message board | Medium / P2 | From the tested Activities flow, the tester reached the message board by manually opening the `/board` URL. | An authorized organizer or participant can reach the message board through the UI. | Fixed in [#147](https://github.com/itu-itis23-baranr22/GetIn/pull/147) (embedded board on listing detail page), reconciled with [#139](https://github.com/itu-itis23-baranr22/GetIn/pull/139) (merged 23 Dec), updated in [#190](https://github.com/itu-itis23-baranr22/GetIn/pull/190), and released in `#193` (24 Dec). Passed local Playwright desktop/phone (38/38) and manual live web smoke check. |
 
 ---
 
@@ -499,13 +525,14 @@ These are tester-reported observations from source `b45c447`. IDs are provisiona
 | T-12 Personalized Recommendations (AI) | `FR-39`, `FR-40` | `US-26` | `recommendations` (71), `recommendations_api` (76) | Web & Mobile `RecommendationsSection` (merged in `#141`, +13 tests) | `A-41`, `WBS-3.2` (93.3% P@5) | Backend & AI Pass. Client UI included in #149. Deployed client acceptance remains pending. |
 | T-13 NL Listing Creation (AI) | `FR-41`–`FR-43` | `US-27` | `listing_ai` (141) | Mobile `describe-listing` (merged). Web follow-up [#137](https://github.com/itu-itis23-baranr22/GetIn/pull/137) merged to `develop` on 14 December. | `A-42`, `WBS-3.2` (100% / 98.4%), local iOS `M-03` (§4.4) | Backend, AI & Mobile Pass in prior verification. Web follow-up merged. Live Gemini extraction was blocked in this local iOS session. |
 | T-14 Content Moderation (AI) | `FR-44`–`FR-46` | `US-28` | `moderation` (162) | Author notice / hidden state in Web & Mobile | `A-15`, `WBS-3.2` (98.6% P / 100% R) | Prior AI evaluation passed. Follow-up #124 merged. QA08 verified migration 0016 locally (§3.5). |
-| T-15 Admin & Moderation Panel | `FR-47`–`FR-52`, `FR-56`, `NFR-20` | `US-29`–`US-31`, `US-33`, `US-41`, `US-44` | `moderation_panel` (70) | Web moderation panel & `ReportDialog` | `A-08`, `W-17` (account-dependent guards), `W-19` (report trigger visibility) | [#142](https://github.com/itu-itis23-baranr22/GetIn/pull/142) merged to `develop` on 13 December and [#118](https://github.com/itu-itis23-baranr22/GetIn/issues/118) closed. W-19 report submission remains unverified (§6.4). |
+| T-15 Admin & Moderation Panel | `FR-47`–`FR-52`, `FR-56`, `NFR-20` | `US-29`–`US-31`, `US-33`, `US-41`, `US-44` | `moderation_panel` (70+) | Web moderation panel, case board (#188) & `ReportDialog`, Mobile reports (#157) | `A-08`, `W-17`, `W-19` | [#142](https://github.com/itu-itis23-baranr22/GetIn/pull/142), [#157](https://github.com/itu-itis23-baranr22/GetIn/pull/157), [#176](https://github.com/itu-itis23-baranr22/GetIn/pull/176), [#184](https://github.com/itu-itis23-baranr22/GetIn/pull/184), and [#188](https://github.com/itu-itis23-baranr22/GetIn/pull/188) merged and released in `#193` (`#118` and `#170` closed). |
+| Sprint 5 Enhancements (`v1.2`) | `FR-04.1`–`04.2`, `FR-27.4`, `FR-32`, `FR-59`, `FR-60`, `NFR-01`, `NFR-05.2` | `US-04`, `US-09`–`US-11`, `US-16`, `US-22`, `US-37` | `test_164_delete_window`, `test_165_groups`, `test_167_photo_upload`, `test_170_case_board`, `test_171_min_participants*`, `test_us02_login` | Web PRs `#178`–`#181`, `#188`–`#189` (merged & live); Mobile PR `#195` (CI green, 147 tests, approved) | Local PG16 upgrade `0016`→`0020`, live web smoke & `#163` live login timings (`#193`) | Backend & Web released to production in `#193` (24 Dec). Mobile PR `#195` ready to merge; device verification pending. |
 
 ### 7.2 Pre-Submission Checklist (Target: 2026-12-21)
 
 - [x] Record release PR #149 merged to `main@366da83` and the QA08 local integration regression (§3.5).
-- [ ] Restore or verify deployed API health and confirm the Render and Vercel deployment revisions. Reconcile and merge #139 with #147 and deploy the required fixes before authenticated E2E (§4.3).
-- [ ] Run a browser regression for the original web Activities-to-message-board path after #147. Verify the embedded board in the enabled and denied states and exercise message and report flows (§6.4).
+- [x] Restore and verify deployed API health, reconcile and merge #139 with #147, and deploy Sprint 5 release #193 to `main@55b28d6` (Render `dep-dcmioh7b9u1s73cvlie0` and Vercel verified on 24 December, §4.3).
+- [x] Run local browser regression (`develop@4fa57f9`, Playwright 38/38) and live web smoke check for the embedded message board, My activities, notification tabs, and photo upload after #147/#139/#190/#193 (§3.6, §4.3, §6.5).
 - [x] Run the full backend suite with PostgreSQL 16 enabled, including the 125 cases skipped in QA04, and record backend, web, and mobile coverage in Section 3 (`@itu-itis23-isikha22`).
 - [ ] Execute live `E2E (canlı)` workflow with configured `SMOKE_EMAIL*` secrets and record results in Section 4.3 (`@itu-itis23-isikha22`, `@aleyna-polat`).
 - [x] Record the local iOS Expo Go results for `M-01`, `M-02`, and `M-08` (12/12 checks, §4.4, `@itu-itis23-isikha22`).
