@@ -101,6 +101,7 @@ def test_message_length(client, people):
 
     assert_problem(post(client, ali, item["id"], "   "), 422, "VALIDATION_FAILED")
     assert_problem(post(client, ali, item["id"], "x" * 1001), 422, "VALIDATION_FAILED")
+    assert posted(client, ali, item["id"], "x" * 1000)["body"] == "x" * 1000
 
 
 def test_new_message_notifies_the_other_members_once(client, people):

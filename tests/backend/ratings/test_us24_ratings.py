@@ -139,3 +139,10 @@ def test_stars_are_between_1_and_5(activity):
     for stars in (0, 6):
         body = assert_problem(current.rate("Ali", "Bora", stars), 422, "VALIDATION_FAILED")
         assert body["errors"][0]["field"] == "stars"
+
+    lowest = current.rate("Ali", "Bora", 1)
+    assert lowest.status_code == 201
+    assert lowest.json()["stars"] == 1
+    highest = current.rate("Ali", "Can", 5)
+    assert highest.status_code == 201
+    assert highest.json()["stars"] == 5
