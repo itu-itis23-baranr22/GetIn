@@ -1,4 +1,4 @@
-import * as Location from 'expo-location';
+import { Accuracy } from 'expo-location';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
@@ -13,6 +13,7 @@ import {
   type ListingFormErrors,
   type ListingFormValues,
 } from '../listing-form';
+import { requestDeviceLocation } from '../location';
 import { theme } from '../theme';
 import { Body, Button, Section, styles as ui } from './ui';
 
@@ -57,12 +58,12 @@ function MeetingPoint({ point, onChange, error }: {
     setLocating(true);
     setDenied(false);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') throw new Error('denied');
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      onChange({ lat: position.coords.latitude, lng: position.coords.longitude });
-    } catch {
-      setDenied(true);
+      const result = await requestDeviceLocation('meeting_point', Accuracy.High);
+      if (result.kind === 'ok') {
+        onChange(result.point);
+      } else if (result.kind === 'denied' || result.kind === 'error') {
+        setDenied(true);
+      }
     } finally {
       setLocating(false);
     }

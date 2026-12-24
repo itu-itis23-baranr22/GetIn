@@ -2,6 +2,7 @@ import { fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { requestForegroundPermissionsAsync } from 'expo-location';
 import { getItemAsync } from 'expo-secure-store';
+import { Alert } from 'react-native';
 import type { ListingSummary } from '../src/api/types';
 import { fakeApi } from './fakeApi';
 import { validationProblem } from './fixtures/problems';
@@ -16,6 +17,12 @@ jest.mock('expo-secure-store', () => ({
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(getItemAsync).mockResolvedValue(null);
+  jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    buttons?.find((button) => button.text === 'Continue')?.onPress?.();
+  });
+});
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 const api = '/api/v1';

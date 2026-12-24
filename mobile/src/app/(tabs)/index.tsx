@@ -1,4 +1,4 @@
-import * as Location from 'expo-location';
+import { Accuracy } from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { errorMessage, fieldErrors } from '../../api/client';
@@ -19,6 +19,7 @@ import {
   type Point,
   type View as DiscoverView,
 } from '../../discover';
+import { requestDeviceLocation } from '../../location';
 import { theme } from '../../theme';
 
 const STABLE_NOW = new Date(0);
@@ -94,16 +95,16 @@ export default function Discover() {
   async function locate() {
     const request = ++locationRequest.current;
     setLocation('locating');
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') throw new Error('denied');
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      if (request !== locationRequest.current) return;
+    const result = await requestDeviceLocation('discover', Accuracy.Balanced);
+    if (request !== locationRequest.current) return;
+    if (result.kind === 'ok') {
       setLocation('idle');
       setPage(1);
-      setPoint({ lat: position.coords.latitude, lng: position.coords.longitude });
-    } catch {
-      if (request === locationRequest.current) setLocation('denied');
+      setPoint(result.point);
+    } else if (result.kind === 'cancelled') {
+      setLocation('idle');
+    } else {
+      setLocation('denied');
     }
   }
 
