@@ -610,7 +610,7 @@ def remove_for_moderation(
         return None
     _set_status(request, S.REMOVED, now)
     request.decided_at = now
-    request.reason = "Removed automatically after repeated flagged messages."
+    request.reason = trust_service.MODERATION_REMOVAL_REASON
     notices.participant_removed_for_moderation(db, listing, request)
     refresh(listing, now)
     return request
