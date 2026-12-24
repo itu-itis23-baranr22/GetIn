@@ -54,7 +54,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`)
   }
-  if (init.body !== undefined && !headers.has('Content-Type')) {
+  // FormData (dosya yükleme, #167) için Content-Type'ı tarayıcı sınır değeriyle birlikte koyar.
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
