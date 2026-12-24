@@ -240,13 +240,15 @@ export default function JoinPanel({
   }
 
   if (joinRequestStatus === 'rejected' || joinRequestStatus === 'removed') {
+    const text =
+      joinRequestStatus === 'rejected'
+        ? 'The organizer declined your request for this activity.'
+        : listing.viewer.removalReason
+          ? 'You were removed from this activity after repeated flagged messages.'
+          : 'The organizer removed you from this activity.'
     return (
       <Panel>
-        <p className="text-sm">
-          {joinRequestStatus === 'rejected'
-            ? 'The organizer declined your request for this activity.'
-            : 'The organizer removed you from this activity.'}
-        </p>
+        <p className="text-sm">{text}</p>
       </Panel>
     )
   }

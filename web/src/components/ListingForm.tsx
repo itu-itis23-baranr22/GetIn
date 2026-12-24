@@ -1,4 +1,13 @@
-import { lazy, Suspense, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { Link } from 'react-router'
 import TextField from '@/components/TextField'
 import { Alert } from '@/components/ui/alert'
@@ -142,6 +151,8 @@ export default function ListingForm({
   minParticipantsRules,
 }: ListingFormProps) {
   const id = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  const [errorScrollCount, setErrorScrollCount] = useState(0)
   const [values, setValues] = useState<ListingFormValues>(fill?.values ?? initial)
   const [notes, setNotes] = useState<ListingFormNotes>(fill?.notes ?? {})
   const [errors, setErrors] = useState<ListingFormErrors>({})
@@ -228,6 +239,19 @@ export default function ListingForm({
     onValuesChange?.(values)
   }, [values, onValuesChange])
 
+  // Gönderimde hata varsa kullanıcıyı ilk hatalı alana (yoksa üstteki uyarıya) kaydırır.
+  useEffect(() => {
+    if (errorScrollCount === 0) return
+    const form = formRef.current
+    if (!form) return
+    const target =
+      form.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      form.querySelector<HTMLElement>('[role="alert"]')
+    if (!target) return
+    target.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+    target.focus?.({ preventScroll: true })
+  }, [errorScrollCount])
+
   function update<K extends keyof ListingFormValues>(key: K, value: ListingFormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }))
     const noteKey = NOTE_OF[key] ?? key
@@ -272,6 +296,7 @@ export default function ListingForm({
     setFormError(null)
     if (Object.keys(found).length > 0) {
       setFormError('Check the highlighted fields.')
+      setErrorScrollCount((count) => count + 1)
       return
     }
     setSubmitting(true)
@@ -284,6 +309,7 @@ export default function ListingForm({
       setFormError(
         Object.keys(fromServer).length > 0 ? 'Check the highlighted fields.' : errorMessage(error),
       )
+      setErrorScrollCount((count) => count + 1)
     }
   }
 
@@ -295,7 +321,7 @@ export default function ListingForm({
   const startErrorOnTime = Boolean(start.date) && !start.time
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="grid gap-5">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-5">
       {formError && <Alert>{formError}</Alert>}
       {loadError && <Alert>{loadError}</Alert>}
       {clubError && <Alert>{clubError}</Alert>}
@@ -475,6 +501,7 @@ export default function ListingForm({
             id={fieldId('difficulty')}
             className={SELECT_CLASS}
             value={values.difficulty}
+            aria-invalid={errors.difficulty ? true : undefined}
             aria-describedby={describedBy('difficulty', Boolean(notes.difficulty))}
             onChange={(event) =>
               update('difficulty', event.target.value as ListingFormValues['difficulty'])
@@ -623,15 +650,21 @@ export default function ListingForm({
         </p>
         <Noted note={notes.point}>
           {notes.point && <p className="text-sm font-medium">{notes.point}</p>}
-          <Suspense
-            fallback={<div className="h-72 rounded-xl border bg-muted" aria-label="Loading map" />}
+          <div
+            aria-invalid={errors.point ? true : undefined}
+            tabIndex={errors.point ? -1 : undefined}
+            className="outline-none"
           >
-            <LocationPicker
-              value={values.point}
-              onChange={(point) => update('point', point)}
-              invalid={Boolean(errors.point)}
-            />
-          </Suspense>
+            <Suspense
+              fallback={<div className="h-72 rounded-xl border bg-muted" aria-label="Loading map" />}
+            >
+              <LocationPicker
+                value={values.point}
+                onChange={(point) => update('point', point)}
+                invalid={Boolean(errors.point)}
+              />
+            </Suspense>
+          </div>
         </Noted>
         {values.point && (
           <p className="text-xs text-muted-foreground">

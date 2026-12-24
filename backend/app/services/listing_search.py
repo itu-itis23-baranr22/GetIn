@@ -25,10 +25,23 @@ from app.models.user import User
 from app.repositories import listings as repo
 from app.services import geo, listing_service, trust_service
 
-# Büyük/küçük harf farkı için: SQLite'ın lower()'ı yalnızca ASCII'yi çevirir, PostgreSQL'inki
-# veritabanının diline bağlıdır. Türkçe harfler iki yerde de önce elle çevrilir; İ, I ve ı, i ile
-# eşleşir.
-_FOLDED_LETTERS = {"İ": "i", "ı": "i", "Ş": "ş", "Ğ": "ğ", "Ü": "ü", "Ö": "ö", "Ç": "ç"}
+# Büyük/küçük harf ve Türkçe karakter farkı için: hem SQLite hem PostgreSQL'de tutarlı olsun
+# diye Türkçe harfler ASCII karşılıklarına katlanır (`kadikoy` ↔ `Kadıköy`, `SATRANÇ` ↔ `satranc`).
+_FOLDED_LETTERS = {
+    "İ": "i",
+    "I": "i",
+    "ı": "i",
+    "Ş": "s",
+    "ş": "s",
+    "Ğ": "g",
+    "ğ": "g",
+    "Ü": "u",
+    "ü": "u",
+    "Ö": "o",
+    "ö": "o",
+    "Ç": "c",
+    "ç": "c",
+}
 
 
 @dataclass(frozen=True)
@@ -149,12 +162,13 @@ def _fold_sql(column: ColumnElement[str]) -> ColumnElement[str]:
 
 
 def _contains(keyword: str) -> ColumnElement[bool]:
-    """FR-21: başlıkta ya da açıklamada; `%` ve `_` sıradan karakterdir."""
+    """FR-21: başlık, açıklama ve herkese açık ilçe adında (tam buluşma adresi hariç, FR-13);
+    `%` ve `_` sıradan karakterdir."""
     folded = _fold(keyword)
     return or_(
         *(
             _fold_sql(column).contains(folded, autoescape=True)
-            for column in (Listing.title, Listing.description)
+            for column in (Listing.title, Listing.description, Listing.area_district)
         )
     )
 

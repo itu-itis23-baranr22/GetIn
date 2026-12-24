@@ -156,13 +156,15 @@ export function JoinPanel({ listing, onChanged }: { listing: ListingDetail; onCh
   }
 
   if (joinRequestStatus === 'rejected' || joinRequestStatus === 'removed') {
+    const text =
+      joinRequestStatus === 'rejected'
+        ? 'The organizer declined your request for this activity.'
+        : listing.viewer.removalReason
+          ? 'You were removed from this activity after repeated flagged messages.'
+          : 'The organizer removed you from this activity.';
     return (
       <Section title="Participation">
-        <Body muted>
-          {joinRequestStatus === 'rejected'
-            ? 'The organizer declined your request for this activity.'
-            : 'The organizer removed you from this activity.'}
-        </Body>
+        <Body muted>{text}</Body>
       </Section>
     );
   }

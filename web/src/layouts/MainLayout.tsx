@@ -1,9 +1,19 @@
-import { Outlet } from 'react-router'
+import { useEffect } from 'react'
+import { Outlet, useLocation } from 'react-router'
 import Footer from '@/components/Footer'
 import Navbar from '@/components/Navbar'
 
 /** Tüm sayfaların ortak iskeleti: üstte navbar, ortada sayfa içeriği, altta footer. */
 export default function MainLayout() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    try {
+      window.scrollTo(0, 0)
+    } catch {
+      // jsdom does not implement window.scrollTo
+    }
+  }, [pathname])
+
   return (
     <div className="flex min-h-screen flex-col">
       {/* Klavye kullanıcısı menüyü atlayıp doğrudan sayfa içeriğine geçebilsin (#54). */}

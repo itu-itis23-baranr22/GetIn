@@ -13,7 +13,9 @@ interface FiltersProps {
   categories: Category[]
   /** Filtre değişti; sayfa 1'e döner. */
   onChange: (patch: Partial<DiscoverFilters>) => void
-  /** Alan adına göre sunucu hataları (422): `q`, `from`, `to`, `maxCost`, `radiusKm`… */
+  /** Kategori seçimi (blur ile çakışmasın diye son filtre durumundan hesaplanır). */
+  onToggleCategory: (id: string) => void
+  /** Alan adına göre hatalar: `q`, `from`, `to`, `maxCost`, `radiusKm`… */
   errors: Record<string, string>
 }
 
@@ -25,22 +27,26 @@ function FieldError({ message }: { message?: string }) {
  * Keşif filtreleri (US-16, US-35; FR-19, FR-21). Seçimler hemen uygulanır; arama metni ve en
  * yüksek ücret "Search" ile. Mesafe, bir nokta seçilene kadar kapalıdır (US-17-S2).
  */
-export default function Filters({ filters, categories, onChange, errors }: FiltersProps) {
-  // Yazılan metin URL'den gelen değerle başlar; sayfa URL'si değişince bileşen yeniden kurulur.
+export default function Filters({ filters, categories, onChange, onToggleCategory, errors }: FiltersProps) {
+  // Bileşen yeniden kurulmadan URL değişikliklerini (ör. "Clear filters") kutulara yansıtır;
+  // böylece Max cost blur'u ile kategori tıklaması arasında checkbox yeniden mount olup kaybolmaz.
   const [q, setQ] = useState(filters.q)
+  const [syncedQ, setSyncedQ] = useState(filters.q)
+  if (filters.q !== syncedQ) {
+    setSyncedQ(filters.q)
+    setQ(filters.q)
+  }
   const [maxCost, setMaxCost] = useState(filters.maxCost)
+  const [syncedMaxCost, setSyncedMaxCost] = useState(filters.maxCost)
+  if (filters.maxCost !== syncedMaxCost) {
+    setSyncedMaxCost(filters.maxCost)
+    setMaxCost(filters.maxCost)
+  }
   const hasPoint = filters.lat !== null && filters.lng !== null
 
   function submit(event: FormEvent) {
     event.preventDefault()
     onChange({ q, maxCost })
-  }
-
-  function toggleCategory(id: string) {
-    const next = filters.categories.includes(id)
-      ? filters.categories.filter((item) => item !== id)
-      : [...filters.categories, id]
-    onChange({ categories: next })
   }
 
   return (
@@ -154,7 +160,7 @@ export default function Filters({ filters, categories, onChange, errors }: Filte
             disabled={filters.freeOnly}
             aria-invalid={Boolean(errors.maxCost)}
             onChange={(event) => setMaxCost(event.target.value)}
-            onBlur={() => maxCost !== filters.maxCost && onChange({ q, maxCost })}
+            onBlur={() => maxCost !== filters.maxCost && onChange({ maxCost })}
           />
           <FieldError message={errors.maxCost} />
         </div>
@@ -166,7 +172,7 @@ export default function Filters({ filters, categories, onChange, errors }: Filte
               <input
                 type="checkbox"
                 checked={filters.categories.includes(category.id)}
-                onChange={() => toggleCategory(category.id)}
+                onChange={() => onToggleCategory(category.id)}
               />
               {category.name}
             </label>
