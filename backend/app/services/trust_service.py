@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 from app.core import clock
 from app.core.errors import ApiError, field_error
 from app.models.listing import Listing
-from app.models.participation import JoinRequest
+from app.models.participation import JoinRequest, JoinRequestStatus
 from app.models.trust import Attendance, AttendanceStatus, Block, Rating
 from app.models.user import User
 from app.repositories import users
@@ -44,6 +44,9 @@ MIN_RATINGS = 3
 # Ceza değerleri (FR-37). Requirements Spec: değerler Software Design Report'ta sabitlenir.
 NO_SHOW_PENALTY = 0.5
 LATE_CANCELLATION_PENALTY = 0.25
+# Üst üste işaretlenen pano mesajlarıyla otomatik çıkarılma cezası.
+MODERATION_REMOVAL_PENALTY = 0.5
+MODERATION_REMOVAL_REASON = "Removed automatically after repeated flagged messages."
 # "Often cancels" rozeti (FR-54).
 OFTEN_CANCELS_EVENTS = 3
 OFTEN_CANCELS_PERIOD = timedelta(days=90)
@@ -74,11 +77,16 @@ def rating_window_closes_at(listing: Listing) -> datetime:
 class _Penalties:
     no_shows: int
     late_cancellations: int
+    moderation_removals: int
     recent_events: int
 
     @property
     def total(self) -> float:
-        return self.no_shows * NO_SHOW_PENALTY + self.late_cancellations * LATE_CANCELLATION_PENALTY
+        return (
+            self.no_shows * NO_SHOW_PENALTY
+            + self.late_cancellations * LATE_CANCELLATION_PENALTY
+            + self.moderation_removals * MODERATION_REMOVAL_PENALTY
+        )
 
 
 def _counted_ratings(db: Session, user_id: uuid.UUID, now: datetime) -> list[int]:
@@ -120,8 +128,23 @@ def _penalties(db: Session, user_id: uuid.UUID, now: datetime) -> _Penalties:
     ).all()
     late_times = [*left_times, *cancelled]
     recent = sum(1 for at in (*no_show_times, *late_times) if at is not None and at > since)
+    moderation_removals = (
+        db.scalar(
+            select(func.count())
+            .select_from(JoinRequest)
+            .where(
+                JoinRequest.applicant_id == user_id,
+                JoinRequest.status == JoinRequestStatus.REMOVED,
+                JoinRequest.reason == MODERATION_REMOVAL_REASON,
+            )
+        )
+        or 0
+    )
     return _Penalties(
-        no_shows=len(no_show_times), late_cancellations=len(late_times), recent_events=recent
+        no_shows=len(no_show_times),
+        late_cancellations=len(late_times),
+        moderation_removals=moderation_removals,
+        recent_events=recent,
     )
 
 
