@@ -43,7 +43,8 @@ marked TBD.
       deletion), #152 (trust badges), #153 and #155 (mobile fixes), #154 (Android deployment),
       #158 (AI fixes), #161 (18 categories), #164/#172/#179 (message delete window), #165/#174/#181
       (notification groups), #166/#178 (web My activities), #171/#175/#180 (minimum
-      participants), #173 (faster sign-in). The steps in section 3 that use these features
+      participants), #173 (faster sign-in), #139 (E2E fixes of Sprint 4), and #157 once it is
+      merged (not merged on 24 Dec). The steps in section 3 that use these features
       need this release.
 - [ ] After the release: migrations up to `0018_min_participants` ran on Render start
       (`/health/db` OK), and `python tests/smoke/smoke.py` passes against live.
@@ -89,6 +90,12 @@ Then D signs out and in again (or reloads). The navbar shows **Moderation**. Who
 - [x] **Background listings for Discover:** `backend/scripts/seed_demo.py --allow-remote` ran on
       live on **23 Dec**: 20 upcoming listings from 6 `@example.com` users. Start times are
       relative to the run date, so in the rehearsal check that enough of them are still upcoming.
+      To run it again (#158): a remote run needs the seed accounts' password in
+      `SEED_DEMO_PASSWORD` (at least 12 characters), set in the shell only, like `DATABASE_URL`:
+      ```bash
+      # DATABASE_URL and SEED_DEMO_PASSWORD are set in this shell only; never written to a file
+      python backend/scripts/seed_demo.py --allow-remote
+      ```
 - [x] **Rated past activities and personas:** `backend/scripts/seed_past_activities.py
       --with-ratings` ran on live on **23 Dec**: 3 past activities with final attendance and
       ratings, 12 personas (`seed-…@example.com`, about half of them verified students). Their
@@ -137,7 +144,7 @@ fallback for screens without push.
 ## 3. Step-by-step flow
 
 Web navbar (signed in, after the release): **Discover · Clubs · Moderation** (moderators only)
-**· Create listing · My activities ·** bell (Notifications) **· Profile**. Before the release the
+**· Create listing · My activities · Notifications** (with the unread count) **· Profile**. Before the release the
 web still shows **My listings · My requests** instead of My activities. Mobile tabs: **Discover ·
 My Activities · Notifications · Profile**.
 
@@ -241,8 +248,9 @@ Render + Vercel + Neon. No clicking.
 - **Requirements:** FR-22.1, FR-23.1, FR-24.1–24.2, FR-13.1, FR-25 (optional), FR-27.1.
 
 ### Step 9 — Message board in two windows (Aleyna) · UC-13
-- **Devices:** window 1 = A, window 2 = B, side by side, both on the listing's **Message board**
-  (`/listings/<id>/board`).
+- **Devices:** window 1 = A, window 2 = B, side by side, both on the listing page from step 5.
+  Scroll to the **Message board** section on the page (shown to the organizer and approved
+  participants).
 - B types in "Write a message…" → **Send**. Within ~10 s it appears in A's window without reload.
 - A replies. C (waitlist) opens the board: "Only the organizer and approved participants can see
   the message board."
@@ -256,7 +264,8 @@ Render + Vercel + Neon. No clicking.
 - Show the push that arrived for the approval (step 8) and the new board message (step 9). Tap it
   → **Notifications** tab opens.
 - **Notifications** tab → **Notification settings** → turn one event type off (FR-28.2).
-- On the web, the bell shows the unread count; **Notifications** page lists the same events.
+- On the web, **Notifications** in the navbar shows the unread count; the **Notifications** page
+  lists the same events.
 - **(new, shown) Notification tabs (#165, FR-27):** on the web **Notifications** page, the tabs
   **All · Requests · Activities · Messages · Ratings · Account & moderation**, each with its
   unread count. Click **Requests** (the approval from step 8) and **Messages** (step 9). Web
@@ -331,7 +340,7 @@ Render + Vercel + Neon. No clicking.
 | Render down / failed deploy | `/health` errors, web shows backend error | Render → `getin-api` → Logs; Deploys → last good deploy → **Rollback**. If not fixed in 2 min: switch to the **local stack** (below) or the backup video. |
 | Neon suspended / slow | `/health/db` slow, first query delayed | Call `/health/db` again; wait a few seconds. |
 | Gemini down or daily limit | Autofill shows "AI is unavailable right now. Fill the form manually." or "Daily limit reached. Fill the form manually." | Fill the form by hand (step 5 continues; FR-42 still shown). Moderation falls back to the keyword list (FR-46.1): use the prepared keyword in step 11. Recommendations: if empty, explain and move on. |
-| Push does not arrive | Nothing on the phone in step 8/10 | Show the **Notifications** tab on the phone and the web bell (FR-27 is in-app). Check Notifications tab → Notification settings and Android notification permission. Fall back to the backup video for push. |
+| Push does not arrive | Nothing on the phone in step 8/10 | Show the **Notifications** tab on the phone and **Notifications** on the web (FR-27 is in-app). Check Notifications tab → Notification settings and Android notification permission. Fall back to the backup video for push. |
 | Verification email late / in spam | No email in step 1 | Check spam; **Send a new link** (only the newest link works, FR-07.4). After 1 min: continue with a **pre-verified account** (TBD which) and show its badge. Render log line `Brevo refused the email (HTTP …)` explains failures (`docs/deployment.md` §6). |
 | Daily listing limit hit for A | "You can publish at most 5 listings per day." | Use a second organizer account (TBD) or show an already-created listing. |
 | Wi-Fi fails | Nothing loads | Phone hotspot (whose: TBD). Then backup video. |
