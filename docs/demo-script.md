@@ -87,23 +87,30 @@ Then D signs out and in again (or reloads). The navbar shows **Moderation**. Who
       python backend/scripts/seed_demo.py --allow-remote
       ```
 - [x] **Rated past activities and personas:** `backend/scripts/seed_past_activities.py
-      --with-ratings` ran on live on **23 Dec**: 3 past activities with final attendance and
-      ratings, 12 personas (`seed-…@example.com`, about half of them verified students). Their
-      trust scores are visible, so trust badges have content (FR-35).
+      --with-ratings` ran on live on **23 Dec** (3 past activities, 12 personas
+      `seed-…@example.com`, about half of them verified students) and on **24 Dec** (a 4th,
+      "Ayazağa akşam koşusu", `/listings/7ad476c5-481a-556c-b477-0200b40487b0`, with 8 of the
+      personas). Attendance and ratings are final and the trust scores are visible, so trust
+      badges have content (FR-35). Do not run it again: every run adds another activity.
 - [x] **P2, rating demo:** `/listings/c1f4dbe1-2410-5cc6-be3d-30614b737910` ("Ayazağa kampüs
       koşusu"). The rating window is open until **26 Dec 13:17** (Istanbul). **Do not mark
       attendance** on it. Which demo account rates on it: TBD (must be an approved participant).
 - [ ] **P1, attendance demo, on the morning of 25 Dec:** a past activity that ended 2 h before the
       run, organised by A with B and C approved (attendance window FR-33.2: open for 24 h after
-      the end). Dry run first, then the real run:
+      the end). Without `--title` it would get the same title as P2. Dry run first, then the
+      real run:
       ```bash
       # DATABASE_URL is set in this shell only (Neon connection string); never written to a file
       python backend/scripts/seed_past_activities.py --organizer <A email> \
-        --participant <B email> --participant <C email> --ended-hours-ago 2 --allow-remote --dry-run
+        --participant <B email> --participant <C email> --ended-hours-ago 2 \
+        --title "5 km koşu ve esneme" --allow-remote --dry-run
       python backend/scripts/seed_past_activities.py --organizer <A email> \
-        --participant <B email> --participant <C email> --ended-hours-ago 2 --allow-remote
+        --participant <B email> --participant <C email> --ended-hours-ago 2 \
+        --title "5 km koşu ve esneme" --allow-remote
       ```
-      Who runs it: TBD (needs the Neon connection string).
+      Who runs it: TBD (needs the Neon connection string). If the rehearsal uses P1: C must not
+      send the dispute (only one per activity), and afterwards A saves C as **Attended** again, so
+      that **No-show** notifies C again in the demo.
 - [ ] Listings created during rehearsal: cancel them afterwards so they do not show in Discover.
 
 ### 2.5 Devices
@@ -281,15 +288,15 @@ Render + Vercel + Neon. No clicking.
 - **Requirements:** FR-44–FR-49, FR-51, FR-03 (non-moderators get "Access denied").
 
 ### Step 12 — Attendance and rating (Aleyna) · UC-15, UC-14
-- **Window 1 = A → P1** (ended < 24 h): **Attendance** → mark B **Attended**, C **No-show** →
-  **Save attendance** → "Attendance saved." (FR-33.2). C receives a no-show notification with the
-  dispute option (FR-57.1); optionally C → **Send dispute** and D sees "Attendance decision" in the
-  queue.
+- **Window 1 = A → P1 = "5 km koşu ve esneme"** (ended < 24 h): **Attendance** → mark B
+  **Attended**, C **No-show** → **Save attendance** → "Attendance saved." (FR-33.2). C receives a
+  no-show notification with the dispute option (FR-57.1); optionally C → **Send dispute** and D
+  sees "Attendance decision" in the queue.
 - **P2 = "Ayazağa kampüs koşusu"** (`/listings/c1f4dbe1-2410-5cc6-be3d-30614b737910`, rating open
   until 26 Dec 13:17; do not mark attendance). The rating account (TBD, an approved
   participant): **Ratings** → choose 1–5 stars for the other attendees → **Rate** (FR-34.2).
   Individual ratings are not shown; trust appears after 3 ratings ("New member" before)
-  (FR-35.1–35.2). Open a seeded persona's profile to show a trust score from the 3 rated past
+  (FR-35.1–35.2). Open a seeded persona's profile to show a trust score from the rated past
   activities.
 - **Talking point:** why a prepared event: attendance closes 24 h after the end, then rating opens
   for 48 h.
