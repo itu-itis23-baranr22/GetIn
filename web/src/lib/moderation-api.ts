@@ -165,6 +165,56 @@ export function decideDispute(disputeId: string, decision: 'accept' | 'reject', 
   return post<unknown>(`/moderation/disputes/${disputeId}/decision`, { decision, reason })
 }
 
+// ───────── vaka panosu (#170, FR-48, NFR-20) ─────────
+
+/** `deleted`: yazar ya da düzenleyen sildi; `removed`: moderatör kaldırdı; `hidden`: incelemede. */
+export type CaseBoardStatus = 'visible' | 'deleted' | 'hidden' | 'removed'
+
+export interface CaseBoardMessage {
+  id: string
+  /** Hesabı silinmiş yazarda null (FR-06). */
+  author: UserRef | null
+  /** Moderatör her durumda metni görür (silinen ve gizlenenler dahil). */
+  body: string
+  status: CaseBoardStatus
+  deletedAt: string | null
+  /** Vakanın konusu olan mesaj; ilan vakalarında hiçbiri. */
+  highlighted: boolean
+  createdAt: string
+}
+
+export interface CaseBoard {
+  caseId: string
+  listing: { id: string; title: string }
+  items: CaseBoardMessage[]
+  nextCursor: string | null
+}
+
+/** Backend'in sayfa sınırı 1–100; normal panodaki gibi 50. */
+export const CASE_BOARD_PAGE_SIZE = 50
+
+/**
+ * Konuşmayı açma düğmesi yalnızca panosu olan açık şikayet ve AI işareti vakalarında görünür.
+ * Backend kapalı vakada 409 CASE_CLOSED, panosu olmayanda 404 döner.
+ */
+export function canViewBoard(item: QueueItem): boolean {
+  return (
+    item.status === 'open' &&
+    (item.kind === 'report' || item.kind === 'flagged_content') &&
+    (item.subject.type === 'message' || item.subject.type === 'listing')
+  )
+}
+
+/**
+ * Açık vakanın ilan panosu, salt okunur, eskiden yeniye. Her başarılı çağrı işlem kaydına
+ * `view_board` olarak yazılır: yalnızca moderatör istediğinde çağrılmalı (otomatik yükleme yok).
+ */
+export function getCaseBoard(caseId: string, after: string | null = null): Promise<CaseBoard> {
+  const query = new URLSearchParams({ limit: String(CASE_BOARD_PAGE_SIZE) })
+  if (after) query.set('after', after)
+  return apiFetch(`${API_PREFIX}/moderation/cases/${encodeURIComponent(caseId)}/board?${query}`)
+}
+
 export type SuspensionInput =
   | { type: 'temporary'; until: string; reason: string }
   | { type: 'permanent'; reason: string }

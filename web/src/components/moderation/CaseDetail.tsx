@@ -1,11 +1,13 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
+import CaseConversation from '@/components/moderation/CaseConversation'
 import { Badge, Note, Select } from '@/components/moderation/parts'
 import ReinstateButton from '@/components/moderation/ReinstateButton'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import {
+  canViewBoard,
   caseTitle,
   decideCase,
   decideClubRequest,
@@ -205,6 +207,9 @@ export default function CaseDetail({ item, onDecided }: CaseDetailProps) {
           </Link>
         </p>
       )}
+
+      {/* #170: açık ilan ve mesaj vakalarında panonun salt okunur görünümü. */}
+      {canViewBoard(item) && <CaseConversation item={item} />}
 
       {item.kind === 'no_show_dispute' && open && (
         <Note>Dispute decisions need the ratings and trust update (#104) on the server.</Note>

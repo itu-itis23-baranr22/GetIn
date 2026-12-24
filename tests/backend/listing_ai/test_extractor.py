@@ -20,7 +20,8 @@ from app.listing_ai import (
     GeminiListingExtractor,
     build_extractor,
 )
-from app.listing_ai.extractor import MIN_TIMEOUT_SECONDS
+from app.listing_ai import extractor as extractor_module
+from app.listing_ai.extractor import MIN_TIMEOUT_SECONDS, RETRY_WITHIN_SECONDS
 from app.listing_ai.prompt import (
     WEEKDAYS,
     build_system_instruction,
@@ -302,7 +303,94 @@ def test_errors_make_the_extractor_unavailable(caplog, error, message):
             extract(extractor)
 
     # Neither the description nor the error message (which may repeat it) is logged (NFR-05).
-    assert [record.getMessage() for record in caplog.records] == [message]
+    # One line per request; a failure that may pass is requested twice.
+    assert {record.getMessage() for record in caplog.records} == {message}
+
+
+# --- second request -------------------------------------------------------------------
+
+
+class _SequenceModels:
+    """Answers the requests in order; an exception is raised."""
+
+    def __init__(self, *outcomes):
+        self.outcomes, self.calls = list(outcomes), 0
+
+    def generate_content(self, **_kwargs):
+        self.calls += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def _sequence(*outcomes):
+    models = _SequenceModels(*outcomes)
+    return GeminiListingExtractor(client=SimpleNamespace(models=models)), models
+
+
+def _api_error(kind, code):
+    return kind(code, {"error": {"code": code, "message": "x", "status": "X"}})
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        _api_error(genai_errors.ServerError, 503),
+        ConnectionError("dropped"),
+        _response(text='{"title": "Kad\\u0131k\\u00fy"}'),
+        _response(text=None),
+    ],
+    ids=["server", "network", "not_json", "empty"],
+)
+def test_nfr11_a_quick_failure_that_may_pass_is_tried_once_more(first, caplog):
+    extractor, models = _sequence(first, _response(text=json.dumps(ANSWER)))
+
+    with caplog.at_level(logging.INFO, logger="app.listing_ai"):
+        assert extract(extractor) == ANSWER
+
+    assert models.calls == 2
+    assert "Belgrad" not in caplog.text
+
+
+def test_nfr11_there_is_no_third_request():
+    error = _api_error(genai_errors.ServerError, 503)
+    extractor, models = _sequence(error, error, _response(text=json.dumps(ANSWER)))
+
+    with pytest.raises(ExtractionUnavailable):
+        extract(extractor)
+
+    assert models.calls == 2
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        _api_error(genai_errors.ClientError, 429),
+        _api_error(genai_errors.ClientError, 403),
+        _response(block_reason=genai_types.BlockedReason.SAFETY),
+        _response(genai_types.FinishReason.MAX_TOKENS, text="{"),
+    ],
+    ids=["quota", "key", "blocked", "stopped"],
+)
+def test_a_failure_that_will_not_pass_is_not_tried_again(first):
+    extractor, models = _sequence(first, _response(text=json.dumps(ANSWER)))
+
+    with pytest.raises(ExtractionUnavailable):
+        extract(extractor)
+
+    assert models.calls == 1
+
+
+def test_nfr07_a_slow_failure_is_not_tried_again(monkeypatch):
+    times = iter([100.0, 100.0 + RETRY_WITHIN_SECONDS + 0.1])
+    monkeypatch.setattr(extractor_module, "time", SimpleNamespace(monotonic=lambda: next(times)))
+    extractor, models = _sequence(TimeoutError("timeout"), _response(text=json.dumps(ANSWER)))
+
+    with pytest.raises(ExtractionUnavailable):
+        extract(extractor)
+
+    assert models.calls == 1
 
 
 # --- settings -------------------------------------------------------------------------

@@ -47,6 +47,24 @@ TRAP_TEXTS = [
     "No credit card details needed, pay cash at the venue",
     "Otel rezervasyonu için kredi kartı bilgilerini siteye girmek gerekiyor",
     "Maçta fena rezil olduk ama çok eğlendik",
+    # Casual short event-chat messages must never be flagged by the keyword fallback
+    "...",
+    "slm",
+    "sa",
+    "as",
+    "ok",
+    "tm",
+    "tmm",
+    "???",
+    "!",
+    "haha",
+    "evet",
+    "👍",
+    "nbr",
+    "eyw",
+    "+1",
+    "sjsjsjs",
+    "asdfghjkl",
 ]
 
 # One example per keyword, with suffixes and other letter cases where possible.

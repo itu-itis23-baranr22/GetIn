@@ -30,7 +30,7 @@ from app.schemas.listing import (
     ListingUpdateRequest,
     LocationInput,
 )
-from app.services import club_service, participation_service
+from app.services import club_service, min_participants, participation_service
 from app.services import notification_service as notices
 from app.services.geo import resolve_public_area
 
@@ -255,6 +255,7 @@ def create_listing(
     """FR-10: ilanı yayımlar; yayımlayan organizatör olur (US-09, US-08, US-36, US-43)."""
     now = clock.now()
     _check_start_time(data.start_time, now)
+    min_participants.check_create(data.min_participants, data.capacity, data.start_time, now)
     _check_daily_limit(db, organizer, now)
     _check_category(db, data.category_id)
     if data.club_id is not None:
@@ -273,6 +274,7 @@ def create_listing(
         start_time=data.start_time,
         duration_minutes=data.duration_minutes,
         capacity=data.capacity,
+        min_participants=data.min_participants,
         difficulty=data.difficulty,
         join_mode=data.join_mode,
         audience=data.audience,
@@ -440,6 +442,17 @@ def update_listing(
             "Capacity too low",
             "The capacity cannot be lower than the number of approved participants.",
         )
+    if sent & {"min_participants", "capacity"}:
+        min_participants.check_update(
+            listing,
+            minimum_sent="min_participants" in sent,
+            minimum=data.min_participants
+            if "min_participants" in sent
+            else listing.min_participants,
+            capacity=data.capacity if "capacity" in sent else listing.capacity,
+            start_time=data.start_time if "start_time" in sent else listing.start_time,
+            now=now,
+        )
 
     old_schedule = (listing.start_time, listing.duration_minutes)
     old_place = (listing.location_lat, listing.location_lng, listing.location_address)
@@ -456,6 +469,7 @@ def update_listing(
         "start_time",
         "duration_minutes",
         "capacity",
+        "min_participants",
         "difficulty",
         "requirements",
         "join_mode",
@@ -537,9 +551,17 @@ def cancel_listing(
     return CancelResult(listing=listing, late_cancellation=late, notified_users=notified)
 
 
-def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: str | None) -> int:
+def cancel_without_check(
+    db: Session,
+    listing: Listing,
+    now: datetime,
+    reason: str | None,
+    *,
+    too_few: int | None = None,
+) -> int:
     """İlanı iptal eder; organizatör ve zaman kontrolü çağırana aittir (cancel_listing, hesap
-    silme). Bildirimlerin (#42) tek yolu burasıdır. Commit çağırana aittir.
+    silme, en az katılımcı kuralı). Bildirimlerin (#42) tek yolu burasıdır. Commit çağırana
+    aittir. `too_few`: services/min_participants'ın iptali (sayılan kişi, #171).
 
     Onaylı, bekleme listesindeki ve teklif almış kullanıcı sayısını döner (FR-12).
     """
@@ -548,7 +570,7 @@ def cancel_without_check(db: Session, listing: Listing, now: datetime, reason: s
     listing.cancel_reason = reason or None
     listing.updated_at = now
     # FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara bildirim.
-    return notices.listing_cancelled(db, listing)
+    return notices.listing_cancelled(db, listing, too_few)
 
 
 def can_view(listing: Listing, viewer: User | None) -> bool:

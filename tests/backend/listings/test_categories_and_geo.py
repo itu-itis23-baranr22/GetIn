@@ -35,8 +35,14 @@ def test_category_ids_match_the_migration():
 
     assert namespace is not None
     assert category_id_for("hiking") == uuid.uuid5(uuid.UUID(namespace.group(1)), "hiking")
-    # CATEGORIES listesindeki anahtarlar, öneri motorunun kategorileriyle aynı olmalı.
-    keys = re.findall(r'^\s+\(\s*"([a-z_]+)",', source, re.M)
+    # 0002 ve 0017'deki (#56) CATEGORIES listelerinin anahtarları, öneri motorunun
+    # kategorileriyle aynı olmalı.
+    added = (migration.parent / "0017_more_categories.py").read_text(encoding="utf-8")
+    keys = [
+        key
+        for text in (source, added)
+        for key in re.findall(r'^\s+\(\s*"([a-z_]+)",', text.split("def upgrade")[0], re.M)
+    ]
     assert sorted(keys) == sorted(c.category_id for c in DEFAULT_CATEGORIES)
 
 

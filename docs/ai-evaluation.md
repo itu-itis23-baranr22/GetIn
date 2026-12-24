@@ -2,6 +2,8 @@
 
 This document records how the three AI components of GetIn were evaluated and what came out, for the Software Test Report (#55). The raw results of every run are in `docs/ai-evaluation/*.json`. The listing-form scores use the expected dates of the PO decision of 5 December 2026 on "next" and "this" with a weekday (3.4).
 
+> **Categories.** All results below were measured with the original **10** categories of migration 0002 (hiking … sports). Migration 0017 (#56) adds 8 more (language exchange, study groups, cinema, museums & culture, food & cafés, photography, volunteering, other), so the listing-form prompt and the recommendation embeddings now see 18. The results have not been measured again with 18 categories. In the listing-form sample set, `tr-07` ("sinemaya gidecek 4 kişi") still expects no category; with the new `cinema` category its expected value should be reviewed before the next run. `eval_recommendations.py` creates evaluation users only for categories that have demo listings, so it still uses the same 10.
+
 | Component | Requirement (target) | Result | |
 |---|---|---|---|
 | Content moderation, Gemini | FR-44: precision ≥ 80% and recall ≥ 70% for "not safe" | precision 98.6%, recall 100%, F1 99.3% | Pass |

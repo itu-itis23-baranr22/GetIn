@@ -506,3 +506,60 @@ describe('CreateListingPage: açıklamadan doldurma (US-27)', () => {
     expect(screen.queryByLabelText('Describe your activity')).not.toBeInTheDocument()
   })
 })
+
+describe('CreateListingPage: en az katılımcı (#171)', () => {
+  const field = () => screen.getByLabelText('Minimum participants (optional)')
+
+  it('alan isteğe bağlıdır ve yardım metnini gösterir; boşsa gönderilmez', async () => {
+    const fetchMock = await openForm({ 'POST /listings': jsonResponse(listing(), 201) })
+
+    expect(field()).toHaveValue(null)
+    expect(
+      screen.getByText(/If fewer people have joined 3 hours before the start, the activity is cancelled automatically\./),
+    ).toBeInTheDocument()
+    await fillValidForm()
+    await publish()
+
+    await waitFor(() => expect(postBodies(fetchMock)).toHaveLength(1))
+    expect(postBodies(fetchMock)[0]).not.toHaveProperty('minParticipants')
+  })
+
+  it('girilen değeri gönderir', async () => {
+    const fetchMock = await openForm({ 'POST /listings': jsonResponse(listing(), 201) })
+    await fillValidForm()
+    await userEvent.type(field(), '6')
+    await publish()
+
+    await waitFor(() => expect(postBodies(fetchMock)).toHaveLength(1))
+    expect(postBodies(fetchMock)[0].minParticipants).toBe(6)
+  })
+
+  it('kapasiteden büyük değeri göndermeden reddeder', async () => {
+    const fetchMock = await openForm()
+    await fillValidForm()
+    await userEvent.type(field(), '9') // kapasite 8
+
+    await publish()
+
+    expect(
+      screen.getByText('The minimum number of participants cannot be higher than the capacity.'),
+    ).toBeInTheDocument()
+    expect(postBodies(fetchMock)).toEqual([])
+  })
+
+  it('sunucunun alan hatasını alanın altında gösterir', async () => {
+    const message =
+      'The minimum number of participants cannot be set or changed less than 3 hours before the start.'
+    await openForm({
+      'POST /listings': problem(422, 'VALIDATION_ERROR', 'Check the fields.', [
+        { field: 'minParticipants', code: 'min_participants_too_late', message },
+      ]),
+    })
+    await fillValidForm()
+    await userEvent.type(field(), '4')
+    await publish()
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(field()).toHaveAttribute('aria-invalid', 'true')
+  })
+})

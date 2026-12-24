@@ -241,3 +241,15 @@ export type Dispute = {
   status: 'pending' | 'accepted' | 'rejected';
   createdAt: string;
 };
+
+// ───────── şikâyet (US-29; backend/app/schemas/moderation.py ReportCreate) ─────────
+
+export type ReportTarget = 'listing' | 'message' | 'user';
+export type ReportReason = 'spam' | 'harassment' | 'unsafe_behaviour' | 'fake_listing' | 'other';
+
+export type ReportInput = {
+  targetType: ReportTarget;
+  targetId: string;
+  reason: ReportReason;
+  comment: string | null;
+};
