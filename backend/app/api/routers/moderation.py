@@ -20,6 +20,9 @@ from app.schemas.club import ClubOut
 from app.schemas.moderation import (
     AuditEntry,
     AuditPage,
+    CaseBoard,
+    CaseBoardListing,
+    CaseBoardMessage,
     CaseDecision,
     ClubRequestDecision,
     KeywordCreate,
@@ -38,6 +41,7 @@ from app.schemas.moderation import (
     SuspensionRequest,
 )
 from app.schemas.rating import DisputeDecision, DisputeOut
+from app.services import board_service
 from app.services import moderation_admin as service
 
 reports_router = APIRouter(tags=["reports"])
@@ -120,6 +124,36 @@ def decide(
     """FR-49: geri getir veya kaldır; yazara gerekçeyle bildirim gider."""
     case = service.decide(db, moderator, case_id, data.action, data.reason)
     return _item(service.entry(db, case))
+
+
+@router.get("/cases/{case_id}/board", response_model=CaseBoard)
+def case_board(
+    case_id: uuid.UUID,
+    after: uuid.UUID | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=board_service.MAX_PAGE),
+    moderator: User = Depends(moderator_only),
+    db: Session = Depends(get_db),
+) -> CaseBoard:
+    """#170: açık vakanın ilan panosu, salt okunur (silinen ve gizlenen mesajlar dahil)."""
+    case, listing, items, cursor = service.case_board(db, moderator, case_id, after, limit)
+    highlighted = case.content_id if case.content_type == "message" else None
+    return CaseBoard(
+        case_id=case.id,
+        listing=CaseBoardListing(id=listing.id, title=listing.title),
+        items=[
+            CaseBoardMessage(
+                id=m.id,
+                author=(user_summary(m.author) if m.author and not m.author.is_deleted else None),
+                body=m.body,
+                status=service.board_message_status(m),
+                deleted_at=m.deleted_at,
+                highlighted=m.id == highlighted,
+                created_at=m.created_at,
+            )
+            for m in items
+        ],
+        next_cursor=cursor,
+    )
 
 
 @router.post("/club-requests/{club_id}/decision", response_model=ClubOut)

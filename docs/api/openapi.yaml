@@ -2282,7 +2282,13 @@ paths:
       tags: [reports]
       operationId: createReport
       summary: Report a listing, message or user
-      description: '**FR:** FR-47, FR-48. **Detaylandırılacak.**'
+      description: |
+        **FR:** FR-47, FR-48. **Detaylandırılacak.**
+
+        Board messages can be reported by board members only. A message its author deleted can
+        still be reported for 7 days after it was **sent** (#170); later, 404. A message a
+        moderator removed cannot be reported (409 `INVALID_REQUEST_STATE`). The same user cannot
+        report the same target twice while its case is open (409 `ALREADY_EXISTS`).
       x-requirements: [FR-47, FR-48]
       requestBody:
         required: true
@@ -2302,7 +2308,28 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: Already reported by the caller, or the message was removed by a moderator.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                alreadyReported:
+                  summary: Same user, same open case
+                  value:
+                    type: about:blank
+                    title: Already reported
+                    status: 409
+                    code: ALREADY_EXISTS
+                    detail: Your report has already been received.
+                removedMessage:
+                  summary: Message removed by a moderator
+                  value:
+                    type: about:blank
+                    title: Already removed
+                    status: 409
+                    code: INVALID_REQUEST_STATE
+                    detail: A moderator has already removed this message.
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -2382,6 +2409,88 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /moderation/cases/{caseId}/board:
+    parameters:
+      - name: caseId
+        in: path
+        required: true
+        description: Id of an open queue item about a listing or a board message.
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    get:
+      tags: [moderation]
+      operationId: getModerationCaseBoard
+      summary: Read the message board of an open case (read only)
+      description: |
+        **FR:** FR-48, FR-49, NFR-20. #170. Moderators only.
+
+        The board of the listing the case is about: for `subject.type` `message`, the listing of
+        that message; for `listing`, that listing. Oldest first with the same paging as
+        `listMessages` (`after`, `limit`, `nextCursor`). Unlike the members' board, deleted
+        messages and messages hidden or removed by moderation are included, with their body.
+        The message the case is about has `highlighted: true`.
+
+        * Cases about a bio, user, club or no-show have no board: 404 `NOT_FOUND`.
+        * Resolved cases: 409 `CASE_CLOSED`.
+
+        Every successful call is written to the audit log: action `view_board`, target type
+        `listing`, target id the listing id, reason `case <caseId>`. The moderator cannot post on
+        or delete from the board here (the board endpoints are for members only).
+      x-requirements: [FR-48, FR-49, NFR-20]
+      parameters:
+        - name: after
+          in: query
+          description: Return only messages after this message id. Unknown ids get 422 (`unknown_message`).
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: The board of the case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseBoard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown case, a case without a board, or its listing no longer exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                noBoard:
+                  summary: Case about a user, bio, club or no-show
+                  value:
+                    type: about:blank
+                    title: No board
+                    status: 404
+                    code: NOT_FOUND
+                    detail: This case is not about a listing or a board message, so it has no message board.
+        '409':
+          description: The case is resolved (`CASE_CLOSED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Case closed
+                status: 409
+                code: CASE_CLOSED
+                detail: This case has been resolved; its board can be viewed only while the case is open.
         '422':
           $ref: '#/components/responses/ValidationError'
 
@@ -3165,6 +3274,7 @@ components:
         - LAST_ADMIN
         - BOARD_ACCESS_DENIED
         - DELETE_WINDOW_PASSED
+        - CASE_CLOSED
         - ATTENDANCE_WINDOW_CLOSED
         - RATING_WINDOW_CLOSED
         - NOT_AN_ATTENDEE
@@ -5160,6 +5270,65 @@ components:
               items:
                 $ref: '#/components/schemas/Keyword'
 
+    CaseBoardMessage:
+      type: object
+      description: A board message as a moderator sees it (#170); the body is always shown.
+      required: [id, author, body, status, deletedAt, highlighted, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        author:
+          description: '`null` for a deleted user (FR-06).'
+          oneOf:
+            - $ref: '#/components/schemas/UserSummary'
+            - type: 'null'
+        body:
+          type: string
+          examples: [Herkes çok yavaş, sinir bozucu.]
+        status:
+          type: string
+          description: |
+            `deleted`: deleted by its author or the organizer (`deletedAt` set). `removed`: removed
+            by a moderator. `hidden`: flagged and under review (only its author sees it).
+            `visible`: shown to the members. If several apply, the first in this order.
+          enum: [visible, deleted, hidden, removed]
+          examples: [visible]
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+          examples: [null]
+        highlighted:
+          type: boolean
+          description: '`true` for the message the case is about.'
+          examples: [true]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    CaseBoard:
+      type: object
+      required: [caseId, listing, items, nextCursor]
+      properties:
+        caseId:
+          $ref: '#/components/schemas/Uuid'
+        listing:
+          type: object
+          required: [id, title]
+          properties:
+            id:
+              $ref: '#/components/schemas/Uuid'
+            title:
+              type: string
+              examples: [Belgrad Ormanı sabah yürüyüşü]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseBoardMessage'
+        nextCursor:
+          description: Next `after` value; `null` if there are no more messages.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+
     AuditEntry:
       type: object
       required: [id, moderator, action, targetType, targetId, reason, createdAt]
@@ -5172,7 +5341,8 @@ components:
             - type: 'null'
         action:
           type: string
-          enum: [restore, remove, suspend, ban, reinstate, club_approve, club_reject, dispute_accept, dispute_reject, domain_add, domain_remove, keyword_add, keyword_remove]
+          description: '`view_board`: a moderator opened the board of a case (#170); `reason` is `case <caseId>`.'
+          enum: [restore, remove, suspend, ban, reinstate, club_approve, club_reject, dispute_accept, dispute_reject, domain_add, domain_remove, keyword_add, keyword_remove, view_board]
           examples: [remove]
         targetType:
           type: string

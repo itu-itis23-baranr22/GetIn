@@ -21,7 +21,10 @@ def test_0018_is_the_single_head(database):  # noqa: F811
     config, _ = database
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["0018_min_participants"]
+    # 0019 (#170) follows it; the head is checked in test_0019_moderator_board_access.py.
+    assert (
+        script.get_revision("0019_moderator_board_access").down_revision == "0018_min_participants"
+    )
     assert script.get_revision("0018_min_participants").down_revision == "0017_more_categories"
 
 
