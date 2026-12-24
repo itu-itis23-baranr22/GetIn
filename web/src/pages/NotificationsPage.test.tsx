@@ -96,7 +96,7 @@ describe('NotificationsPage', () => {
       { [`POST /notifications/${N1}/read`]: () => new Response(null, { status: 204 }) },
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark “Request approved” as read' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as read: Request approved' }))
 
     expect(await screen.findByText('You are all caught up.')).toBeInTheDocument()
     expect(posts(fetchMock)).toEqual([expect.stringContaining(`/notifications/${N1}/read`)])
@@ -168,7 +168,7 @@ describe('NotificationsPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Mark all as read' }))
     expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Mark “Request approved” as read' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Mark as read: Request approved' })).toBeDisabled()
     await act(async () => answer(new Response(null, { status: 204 })))
 
     expect(posts(fetchMock)).toHaveLength(1)
@@ -179,7 +179,7 @@ describe('NotificationsPage', () => {
       [`POST /notifications/${N1}/read`]: problem(404, 'NOT_FOUND', 'This notification does not exist.'),
     })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark “Request approved” as read' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as read: Request approved' }))
 
     expect(await screen.findByText('This notification does not exist.')).toBeInTheDocument()
   })
@@ -238,15 +238,15 @@ describe('NotificationsPage: gruplar (#165)', () => {
     await screen.findByText('Request approved')
 
     expect(within(tabs()).getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'All5',
-      'Requests2',
+      'All 5 unread',
+      'Requests 2 unread',
       'Activities',
-      'Messages3',
+      'Messages 3 unread',
       'Ratings',
       'Account & moderation',
     ])
-    expect(tab('All, 5 unread')).toHaveAttribute('aria-pressed', 'true')
-    expect(tab('Messages, 3 unread')).toBeInTheDocument()
+    expect(tab('All 5 unread')).toHaveAttribute('aria-pressed', 'true')
+    expect(tab('Messages 3 unread')).toBeInTheDocument()
     expect(tab('Ratings')).toBeInTheDocument()
   })
 

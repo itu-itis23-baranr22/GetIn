@@ -1,13 +1,36 @@
-import { Link, useNavigate } from 'react-router'
+import type { ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import ThemeToggle from '@/components/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { useUnreadCount } from '@/hooks/useUnreadCount'
 
+/** `path`, `to` adresinin kendisi ya da alt sayfası mı (ör. /profile → /profile/edit). */
+function isUnder(path: string, to: string) {
+  return path === to || path.startsWith(`${to}/`)
+}
+
+/**
+ * Menü düğmesi: bulunulan sayfanınki turuncu (dolu) görünür ve `aria-current="page"` alır,
+ * diğerleri sade kalır. `also`, aynı menü öğesine sayılan başka sayfalardır.
+ */
+function NavItem({ to, also = [], children }: { to: string; also?: string[]; children: ReactNode }) {
+  const { pathname } = useLocation()
+  const active = [to, ...also].some((path) => isUnder(pathname, path))
+  return (
+    <Button asChild variant={active ? 'default' : 'ghost'} size="sm">
+      <Link to={to} aria-current={active ? 'page' : undefined}>
+        {children}
+      </Link>
+    </Button>
+  )
+}
+
 export default function Navbar() {
   const { status, user, signOut } = useAuth()
   const navigate = useNavigate()
   const unread = useUnreadCount()
+  const onNotifications = isUnder(useLocation().pathname, '/notifications')
 
   async function handleSignOut() {
     await signOut()
@@ -26,55 +49,47 @@ export default function Navbar() {
         </Link>
         {/* Dar ekranda (flex-wrap) düğmeler taşmak yerine alt satıra geçer. */}
         <span className="flex-1" />
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/discover">Discover</Link>
-        </Button>
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/clubs">Clubs</Link>
-        </Button>
+        <NavItem to="/discover">Discover</NavItem>
+        <NavItem to="/clubs">Clubs</NavItem>
         <ThemeToggle />
         {/* Oturum doğrulanırken (loading) yanlış düğmeler görünmesin diye hiçbiri gösterilmez. */}
         {status === 'anonymous' && (
           <>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/login">Sign in</Link>
-            </Button>
-            <Button asChild size="sm">
-              <Link to="/register">Sign up</Link>
-            </Button>
+            <NavItem to="/login">Sign in</NavItem>
+            <NavItem to="/register">Sign up</NavItem>
           </>
         )}
         {status === 'authenticated' && (
           <>
             {user?.isModerator && (
-              <Button asChild variant="ghost" size="sm">
-                <Link to="/moderation">Moderation</Link>
-              </Button>
+              <NavItem to="/moderation">Moderation</NavItem>
             )}
-            <Button asChild size="sm">
-              <Link to="/listings/new">Create listing</Link>
-            </Button>
+            <NavItem to="/listings/new">Create listing</NavItem>
             {/* PO kararı (#166): "My listings" ve "My requests" menüden kalktı; sayfalar duruyor ve
                 "My activities" sayfasından bağlanıyor. */}
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/my-activities">My activities</Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <Link
-                to="/notifications"
-                aria-label={unread ? `Notifications, ${unread} unread` : undefined}
-              >
-                Notifications
-                {unread !== null && unread > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+            <NavItem to="/my-activities" also={['/my-listings', '/my-requests']}>
+              My activities
+            </NavItem>
+            {/* WCAG 2.5.3 (#54): erişilebilir ad görünen metinle başlar ("Notifications 3 unread"). */}
+            <NavItem to="/notifications">
+              Notifications
+              {unread !== null && unread > 0 && (
+                <>
+                  {' '}
+                  {/* Düğme turuncuyken rozet ters renge döner, yoksa zeminde kaybolur. */}
+                  <span
+                    className={`rounded-full px-1.5 text-xs ${
+                      onNotifications ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground'
+                    }`}
+                  >
                     {unread}
                   </span>
-                )}
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/profile">Profile</Link>
-            </Button>
+                  {' '}
+                  <span className="sr-only">unread</span>
+                </>
+              )}
+            </NavItem>
+            <NavItem to="/profile">Profile</NavItem>
             <Button variant="ghost" size="sm" onClick={handleSignOut}>
               Sign out
             </Button>
