@@ -106,6 +106,7 @@ def test_recommendations_mock_ranks_the_interest_categories_first(tmp_path):
         assert run["complete"]
         assert run["seed_summary"]["precision_at_5"] == 1.0
         evaluation = run["evaluation_summary"]
+        # One per category with demo listings (the 10 of seed_demo.py).
         assert evaluation["users"] == 10
         assert evaluation["r_precision_at_5"] == evaluation["precision_at_1"] == 1.0
         # One interest with fewer than 5 listings: precision@5 cannot reach 100%.

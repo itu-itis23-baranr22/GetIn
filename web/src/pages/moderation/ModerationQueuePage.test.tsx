@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import ReportDialog from '@/components/ReportDialog'
-import type { QueueItem } from '@/lib/moderation-api'
+import type { CaseBoardMessage, QueueItem } from '@/lib/moderation-api'
 import { jsonResponse, problem, renderApp, startSignedIn, stubApi, USER } from '@/test/utils'
 
 // Kabul senaryoları: tests/features/t15_moderation_panel.feature (US-29, US-30, US-31),
@@ -528,5 +528,224 @@ describe('US-29: şikayetten kuyruğa', () => {
     await openQueue()
     await pick(/User report · Message/)
     expect(within(detail()).getByText('Harassment')).toBeInTheDocument()
+  })
+})
+
+describe('#170: vakanın konuşması (salt okunur pano)', () => {
+  const VELI = { id: 'veli', displayName: 'Veli Reporter' }
+  const boardKey = (caseId: string, after?: string) =>
+    `GET /moderation/cases/${caseId}/board?limit=50${after ? `&after=${after}` : ''}`
+  const message = (id: string, overrides: Partial<CaseBoardMessage> = {}): CaseBoardMessage => ({
+    id,
+    author: VELI,
+    body: `Message ${id}`,
+    status: 'visible',
+    deletedAt: null,
+    highlighted: false,
+    createdAt: '2026-12-02T09:00:00+03:00',
+    ...overrides,
+  })
+  const boardOf = (caseId: string, items: CaseBoardMessage[], nextCursor: string | null = null) =>
+    jsonResponse({ caseId, listing: { id: LISTING_ID, title: 'Forest hike' }, items, nextCursor })
+  const boardCalls = (fetchMock: ReturnType<typeof setup>['fetchMock']) =>
+    fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.includes('/board'))
+  const viewButton = () => within(detail()).getByRole('button', { name: 'View conversation' })
+  const conversation = () => within(detail()).getByRole('list', { name: 'Conversation messages' })
+
+  it('düğme yalnızca açık mesaj ve ilan vakalarında (şikayet ya da AI işareti) görünür', async () => {
+    setup([AI_FLAG, MESSAGE_REPORT, USER_REPORT, CLUB_REQUEST, DISPUTE])
+    await openQueue()
+
+    await pick(/User report · Message/)
+    expect(viewButton()).toBeInTheDocument()
+    expect(detail()).toHaveTextContent('Opening the conversation is recorded in the audit log.')
+    await pick(/AI flag · Listing/)
+    expect(viewButton()).toBeInTheDocument()
+
+    for (const title of [/User report · User/, /Club request/, /No-show dispute/]) {
+      await pick(title)
+      expect(within(detail()).queryByRole('button', { name: 'View conversation' })).not.toBeInTheDocument()
+    }
+  })
+
+  it('karara bağlanmış vakada düğme görünmez', async () => {
+    const resolved = { ...MESSAGE_REPORT, status: 'resolved' as const, decision: 'remove' as const, availableActions: [] }
+    setup([], { [queueKey('resolved')]: pageOf([resolved]) })
+    await openQueue()
+    await user().selectOptions(screen.getByLabelText('Status'), 'resolved')
+    await pick(/User report · Message/)
+
+    expect(within(detail()).queryByRole('button', { name: 'View conversation' })).not.toBeInTheDocument()
+  })
+
+  it('istek yalnızca düğmeye basınca gider; kapatıp açınca yeniden istenmez (her istek denetim kaydına yazılır)', async () => {
+    const { fetchMock } = setup([MESSAGE_REPORT], {
+      [boardKey('case-msg')]: () => boardOf('case-msg', [message('m1')]),
+    })
+    await openQueue()
+    await pick(/User report · Message/)
+    expect(boardCalls(fetchMock)).toHaveLength(0)
+
+    await user().click(viewButton())
+    expect(await within(conversation()).findByText('Message m1')).toBeInTheDocument()
+    expect(within(detail()).getByRole('heading', { name: 'Conversation · Forest hike' })).toBeInTheDocument()
+    expect(boardCalls(fetchMock)).toHaveLength(1)
+
+    await user().click(within(detail()).getByRole('button', { name: 'Hide conversation' }))
+    expect(within(detail()).queryByRole('list', { name: 'Conversation messages' })).not.toBeInTheDocument()
+    await user().click(viewButton())
+    expect(within(conversation()).getByText('Message m1')).toBeInTheDocument()
+    expect(boardCalls(fetchMock)).toHaveLength(1)
+  })
+
+  it('silinen, gizlenen ve kaldırılan mesajlar metinleriyle ve durum etiketiyle görünür; şikayet edilen mesaj metinle ayrılır', async () => {
+    setup([MESSAGE_REPORT], {
+      [boardKey('case-msg')]: () =>
+        boardOf('case-msg', [
+          message('m1', { body: 'Hello everyone' }),
+          message('m2', {
+            body: 'You are all idiots',
+            highlighted: true,
+            status: 'deleted',
+            deletedAt: '2026-12-02T10:30:00+03:00',
+          }),
+          message('m3', { body: 'Flagged words', status: 'hidden', author: null }),
+          message('m4', { body: 'Spam link', status: 'removed' }),
+        ]),
+    })
+    await openQueue()
+    await pick(/User report · Message/)
+    await user().click(viewButton())
+
+    const items = within(await within(detail()).findByRole('list', { name: 'Conversation messages' })).getAllByRole(
+      'listitem',
+    )
+    expect(items).toHaveLength(4)
+    expect(items[0]).toHaveTextContent('Hello everyone')
+    expect(items[0]).not.toHaveTextContent(/Deleted|Hidden|Removed|Reported/)
+    expect(within(items[0]!).getByRole('link', { name: 'Veli Reporter' })).toHaveAttribute('href', '/users/veli')
+    expect(items[1]).toHaveTextContent('Reported message')
+    expect(items[1]).toHaveTextContent('You are all idiots')
+    expect(items[1]).toHaveTextContent('Deleted 2 Dec 2026, 10:30')
+    expect(items[2]).toHaveTextContent('Deleted user')
+    expect(items[2]).toHaveTextContent('Hidden, under review')
+    expect(items[2]).toHaveTextContent('Flagged words')
+    expect(items[3]).toHaveTextContent('Removed by a moderator')
+    expect(items[3]).toHaveTextContent('Spam link')
+    // Salt okunur: yazma, silme ya da şikayet yok.
+    expect(within(detail()).queryByRole('button', { name: /Report|Delete|Send/ })).not.toBeInTheDocument()
+    expect(within(detail()).queryByRole('textbox', { name: /message/i })).not.toBeInTheDocument()
+  })
+
+  it('AI işaretinde vurgulanan mesaj "Flagged by AI" olarak; ilan vakasında hiçbir mesaj vurgulanmaz', async () => {
+    const messageFlag = caseItem({
+      id: 'case-flag',
+      kind: 'flagged_content',
+      subject: { type: 'message', id: MESSAGE_ID, preview: 'Salak olan gelmesin.' },
+      reason: 'harassment_or_hate',
+      source: 'gemini',
+      reportCount: 0,
+    })
+    setup([messageFlag, AI_FLAG], {
+      [boardKey('case-flag')]: () => boardOf('case-flag', [message('m1', { highlighted: true, status: 'hidden' })]),
+      [boardKey('case-ai')]: () => boardOf('case-ai', [message('m1')]),
+    })
+    await openQueue()
+
+    await pick(/AI flag · Message/)
+    await user().click(viewButton())
+    expect(await within(detail()).findByText('Flagged by AI')).toBeInTheDocument()
+    expect(within(detail()).queryByText('Reported message')).not.toBeInTheDocument()
+
+    await pick(/AI flag · Listing/)
+    await user().click(viewButton())
+    await within(detail()).findByRole('list', { name: 'Conversation messages' })
+    expect(detail()).toHaveTextContent('This case is about the listing, so no single message is highlighted.')
+    expect(within(detail()).queryByText(/Flagged by|Reported message/)).not.toBeInTheDocument()
+  })
+
+  it('"Load more" sonraki sayfayı nextCursor ile ister', async () => {
+    const { fetchMock } = setup([MESSAGE_REPORT], {
+      [boardKey('case-msg')]: () => boardOf('case-msg', [message('m1'), message('m2')], 'm2'),
+      [boardKey('case-msg', 'm2')]: () => boardOf('case-msg', [message('m3')]),
+    })
+    await openQueue()
+    await pick(/User report · Message/)
+    await user().click(viewButton())
+    await within(detail()).findByText('Message m2')
+
+    await user().click(within(detail()).getByRole('button', { name: 'Load more' }))
+    expect(await within(detail()).findByText('Message m3')).toBeInTheDocument()
+    expect(within(conversation()).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(detail()).queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+    expect(boardCalls(fetchMock)).toHaveLength(2)
+  })
+
+  it('boş panoda bunu söyler', async () => {
+    setup([MESSAGE_REPORT], { [boardKey('case-msg')]: () => boardOf('case-msg', []) })
+    await openQueue()
+    await pick(/User report · Message/)
+    await user().click(viewButton())
+
+    expect(await within(detail()).findByText('No messages on this board yet.')).toBeInTheDocument()
+  })
+
+  it('hata kendiliğinden tekrar denenmez; "Try again" ile yeniden istenir', async () => {
+    let fail = true
+    const { fetchMock } = setup([MESSAGE_REPORT], {
+      [boardKey('case-msg')]: () =>
+        fail ? problem(500, 'INTERNAL', 'Something broke.') : boardOf('case-msg', [message('m1')]),
+    })
+    await openQueue()
+    await pick(/User report · Message/)
+    await user().click(viewButton())
+
+    expect(await within(detail()).findByText('Something broke.')).toBeInTheDocument()
+    expect(boardCalls(fetchMock)).toHaveLength(1)
+    fail = false
+    await user().click(within(detail()).getByRole('button', { name: 'Try again' }))
+    expect(await within(detail()).findByText('Message m1')).toBeInTheDocument()
+    expect(boardCalls(fetchMock)).toHaveLength(2)
+  })
+
+  it('karara bağlanmış vaka (409 CASE_CLOSED) anlaşılır bir mesajla gösterilir', async () => {
+    setup([MESSAGE_REPORT], {
+      [boardKey('case-msg')]: () =>
+        problem(409, 'CASE_CLOSED', 'This case has been resolved; its board can be viewed only while the case is open.'),
+    })
+    await openQueue()
+    await pick(/User report · Message/)
+    await user().click(viewButton())
+
+    expect(
+      await within(detail()).findByText(/This case has already been decided, so its conversation can no longer be opened/),
+    ).toBeInTheDocument()
+  })
+
+  it('başka vaka seçilince önceki konuşma kalmaz; geç gelen eski yanıt yeni vakada görünmez', async () => {
+    let release: (response: Response) => void = () => {}
+    const messageFlag = caseItem({
+      id: 'case-flag',
+      kind: 'flagged_content',
+      subject: { type: 'message', id: MESSAGE_ID, preview: 'Other message' },
+      reason: 'spam',
+      source: 'gemini',
+      reportCount: 0,
+    })
+    const { fetchMock } = setup([MESSAGE_REPORT, messageFlag], {
+      [boardKey('case-msg')]: () => new Promise<Response>((resolve) => (release = resolve)),
+    })
+    await openQueue()
+    await pick(/User report · Message/)
+    await user().click(viewButton())
+    expect(within(detail()).getByText('Loading the conversation…')).toBeInTheDocument()
+
+    await pick(/AI flag · Message/)
+    release(boardOf('case-msg', [message('m1', { body: 'Old case message' })]))
+    await waitFor(() => expect(boardCalls(fetchMock)).toHaveLength(1))
+
+    expect(viewButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Old case message')).not.toBeInTheDocument()
+    expect(screen.queryByText('Loading the conversation…')).not.toBeInTheDocument()
   })
 })

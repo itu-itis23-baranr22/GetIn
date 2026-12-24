@@ -64,7 +64,8 @@ Fields:
 - title: a short title for the activity, in the language of the description, at most 60 \
 characters (e.g. "Belgrad Ormanı yürüyüşü", "Board game night in Kadıköy"). No date, time \
 or price in the title.
-- category: the key of the one category below that fits the activity, or null if none fits.
+- category: the key of the one category below that fits the activity, or null if none fits. \
+Choose "other" only when the activity is clear and no other category fits it.
 - date: the start date as YYYY-MM-DD (see "Dates"), or null.
 - time: the start time as HH:MM (24-hour clock), only when a clock time is stated ("9'da", \
 "09:30", "9am", "akşam 7" = 19:00, "7 pm"). A part of the day without a clock time is not a \

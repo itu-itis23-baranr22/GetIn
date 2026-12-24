@@ -132,3 +132,59 @@ describe('EditListingPage', () => {
     expect(await screen.findByText('This listing can no longer be changed.')).toBeInTheDocument()
   })
 })
+
+describe('EditListingPage: en az katılımcı (#171)', () => {
+  const field = () => screen.getByLabelText('Minimum participants (optional)')
+  const open = async (current: ListingDetail) => {
+    const fetchMock = setup(current)
+    renderApp(`/listings/${LISTING_ID}/edit`)
+    await screen.findByRole('heading', { name: 'Edit listing' })
+    return fetchMock
+  }
+
+  it('kayıtlı değeri gösterir; düşürülünce yalnızca o gönderilir, boşaltılınca null', async () => {
+    const fetchMock = await open(listing({ minParticipants: 6 }))
+    expect(field()).toHaveValue(6)
+
+    await userEvent.clear(field())
+    await userEvent.type(field(), '4')
+    await save()
+    await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+    expect(patchBodies(fetchMock)).toEqual([{ minParticipants: 4 }])
+  })
+
+  it('kuralı kaldırmak için boşaltılınca null gönderir', async () => {
+    const fetchMock = await open(listing({ minParticipants: 6 }))
+
+    await userEvent.clear(field())
+    await save()
+    await screen.findByRole('heading', { name: 'Belgrad Forest walk' })
+    expect(patchBodies(fetchMock)).toEqual([{ minParticipants: null }])
+  })
+
+  it('biri katıldıktan sonra yükseltmeye izin vermez', async () => {
+    // participantCount 3: organizatör + 2 onaylı.
+    const fetchMock = await open(listing({ minParticipants: 6, participantCount: 3 }))
+
+    await userEvent.clear(field())
+    await userEvent.type(field(), '7')
+    await save()
+
+    expect(
+      screen.getByText(
+        'The minimum number of participants cannot be raised after someone has joined. You can still lower it.',
+      ),
+    ).toBeInTheDocument()
+    expect(patchBodies(fetchMock)).toEqual([])
+  })
+
+  it('başlangıca 3 saatten az kaldıysa alan salt okunurdur', async () => {
+    const soon = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+    await open(listing({ minParticipants: 6, startTime: soon }))
+
+    expect(field()).toHaveAttribute('readonly')
+    expect(
+      screen.getByText('It can no longer be changed: the activity starts in less than 3 hours.'),
+    ).toBeInTheDocument()
+  })
+})

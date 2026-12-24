@@ -6,6 +6,11 @@ import { errorMessage } from '@/lib/problem'
 
 const PAGE_SIZE = 20
 
+/** Okunur işlem adı: `view_board` → "view board" (#170), diğerleri alt çizgisiz. */
+function actionLabel(action: string): string {
+  return action.replaceAll('_', ' ')
+}
+
 /** Moderatör işlem kaydı (NFR-20): salt okunur, en yeni önce. */
 export default function AuditLogPage() {
   const [page, setPage] = useState(1)
@@ -51,9 +56,10 @@ export default function AuditLogPage() {
                 <tr key={entry.id} className="border-t align-top">
                   <td className="py-2 pr-4 whitespace-nowrap">{formatDateTime(entry.createdAt)}</td>
                   <td className="py-2 pr-4">{entry.moderator?.displayName ?? '—'}</td>
-                  <td className="py-2 pr-4 font-semibold">{entry.action.replaceAll('_', ' ')}</td>
+                  <td className="py-2 pr-4 font-semibold whitespace-nowrap">{actionLabel(entry.action)}</td>
                   <td className="py-2 pr-4">{entry.targetType}</td>
-                  <td className="py-2 break-words">{entry.reason ?? '—'}</td>
+                  {/* Uzun gerekçe (ör. "case <uuid>") tabloyu taşırmasın: kelime içinden de kırılır. */}
+                  <td className="min-w-40 py-2 [overflow-wrap:anywhere] whitespace-pre-wrap">{entry.reason ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

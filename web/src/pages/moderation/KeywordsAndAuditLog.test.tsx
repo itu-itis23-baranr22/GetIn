@@ -106,4 +106,33 @@ describe('NFR-20: işlem kaydı', () => {
     expect(await screen.findByText('dispute accept')).toBeInTheDocument()
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   })
+
+  it('#170: konuşma açma kaydı "view board" olarak görünür; uzun gerekçe sarılır', async () => {
+    startSignedIn()
+    const reason = `case 99999999-9999-4999-8999-999999999999 ${'long-unbroken-text'.repeat(12)}`
+    stubApi({
+      'GET /users/me': jsonResponse(MODERATOR),
+      'GET /moderation/audit-log?page=1&pageSize=20': jsonResponse({
+        page: 1,
+        pageSize: 20,
+        totalItems: 1,
+        items: [
+          {
+            id: 'a3',
+            moderator: { id: USER.id, displayName: 'Ada Lovelace' },
+            action: 'view_board',
+            targetType: 'listing',
+            targetId: 'l1',
+            reason,
+            createdAt: '2026-12-01T09:00:00+03:00',
+          },
+        ],
+      }),
+    })
+    renderApp('/moderation/audit-log')
+
+    expect(await screen.findByRole('row', { name: /Ada Lovelace view board listing case 9999/ })).toBeInTheDocument()
+    expect(screen.queryByText('view_board')).not.toBeInTheDocument()
+    expect(screen.getByText(reason).className).toContain('[overflow-wrap:anywhere]')
+  })
 })

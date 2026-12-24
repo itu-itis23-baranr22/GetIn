@@ -3,6 +3,8 @@
 Safe to run again: every row has a fixed id (uuid5 of a slug or email) and is updated in place;
 the start times move with the current date. By default only a local database (localhost or the
 docker compose service `db`) or SQLite is written; pass --allow-remote to seed another one.
+SEED_PASSWORD is public (this repository), so a remote database needs its own password for the
+seed accounts in the environment variable SEED_DEMO_PASSWORD (at least 12 characters).
 
 Users (password SEED_PASSWORD):
 - seed-deniz@example.com    hiking, camping, climbing; no joined activity (basis: interests)
@@ -17,6 +19,7 @@ Usage, from the repo root:
 """
 
 import argparse
+import os
 import sys
 import uuid
 from dataclasses import dataclass
@@ -50,7 +53,8 @@ from app.schemas.common import ISTANBUL  # noqa: E402
 from app.services.geo import resolve_public_area  # noqa: E402
 
 SEED_NAMESPACE = uuid.UUID("3d0f6a52-8c1e-4b7a-9f2d-5e6c7b8a9d01")
-SEED_PASSWORD = "seed-pass-123"
+SEED_PASSWORD = "seed-pass-123"  # local databases only
+REMOTE_PASSWORD_MIN = 12
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "db"}
 
 
@@ -383,9 +387,9 @@ def _user_id(db: Session, person: SeedUser) -> uuid.UUID:
     return existing or seed_id(person.email)
 
 
-def seed(db: Session, now: datetime) -> dict[str, uuid.UUID]:
+def seed(db: Session, now: datetime, password: str = SEED_PASSWORD) -> dict[str, uuid.UUID]:
     """Writes the demo rows and commits; returns the user ids by email."""
-    password_hash = hash_password(SEED_PASSWORD)
+    password_hash = hash_password(password)
     ids = {person.email: _user_id(db, person) for person in (*ORGANIZERS, *USERS)}
     # Before the users are loaded into the session, so that no stale interest stays in it.
     db.execute(delete(UserInterest).where(UserInterest.user_id.in_([ids[p.email] for p in USERS])))
@@ -479,13 +483,24 @@ def main() -> int:
         print(f"Refusing to seed the database on {host}: not local. Use --allow-remote.")
         return 2
 
+    password = SEED_PASSWORD
+    if not _is_local(url):
+        password = os.environ.get("SEED_DEMO_PASSWORD", "")
+        if len(password) < REMOTE_PASSWORD_MIN or password == SEED_PASSWORD:
+            print(
+                f"Refusing to seed the database on {host}: set SEED_DEMO_PASSWORD to a password "
+                f"of at least {REMOTE_PASSWORD_MIN} characters for the seed accounts."
+            )
+            return 2
+
     from app.core.database import SessionLocal
 
     with SessionLocal() as db:
-        seed(db, clock.now())
+        seed(db, clock.now(), password)
+    shown = SEED_PASSWORD if _is_local(url) else "the value of SEED_DEMO_PASSWORD"
     print(
         f"Seeded {len(USERS)} users, {len(ORGANIZERS)} organizers and {len(LISTINGS)} listings "
-        f"on {host}. Password of the seed users: {SEED_PASSWORD}"
+        f"on {host}. Password of the seed users: {shown}"
     )
     print("Embeddings are computed by the background job of the running API (GEMINI_API_KEY).")
     return 0

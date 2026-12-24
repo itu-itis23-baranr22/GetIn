@@ -129,6 +129,8 @@ AUDIT_ACTIONS = (
     "domain_remove",
     "keyword_add",
     "keyword_remove",
+    # Moderatör bir vakanın panosunu açtı (#170); target_type "listing", reason "case <id>".
+    "view_board",
 )
 
 

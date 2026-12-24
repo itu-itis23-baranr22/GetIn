@@ -22,8 +22,11 @@ from app.core import clock
 from app.core.errors import ApiError
 from app.models.listing import Listing, ListingStatus, ModerationStatus
 from app.models.notification import (
+    GROUP_OF,
+    NOTIFICATION_GROUPS,
     DisabledPushType,
     Notification,
+    NotificationGroup,
     NotificationType,
     PushDelivery,
     PushStatus,
@@ -243,23 +246,55 @@ def listing_changed(db: Session, listing: Listing) -> None:
         )
 
 
-def listing_cancelled(db: Session, listing: Listing) -> int:
-    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner."""
-    affected = [
-        r
-        for r in listing.join_requests
-        if r.status
-        in (JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED)
-    ]
+def listing_cancelled(db: Session, listing: Listing, too_few: int | None = None) -> int:
+    """FR-12: onaylı, bekleme listesindeki ve teklif almış kullanıcılara. Sayıyı döner.
+
+    `too_few`: en az katılımcı sayısına ulaşılmadığı için sistemin iptali (#171); sayılan kişi
+    sayısıdır. Bu durumda bekleyen istek sahipleri ve organizatör de bildirim alır."""
+    statuses = {JoinRequestStatus.APPROVED, JoinRequestStatus.WAITLISTED, JoinRequestStatus.OFFERED}
+    if too_few is not None:
+        statuses.add(JoinRequestStatus.PENDING)
+    affected = [r for r in listing.join_requests if r.status in statuses]
+    if too_few is None:
+        body = f'"{listing.title}" ({_when(listing)}) was cancelled.'
+    else:
+        body = (
+            f'"{listing.title}" ({_when(listing)}) was cancelled because not enough people joined.'
+        )
     for request in affected:
-        _for_request(
+        _for_request(db, request, T.LISTING_CANCELLED, "Activity cancelled", body)
+    if too_few is not None:
+        notify(
             db,
-            request,
+            listing.organizer_id,
             T.LISTING_CANCELLED,
             "Activity cancelled",
-            f'"{listing.title}" ({_when(listing)}) was cancelled.',
+            f'Your activity "{listing.title}" ({_when(listing)}) was cancelled automatically: '
+            f"{too_few} of the {listing.min_participants} people needed had joined 3 hours "
+            "before the start.",
+            listing_id=listing.id,
         )
     return len(affected)
+
+
+def participants_needed(db: Session, listing: Listing, count: int) -> None:
+    """#171: başlangıca 24 saat kala en az katılımcı sayısına ulaşılmadıysa organizatöre (bir
+    kez)."""
+    key = f"participants-needed:{listing.id}"
+    if db.scalar(select(Notification.id).where(Notification.dedup_key == key)):
+        return
+    missing = listing.min_participants - count
+    notify(
+        db,
+        listing.organizer_id,
+        T.PARTICIPANTS_NEEDED,
+        "More participants needed",
+        f'"{listing.title}" ({_when(listing)}) needs {missing} more '
+        f"participant{'' if missing == 1 else 's'}. If fewer than {listing.min_participants} "
+        "people have joined 3 hours before the start, it is cancelled automatically.",
+        listing_id=listing.id,
+        dedup_key=key,
+    )
 
 
 def content_under_review(db: Session, listing: Listing) -> None:
@@ -400,25 +435,44 @@ def _retry_push(notification: Notification, now: datetime) -> None:
 # ───────── kullanıcı uç noktaları ─────────
 
 
+def unread_counts(db: Session, user_id: uuid.UUID) -> tuple[int, dict[NotificationGroup, int]]:
+    """(tüm okunmamışlar, grup başına okunmamışlar); tür başına tek bir GROUP BY sorgusu (#165)."""
+    by_group = dict.fromkeys(NotificationGroup, 0)
+    total = 0
+    rows = db.execute(
+        select(Notification.type, func.count())
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .group_by(Notification.type)
+    )
+    for type_, count in rows:
+        total += count
+        if type_ in GROUP_OF:
+            by_group[GROUP_OF[type_]] += count
+    return total, by_group
+
+
 def list_for_user(
-    db: Session, user_id: uuid.UUID, unread_only: bool, page: int, page_size: int
-) -> tuple[list[Notification], int, int]:
-    """(sayfadaki bildirimler, toplam, okunmamış sayısı); en yeni önce."""
+    db: Session,
+    user_id: uuid.UUID,
+    unread_only: bool,
+    page: int,
+    page_size: int,
+    group: NotificationGroup | None = None,
+) -> tuple[list[Notification], int]:
+    """(sayfadaki bildirimler, toplam); en yeni önce. `group` verilirse yalnızca o grubun
+    türleri (#165); filtre sorguda uygulanır, böylece sayfa ve toplam doğru kalır."""
     base = select(Notification).where(Notification.user_id == user_id)
     if unread_only:
         base = base.where(Notification.read_at.is_(None))
+    if group is not None:
+        base = base.where(Notification.type.in_([t.value for t in NOTIFICATION_GROUPS[group]]))
     total = db.scalar(select(func.count()).select_from(base.subquery()))
-    unread = db.scalar(
-        select(func.count())
-        .select_from(Notification)
-        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
-    )
     items = db.scalars(
         base.order_by(Notification.created_at.desc(), Notification.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    return list(items), total, unread
+    return list(items), total
 
 
 def mark_read(db: Session, user_id: uuid.UUID, notification_id: uuid.UUID) -> None:
