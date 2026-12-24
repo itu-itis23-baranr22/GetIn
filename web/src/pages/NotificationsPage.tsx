@@ -34,6 +34,16 @@ function emptyText(group: NotificationGroup | null, unreadOnly: boolean): string
   return unreadOnly ? `No unread notifications in ${label}.` : `No notifications in ${label} yet.`
 }
 
+/** Bildirimin açacağı sayfa: ilan, yoksa kulüp (US-34-S2: üyelik isteği kulüp sayfasında onaylanır). */
+function targetLink({ type, target }: AppNotification): { to: string; label: string } | null {
+  if (target.listingId) return { to: `/listings/${target.listingId}`, label: 'View listing' }
+  if (target.clubId) {
+    const label = type === 'membership_request_received' ? 'Review request' : 'View club'
+    return { to: `/clubs/${target.clubId}`, label }
+  }
+  return null
+}
+
 /**
  * Uygulama içi bildirimler (US-22): en yeni önce, okundu/okunmadı, ilgili ilana bağlantı.
  * #165: türlere göre gruplar (sekmeler); filtre sunucuda (`?group=`), sekme adreste tutulur.
@@ -88,7 +98,7 @@ export default function NotificationsPage() {
     }
   }
 
-  /** İlana giderken okunmamış bildirim okundu sayılır; hata gezinmeyi engellemez. */
+  /** İlana veya kulübe giderken okunmamış bildirim okundu sayılır; hata gezinmeyi engellemez. */
   function openTarget(notification: AppNotification) {
     if (notification.readAt) return
     markNotificationRead(notification.id)
@@ -190,10 +200,11 @@ export default function NotificationsPage() {
           <ul className="grid gap-3">
             {current.page.items.map((notification) => {
               const unread = notification.readAt === null
+              const link = targetLink(notification)
               return (
                 <li
                   key={notification.id}
-                  className={`grid gap-1 rounded-card border p-4 ${
+                  className={`relative grid gap-1 rounded-card border p-4 ${
                     unread ? 'border-primary/50 bg-primary/5' : 'bg-card text-card-foreground'
                   }`}
                 >
@@ -211,13 +222,14 @@ export default function NotificationsPage() {
                   </div>
                   <p className="text-sm text-muted-foreground">{notification.body}</p>
                   <div className="flex flex-wrap gap-3 pt-1">
-                    {notification.target.listingId && (
+                    {link && (
+                      // `after:inset-0`: kartın tamamı bağlantı gibi tıklanır.
                       <Link
-                        to={`/listings/${notification.target.listingId}`}
+                        to={link.to}
                         onClick={() => openTarget(notification)}
-                        className="text-sm font-medium underline underline-offset-4"
+                        className="text-sm font-medium underline underline-offset-4 after:absolute after:inset-0 after:rounded-card"
                       >
-                        View listing
+                        {link.label}
                       </Link>
                     )}
                     {unread && (
@@ -226,7 +238,7 @@ export default function NotificationsPage() {
                         disabled={busy}
                         onClick={() => run(() => markNotificationRead(notification.id))}
                         aria-label={`Mark “${notification.title}” as read`}
-                        className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+                        className="relative z-10 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
                       >
                         Mark as read
                       </button>
