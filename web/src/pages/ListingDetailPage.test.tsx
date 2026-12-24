@@ -79,7 +79,7 @@ describe('ListingDetailPage', () => {
     })
 
     expect(
-      screen.getByText('✓ Verified student · Istanbul Technical University'),
+      screen.getByText('Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
   })
 

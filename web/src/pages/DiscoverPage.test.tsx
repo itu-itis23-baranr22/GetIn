@@ -164,7 +164,10 @@ describe('US-16: keşif listesi', () => {
     expect(within(item).getByRole('link', { name: 'Laser tag night' })).toHaveAttribute('href', '/listings/l-full')
     expect(item).toHaveTextContent('Mon 11 Jan, 19:00 · Kadıköy · 3 km away')
     expect(item).toHaveTextContent('Chess · Advanced · ₺150 est.')
-    expect(item).toHaveTextContent('by Grace Hopper · 4.6 / 5')
+    // Kartta rozetler adın yanında yalnızca simgedir; metinleri ekran okuyucu için durur.
+    expect(item).toHaveTextContent('by Grace HopperVerified student · ITUOften cancels· 4.6 / 5')
+    expect(within(item).getByText('Verified student · ITU')).toHaveClass('sr-only')
+    expect(within(item).getByText('Often cancels')).toHaveClass('sr-only')
     for (const badge of ['Verified student · ITU', 'Often cancels', 'ITU Outdoor Club', 'Club members only']) {
       expect(within(item).getByText(badge)).toBeInTheDocument()
     }

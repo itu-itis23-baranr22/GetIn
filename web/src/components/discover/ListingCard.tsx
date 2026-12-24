@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { OftenCancelsBadge, StudentBadge } from '@/components/UserBadges'
 import { costLabel, DIFFICULTIES, formatStart, type ListingSummary } from '@/lib/discover'
 import { LISTING_STATUS_LABEL, minimumLabel } from '@/lib/listings-api'
 import { trustLabel } from '@/lib/profile'
@@ -71,14 +72,15 @@ export default function ListingCard({
       </p>
       {!compact && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span>
-            by <span className="font-semibold">{organizer.displayName}</span> ·{' '}
-            {trustLabel(organizer.trust)}
+          {/* Kartta yer dar: rozetler yalnızca simge; yazılı hâli ilan detayında ve profilde. */}
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span>
+              by <span className="font-semibold">{organizer.displayName}</span>
+            </span>
+            <StudentBadge student={organizer.verifiedStudent} iconOnly />
+            <OftenCancelsBadge trust={organizer.trust} iconOnly />
+            <span>· {trustLabel(organizer.trust)}</span>
           </span>
-          {organizer.verifiedStudent && (
-            <Pill>Verified student · {organizer.verifiedStudent.universityName}</Pill>
-          )}
-          {organizer.trust.oftenCancels && <Pill tone="warn">Often cancels</Pill>}
           {listing.club && (
             <Link to={`/clubs/${listing.club.id}`} className="hover:underline">
               <Pill tone="ok">{listing.club.name}</Pill>

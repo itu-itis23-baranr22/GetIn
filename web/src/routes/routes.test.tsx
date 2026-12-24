@@ -278,7 +278,7 @@ describe('routes (giriş yapmış)', () => {
     renderApp('/profile')
 
     expect(
-      await screen.findByText('✓ Verified student · Istanbul Technical University'),
+      await screen.findByText('Verified student · Istanbul Technical University'),
     ).toBeInTheDocument()
   })
 })
