@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '@/auth/useAuth'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,19 @@ const PAGE_SIZE = 20
 type Load = { key: string; page: Page<Club> } | { key: string; error: string }
 
 type MyLoad = { clubs: Club[] } | { error: string }
+
+function readPage(value: string | null): number {
+  if (!value) return 1
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1
+}
+
+function writeClubParams(q: string, page: number): URLSearchParams {
+  const params = new URLSearchParams()
+  if (q) params.set('q', q)
+  if (page > 1) params.set('page', String(page))
+  return params
+}
 
 /** Kullanıcının kulüple ilişkisi; ziyaretçide ve ilişki yoksa boş. */
 function relation({ viewer }: Club): string | null {
@@ -26,7 +39,10 @@ function ClubList({ clubs, label }: { clubs: Club[]; label: string }) {
       {clubs.map((club) => {
         const badge = relation(club)
         return (
-          <li key={club.id} className="grid gap-2 rounded-card border bg-card p-5 text-card-foreground">
+          <li
+            key={club.id}
+            className="grid content-start gap-2 rounded-card border bg-card p-5 text-card-foreground"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <Link to={`/clubs/${club.id}`} className="font-display text-xl font-bold hover:underline">
                 {club.name}
@@ -36,7 +52,7 @@ function ClubList({ clubs, label }: { clubs: Club[]; label: string }) {
             <p className="text-sm text-muted-foreground">
               {club.university.name} · {club.memberCount} {club.memberCount === 1 ? 'member' : 'members'}
             </p>
-            <p className="line-clamp-2 text-sm">{club.description}</p>
+            <p className="line-clamp-2 max-h-10 self-start text-sm leading-5">{club.description}</p>
           </li>
         )
       })}
@@ -45,14 +61,21 @@ function ClubList({ clubs, label }: { clubs: Club[]; label: string }) {
 }
 
 /**
- * Onaylanmış kulüpler (FR-17), ada göre; arama Türkçe harflere duyarsız. Giriş yapan kullanıcı
- * önce üyesi olduğu kulüpleri, altında katılabileceklerini görür; arama hepsinde yapılır.
+ * Onaylanmış kulüpler (FR-17), ada göre; arama Türkçe harflere duyarsız. Arama ve sayfa numarası
+ * URL'de tutulur (`?q=...&page=...`). Giriş yapan kullanıcı önce üyesi olduğu kulüpleri, altında
+ * katılabileceklerini görür; arama hepsinde yapılır.
  */
 export default function ClubsPage() {
   const { status } = useAuth()
-  const [input, setInput] = useState('')
-  const [q, setQ] = useState('')
-  const [page, setPage] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const q = (params.get('q') ?? '').trim()
+  const page = readPage(params.get('page'))
+  const [input, setInput] = useState(q)
+  const [syncedQ, setSyncedQ] = useState(q)
+  if (q !== syncedQ) {
+    setSyncedQ(q)
+    setInput(q)
+  }
   const [load, setLoad] = useState<Load | null>(null)
   const [mine, setMine] = useState<MyLoad | null>(null)
   const key = `${q}|${page}`
@@ -97,8 +120,16 @@ export default function ClubsPage() {
 
   function search(event: FormEvent) {
     event.preventDefault()
-    setQ(input.trim())
-    setPage(1)
+    setParams(writeClubParams(input.trim(), 1))
+  }
+
+  function goToPage(nextPage: number) {
+    setParams(writeClubParams(q, nextPage))
+    try {
+      window.scrollTo(0, 0)
+    } catch {
+      // jsdom does not implement window.scrollTo
+    }
   }
 
   return (
@@ -151,13 +182,13 @@ export default function ClubsPage() {
       {shown.length > 0 && <ClubList clubs={shown} label={sections ? 'Clubs you can join' : 'Clubs'} />}
       {pages > 1 && (
         <nav aria-label="Pagination" className="flex items-center gap-3 text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => goToPage(page - 1)}>
             Previous
           </Button>
           <span className="text-muted-foreground">
             Page {page} of {pages}
           </span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => goToPage(page + 1)}>
             Next
           </Button>
         </nav>

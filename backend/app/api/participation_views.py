@@ -4,7 +4,7 @@ from app.api.user_views import user_summary
 from app.core import clock
 from app.models.participation import JoinRequest, JoinRequestStatus
 from app.schemas.participation import JoinRequestOut, JoinRequestPage, ListingRef, WaitlistOffer
-from app.services import listing_service, participation_service
+from app.services import listing_service, participation_service, trust_service
 
 __all__ = ["join_request_out", "paginate", "user_summary"]
 
@@ -16,6 +16,12 @@ def join_request_out(request: JoinRequest) -> JoinRequestOut:
     offer = None
     if status is JoinRequestStatus.OFFERED:
         offer = WaitlistOffer(offered_at=request.offered_at, expires_at=request.offer_expires_at)
+    removal_reason = (
+        trust_service.MODERATION_REMOVAL_REASON
+        if status is JoinRequestStatus.REMOVED
+        and request.reason == trust_service.MODERATION_REMOVAL_REASON
+        else None
+    )
     return JoinRequestOut(
         id=request.id,
         listing=ListingRef(
@@ -30,6 +36,7 @@ def join_request_out(request: JoinRequest) -> JoinRequestOut:
         waitlist_position=participation_service.waitlist_position(request),
         offer=offer,
         promoted_from_waitlist=request.promoted_from_waitlist,
+        removal_reason=removal_reason,
         created_at=request.requested_at,
         updated_at=request.updated_at,
     )

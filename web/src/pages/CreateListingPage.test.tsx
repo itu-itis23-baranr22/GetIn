@@ -156,6 +156,30 @@ describe('CreateListingPage', () => {
     }
   })
 
+  it('alan-dışı sunucu hatasında (ör. günlük sınır 429) uyarıya kaydırır ve odaklanır', async () => {
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    })
+    try {
+      const limitMessage =
+        'You can publish at most 5 listings per day. You can publish again tomorrow.'
+      await openForm({
+        'POST /listings': problem(429, 'DAILY_LIMIT_REACHED', limitMessage),
+      })
+      await fillValidForm()
+      await publish()
+
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent(limitMessage)
+      expect(alert).toHaveFocus()
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
   it('form doluyken Discover bağlantısına tıklayınca taslak uyarısı verir', async () => {
     await openForm({
       'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),

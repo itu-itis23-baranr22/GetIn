@@ -4511,6 +4511,9 @@ components:
         promotedFromWaitlist:
           type: boolean
           examples: [false]
+        removalReason:
+          type: [string, 'null']
+          description: Present only when the participant was automatically removed for repeated flagged messages.
         createdAt:
           $ref: '#/components/schemas/DateTime'
         updatedAt:

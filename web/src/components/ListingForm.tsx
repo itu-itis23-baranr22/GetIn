@@ -322,7 +322,11 @@ export default function ListingForm({
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-5">
-      {formError && <Alert>{formError}</Alert>}
+      {formError && (
+        <Alert tabIndex={-1} className="outline-none focus:ring-2 focus:ring-ring">
+          {formError}
+        </Alert>
+      )}
       {loadError && <Alert>{loadError}</Alert>}
       {clubError && <Alert>{clubError}</Alert>}
       {notice}
