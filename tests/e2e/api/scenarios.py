@@ -156,9 +156,9 @@ class Context:
         start = datetime.now(UTC).replace(microsecond=0) + timedelta(days=30)
         body = {
             # Anahtar kelime araması için başlıkta bu çalıştırmaya özgü bir parça var.
-            "title": f"{base.SMOKE_PREFIX} E2E {self.tag}-{self.counter} {label}",
+            "title": f"{base.SMOKE_PREFIX} Campus walk {self.tag}-{self.counter} {label}",
             "categoryId": self.categories()[0],
-            "description": "Automated end-to-end test listing. It is cancelled after the test.",
+            "description": "Afternoon campus walk around Ayazaga with fellow students.",
             "startTime": start.isoformat(),
             "durationMinutes": 60,
             "location": CAMPUS,
