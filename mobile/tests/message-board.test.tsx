@@ -29,7 +29,13 @@ const firstPage = `GET ${listingPath}/messages?limit=100`;
 
 function message(id: string, author: { id: string; displayName: string }, body: string | null, extra: Partial<BoardMessage> = {}): BoardMessage {
   const at = `2030-01-02T10:0${id.slice(-1)}:00+03:00`;
-  return { id, author, body, moderationStatus: 'visible', deleted: false, createdAt: at, updatedAt: at, ...extra };
+  const mine = author.id === me.id;
+  return {
+    id, author, body, moderationStatus: 'visible', deleted: false, createdAt: at, updatedAt: at,
+    canDelete: mine && body !== null,
+    deletableUntil: mine && body !== null ? '2099-01-02T13:00:00+03:00' : null,
+    ...extra,
+  };
 }
 
 const page = (items: BoardMessage[]) => ({ status: 200, body: { items, nextCursor: null, syncedAt: '2030-01-02T11:00:00+03:00' } });
@@ -104,13 +110,55 @@ it('shows messages, sends a new one and deletes my own (US-23, US-37)', async ()
 });
 
 it('lets the organizer delete any message', async () => {
-  const backend = setup('organizer', [message('m1', mertAuthor, 'Spam spam')], {
+  const backend = setup('organizer', [message('m1', mertAuthor, 'Spam spam', { canDelete: true, deletableUntil: null })], {
     [`DELETE ${listingPath}/messages/m1`]: { status: 204 },
   });
   await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete message: Spam spam' }));
   expect(await screen.findByText('No messages yet. Coordinate the details here.')).toBeVisible();
   expect(backend.callsTo('DELETE', `${listingPath}/messages/m1`)).toHaveLength(1);
+});
+
+it('hides delete after the window passes and handles DELETE_WINDOW_PASSED (#164)', async () => {
+  const expired = new Date(Date.now() - 60_000).toISOString();
+  const stillOpen = new Date(Date.now() + 60_000).toISOString();
+  setup('participant', [
+    message('m1', meAuthor, 'Old message', { canDelete: false, deletableUntil: expired }),
+    message('m2', meAuthor, 'Almost expired', { canDelete: true, deletableUntil: stillOpen }),
+  ], {
+    [`DELETE ${listingPath}/messages/m2`]: problemResponse(
+      `${listingPath}/messages/m2`,
+      403,
+      'DELETE_WINDOW_PASSED',
+      'Delete window passed',
+      'Messages can only be deleted within 3 hours of sending.',
+    ),
+  });
+  await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+
+  expect(await screen.findByText('Old message')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Delete message: Old message' })).toBeNull();
+  const deleteBtn = screen.getByRole('button', { name: 'Delete message: Almost expired' });
+  expect(deleteBtn).toBeVisible();
+
+  await fireEvent.press(deleteBtn);
+  expect(await screen.findByText('Messages can only be deleted within 3 hours of sending.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Delete message: Almost expired' })).toBeNull();
+});
+
+it('automatically hides delete when deletableUntil expires while open (#164)', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2030-01-02T12:59:58.000Z'));
+  setup('participant', [
+    message('m1', meAuthor, 'Expiring soon', { canDelete: true, deletableUntil: '2030-01-02T13:00:00.000Z' }),
+  ]);
+  await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+
+  expect(await screen.findByRole('button', { name: 'Delete message: Expiring soon' })).toBeVisible();
+  await act(async () => {
+    jest.advanceTimersByTime(3_000);
+  });
+  expect(screen.queryByRole('button', { name: 'Delete message: Expiring soon' })).toBeNull();
 });
 
 it('closes the board when access is lost', async () => {

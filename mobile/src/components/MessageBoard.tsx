@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { errorMessage } from '../api/client';
+import { errorMessage, problemCode } from '../api/client';
 import { MESSAGE_MAX } from '../api/endpoints';
 import type { BoardMessage } from '../api/types';
 import { formatDateTime } from '../format';
 import { theme } from '../theme';
 import { ReportButton } from './ReportButton';
 import { Alert, Body, Button, Loading, Section, styles as ui } from './ui';
-import { useMessageBoard } from './useMessageBoard';
+import { isDeletable, nextDeleteDeadline, useMessageBoard } from './useMessageBoard';
+
+/** setTimeout'un kabul ettiği en uzun bekleme (~24,8 gün); daha uzunsa parça parça beklenir. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** Backend kuralı (MessageCreate): kırpıldıktan sonra 1–1000 karakter (kod noktası). */
 function validate(text: string): string | undefined {
@@ -23,18 +26,32 @@ function hiddenText(message: BoardMessage): string {
 }
 
 /**
- * Etkinliğin mesaj panosu (US-23, US-37): organizatör ve onaylı katılımcılar yazar; herkes kendi
- * mesajını, organizatör panodaki her mesajı silebilir. Yeni mesajlar 8 sn'de bir yoklanır.
+ * Etkinliğin mesaj panosu (US-23, US-37): organizatör ve onaylı katılımcılar yazar; silme yetkisi
+ * ve süresi sunucudan gelir (`canDelete`, `deletableUntil`, #164). Yeni mesajlar 8 sn'de bir yoklanır.
  */
-export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: string; myId: string; isOrganizer: boolean }) {
+export function MessageBoard({ listingId, myId }: { listingId: string; myId: string }) {
   const board = useMessageBoard(listingId);
   const [text, setText] = useState('');
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [windowPassed, setWindowPassed] = useState<ReadonlySet<string>>(() => new Set());
 
   const { state } = board;
+  const loaded = state.phase === 'ready' ? state.messages : null;
+
+  // #164: silme süresi ekran açıkken dolarsa düğme kendiliğinden kalksın.
+  useEffect(() => {
+    if (!loaded) return;
+    const deadline = nextDeleteDeadline(loaded, now);
+    if (deadline === null) return;
+    const wait = Math.min(Math.max(deadline - Date.now(), 0), MAX_TIMER_MS);
+    const timer = setTimeout(() => setNow(Date.now()), wait);
+    return () => clearTimeout(timer);
+  }, [loaded, now]);
+
   if (state.phase === 'loading') return <Loading label="Loading messages…" />;
   if (state.phase === 'denied') {
     return (
@@ -75,6 +92,9 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
     try {
       await board.remove(message);
     } catch (caught) {
+      if (problemCode(caught) === 'DELETE_WINDOW_PASSED') {
+        setWindowPassed((previous) => new Set(previous).add(message.id));
+      }
       setError(errorMessage(caught));
     } finally {
       setDeleting(null);
@@ -89,13 +109,14 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
         <Body muted>No messages yet. Coordinate the details here.</Body>
       ) : state.messages.map((message) => {
         const mine = message.author?.id === myId;
+        const canRemove = isDeletable(message, now) && !windowPassed.has(message.id);
         return (
           <View key={message.id} style={styles.message}>
             <Text style={styles.author}>
               {`${message.author ? (mine ? 'You' : message.author.displayName) : 'Deleted account'} · ${formatDateTime(message.createdAt)}`}
             </Text>
             {message.body === null ? <Body muted>{hiddenText(message)}</Body> : <Body>{message.body}</Body>}
-            {(mine || isOrganizer) && message.body !== null && (
+            {canRemove && message.body !== null && (
               <Button variant="ghost" label={deleting === message.id ? 'Deleting…' : 'Delete'}
                 accessibilityLabel={`Delete message: ${message.body}`} disabled={deleting !== null}
                 onPress={() => remove(message)} />

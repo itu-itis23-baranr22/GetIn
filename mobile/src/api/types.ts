@@ -190,6 +190,10 @@ export type BoardMessage = {
   deleted: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Bakan kullanıcı bu mesajı yanıt anında silebilir mi (#164). */
+  canDelete: boolean;
+  /** Silmenin son anı (bu an hariç). `canDelete` true iken null ise süresiz silinebilir (organizatör). */
+  deletableUntil: string | null;
 };
 
 export type MessageList = {

@@ -125,7 +125,7 @@ function Activity({ id, myId }: { id: string; myId: string }) {
       {isOrganizer && <OrganizerActions listing={data} onChanged={changed} />}
       {isOrganizer ? <OrganizerPanel listing={data} onChanged={changed} /> : <JoinPanel listing={data} onChanged={changed} />}
       {showMessageBoard && (
-        <MessageBoard listingId={data.id} myId={myId} isOrganizer={isOrganizer} />
+        <MessageBoard listingId={data.id} myId={myId} />
       )}
       <AfterActivity listing={data} />
       {!isOrganizer && <ReportButton targetType="listing" targetId={data.id} />}

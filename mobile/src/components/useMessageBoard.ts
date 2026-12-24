@@ -8,6 +8,23 @@ import type { BoardMessage } from '../api/types';
 /** FR-31, US-23-S1: mesaj 10 sn içinde görünmeli; ağ gecikmesine pay bırakmak için 8 sn. */
 export const POLL_INTERVAL_MS = 8_000;
 
+/** Mesaj `now` anında silinebilir mi (#164): `deletableUntil` dahil değildir. */
+export function isDeletable(message: BoardMessage, now: number): boolean {
+  if (!message.canDelete) return false;
+  return message.deletableUntil === null || now < Date.parse(message.deletableUntil);
+}
+
+/** Henüz dolmamış en yakın silme süresi (ms); yoksa null. */
+export function nextDeleteDeadline(messages: readonly BoardMessage[], now: number): number | null {
+  let next: number | null = null;
+  for (const message of messages) {
+    if (!message.canDelete || message.deletableUntil === null) continue;
+    const until = Date.parse(message.deletableUntil);
+    if (until > now && (next === null || until < next)) next = until;
+  }
+  return next;
+}
+
 /**
  * Backend `updatedAt`'i commit'ten önce yazar; o arada gelen yoklama değişikliği göremez. Bu yüzden
  * her `changedSince` biraz geriden istenir; aynı değişikliğin yeniden uygulanması zararsızdır.
