@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useBlocker, useNavigate, useSearchParams, type BlockerFunction } from 'react-router'
 import ListingAutofill from '@/components/ListingAutofill'
 import ListingForm, { type ListingFormFill } from '@/components/ListingForm'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,21 @@ interface PendingDraft {
   fields: string[]
 }
 
+/** Formda kullanıcının değiştirdiği herhangi bir alan varsa ayrılmadan önce onay istenir. */
+function hasUnsavedChanges(values: ListingFormValues, initial: ListingFormValues): boolean {
+  if (values.clubId && values.clubId !== initial.clubId) return true
+  const samePoint =
+    values.point === initial.point ||
+    (values.point !== null &&
+      initial.point !== null &&
+      values.point.lat === initial.point.lat &&
+      values.point.lng === initial.point.lng)
+  if (!samePoint) return true
+  return (Object.keys(initial) as (keyof ListingFormValues)[]).some(
+    (key) => key !== 'clubId' && key !== 'point' && values[key] !== initial[key],
+  )
+}
+
 function summaryOf(draft: ListingDraft): string {
   const count = draftFilledCount(draft)
   if (count === 0) {
@@ -39,18 +54,42 @@ export default function CreateListingPage() {
   const [fill, setFill] = useState<ListingFormFill | undefined>(undefined)
   const [pending, setPending] = useState<PendingDraft | null>(null)
   const [summary, setSummary] = useState<string | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const submittedRef = useRef(false)
   // Formun güncel değerleri: taslak bunların üzerine yazılır. Bağlantıdaki kulüple başlar, yoksa
   // form henüz değer bildirmeden uygulanan bir taslak kulübü düşürürdü.
   const initial = useMemo(() => ({ ...EMPTY_LISTING, clubId }), [clubId])
   const current = useRef<ListingFormValues>(initial)
-  const handleValuesChange = useCallback((values: ListingFormValues) => {
-    current.current = values
-  }, [])
+  const handleValuesChange = useCallback(
+    (values: ListingFormValues) => {
+      current.current = values
+      setDirty(hasUnsavedChanges(values, initial))
+    },
+    [initial],
+  )
+
+  const shouldBlock = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) =>
+      dirty && !submittedRef.current && currentLocation.pathname !== nextLocation.pathname,
+    [dirty],
+  )
+  const blocker = useBlocker(shouldBlock)
+
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (submittedRef.current) return
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
 
   function apply(draft: ListingDraft) {
     // Onay beklerken kullanıcı formu değiştirmiş olabilir: güncel değerlerden hesaplanır.
     const next = draftToFormValues(draft, current.current)
     current.current = next
+    setDirty(hasUnsavedChanges(next, initial))
     setFill((before) => ({
       revision: (before?.revision ?? 0) + 1,
       values: next,
@@ -116,9 +155,37 @@ export default function CreateListingPage() {
         cancelTo="/"
         onSubmit={async (values) => {
           const listing = await createListing(toCreateInput(values))
+          submittedRef.current = true
+          setDirty(false)
           navigate(`/listings/${listing.id}`, { state: { published: true } })
         }}
       />
+
+      {blocker.state === 'blocked' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="leave-confirm"
+            className="grid w-full max-w-md gap-4 rounded-card border bg-card p-6 text-card-foreground shadow-lg"
+          >
+            <div className="grid gap-1.5">
+              <h2 id="leave-confirm" className="font-display text-lg font-semibold">
+                Leave without publishing?
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                You have unsaved changes in this listing. If you leave now, your draft will be lost.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => blocker.reset()}>
+                Stay on page
+              </Button>
+              <Button onClick={() => blocker.proceed()}>Leave page</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

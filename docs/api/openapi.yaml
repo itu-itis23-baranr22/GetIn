@@ -4144,6 +4144,9 @@ components:
           oneOf:
             - $ref: '#/components/schemas/JoinRequestStatus'
             - type: 'null'
+        removalReason:
+          type: [string, 'null']
+          description: Set only when removed automatically after repeated flagged board messages.
 
     ListingDetail:
       allOf:

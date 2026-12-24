@@ -21,9 +21,11 @@ interface FiltersProps {
   categories: Category[]
   /** Filtre değişti; sayfa 1'e döner. */
   onChange: (patch: Partial<DiscoverFilters>) => void
-  /** Alan adına göre sunucu hataları (422): `q`, `from`, `to`, `maxCost`, `radiusKm`… */
+  /** Kategori seçimi (blur ile çakışmasın diye son filtre durumundan hesaplanır). */
+  onToggleCategory: (id: string) => void
+  /** Alan adına göre hatalar: `q`, `from`, `to`, `maxCost`, `radiusKm`… */
   errors: Record<string, string>
-  /** "Filters" paneli açık mı; sayfada tutulur, böylece metin kutuları yeniden kurulunca kapanmaz. */
+  /** "Filters" paneli açık mı; sayfada tutulur (bir alanda hata varsa sayfa açar). */
   open: boolean
   onToggle: () => void
   /** Cihaz konumunu ister (mesafe filtresini açar); sayfadaki "Use my location" ile aynı. */
@@ -44,15 +46,27 @@ export default function Filters({
   filters,
   categories,
   onChange,
+  onToggleCategory,
   errors,
   open,
   onToggle,
   onLocate,
   locating,
 }: FiltersProps) {
-  // Yazılan metin URL'den gelen değerle başlar; sayfa URL'si değişince bileşen yeniden kurulur.
+  // Bileşen yeniden kurulmadan URL değişikliklerini (ör. "Clear filters") kutulara yansıtır;
+  // böylece Max cost blur'u ile kategori tıklaması arasında checkbox yeniden mount olup kaybolmaz.
   const [q, setQ] = useState(filters.q)
+  const [syncedQ, setSyncedQ] = useState(filters.q)
+  if (filters.q !== syncedQ) {
+    setSyncedQ(filters.q)
+    setQ(filters.q)
+  }
   const [maxCost, setMaxCost] = useState(filters.maxCost)
+  const [syncedMaxCost, setSyncedMaxCost] = useState(filters.maxCost)
+  if (filters.maxCost !== syncedMaxCost) {
+    setSyncedMaxCost(filters.maxCost)
+    setMaxCost(filters.maxCost)
+  }
   const hasPoint = filters.lat !== null && filters.lng !== null
   const chips = filterChips(filters, categories)
   const active = chips.length
@@ -60,13 +74,6 @@ export default function Filters({
   function submit(event: FormEvent) {
     event.preventDefault()
     onChange({ q, maxCost })
-  }
-
-  function toggleCategory(id: string) {
-    const next = filters.categories.includes(id)
-      ? filters.categories.filter((item) => item !== id)
-      : [...filters.categories, id]
-    onChange({ categories: next })
   }
 
   return (
@@ -109,34 +116,6 @@ export default function Filters({
         </div>
         <FieldError message={errors.q} />
       </div>
-
-      {chips.length > 0 && (
-        <ul aria-label="Active filters" className="flex flex-wrap items-center gap-2">
-          {chips.map((chip) => (
-            <li key={chip.key}>
-              <span className="inline-flex h-8 items-center gap-1 rounded-full border bg-card pr-1 pl-3 text-sm font-medium text-card-foreground">
-                {chip.label}
-                <button
-                  type="button"
-                  aria-label={`Remove filter: ${chip.label}`}
-                  title="Remove filter"
-                  onClick={() => onChange(chip.remove)}
-                  className="grid size-6 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X aria-hidden className="size-3.5" />
-                </button>
-              </span>
-            </li>
-          ))}
-          {chips.length > 1 && (
-            <li>
-              <Button type="button" variant="ghost" size="sm" className="h-8 px-3" onClick={() => onChange(NO_PANEL_FILTERS)}>
-                Clear all
-              </Button>
-            </li>
-          )}
-        </ul>
-      )}
 
       <div
         id="discover-filters"
@@ -250,7 +229,7 @@ export default function Filters({
             disabled={filters.freeOnly}
             aria-invalid={Boolean(errors.maxCost)}
             onChange={(event) => setMaxCost(event.target.value)}
-            onBlur={() => maxCost !== filters.maxCost && onChange({ q, maxCost })}
+            onBlur={() => maxCost !== filters.maxCost && onChange({ maxCost })}
           />
           <FieldError message={errors.maxCost} />
         </div>
@@ -262,7 +241,7 @@ export default function Filters({
               <input
                 type="checkbox"
                 checked={filters.categories.includes(category.id)}
-                onChange={() => toggleCategory(category.id)}
+                onChange={() => onToggleCategory(category.id)}
               />
               {category.name}
             </label>
@@ -270,6 +249,34 @@ export default function Filters({
           <FieldError message={errors.category} />
         </fieldset>
       </div>
+      {/* Panelin altında: blur ile eklenen etiket paneli kaydırıp tıklamayı kaçırmasın. */}
+      {chips.length > 0 && (
+        <ul aria-label="Active filters" className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <span className="inline-flex h-8 items-center gap-1 rounded-full border bg-card pr-1 pl-3 text-sm font-medium text-card-foreground">
+                {chip.label}
+                <button
+                  type="button"
+                  aria-label={`Remove filter: ${chip.label}`}
+                  title="Remove filter"
+                  onClick={() => onChange(chip.remove)}
+                  className="grid size-6 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X aria-hidden className="size-3.5" />
+                </button>
+              </span>
+            </li>
+          ))}
+          {chips.length > 1 && (
+            <li>
+              <Button type="button" variant="ghost" size="sm" className="h-8 px-3" onClick={() => onChange(NO_PANEL_FILTERS)}>
+                Clear all
+              </Button>
+            </li>
+          )}
+        </ul>
+      )}
     </form>
   )
 }

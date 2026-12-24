@@ -37,7 +37,18 @@ export default function DiscoverPage() {
   const [params, setParams] = useSearchParams()
   const [devicePoint, setDevicePoint] = useState<Point | null>(null)
   const locationRequest = useRef(0)
-  const filters = { ...readFilters(params), ...devicePoint }
+  const urlFilters = readFilters(params)
+  const filters = { ...urlFilters, ...devicePoint }
+  // Blur + tıklama aynı event döngüsünde arka arkaya çağrılınca React Router'ın eski
+  // `searchParams` değerini ezmesin diye son yazılan URL filtrelerini senkron ref'te tutuyoruz.
+  const latestRef = useRef<DiscoverFilters>(urlFilters)
+  useEffect(() => {
+    latestRef.current = readFilters(params)
+  }, [params])
+  const dateRangeError =
+    filters.from && filters.to && filters.from > filters.to
+      ? 'End date must be on or after the start date.'
+      : undefined
   const key = searchQuery(filters).toString()
   const [categories, setCategories] = useState<Category[]>([])
   const [load, setLoad] = useState<Load | null>(null)
@@ -58,6 +69,7 @@ export default function DiscoverPage() {
   }, [])
 
   useEffect(() => {
+    if (dateRangeError) return
     const controller = new AbortController()
     searchListings({ ...readFilters(params), ...devicePoint }, controller.signal)
       .then((page): Load => ({ key, kind: 'ok', page }))
@@ -73,14 +85,26 @@ export default function DiscoverPage() {
       })
       .then((next) => next && !controller.signal.aborted && setLoad(next))
     return () => controller.abort()
-  }, [devicePoint, key, params])
+  }, [dateRangeError, devicePoint, key, params])
 
-  /** Filtreleri URL'ye yazar; `keepPage` yoksa sayfa 1'e döner. Bir işlemde tek kez çağrılmalı. */
+  /** Filtreleri URL'ye yazar; `keepPage` yoksa sayfa 1'e döner. */
   function update(patch: Partial<DiscoverFilters>, keepPage = false) {
-    setParams((previous) => {
-      const current = readFilters(previous)
-      return writeFilters({ ...current, ...patch, page: keepPage ? (patch.page ?? current.page) : 1 })
-    })
+    const current = latestRef.current
+    const next: DiscoverFilters = {
+      ...current,
+      ...patch,
+      page: keepPage ? (patch.page ?? current.page) : 1,
+    }
+    latestRef.current = next
+    setParams(writeFilters(next))
+  }
+
+  function toggleCategory(id: string) {
+    const current = latestRef.current.categories
+    const categories = current.includes(id)
+      ? current.filter((item) => item !== id)
+      : [...current, id]
+    update({ categories })
   }
 
   function locate() {
@@ -128,15 +152,18 @@ export default function DiscoverPage() {
   }
 
   function clearFilters() {
-    setParams((previous) => {
-      const { view, lat, lng } = readFilters(previous)
-      return writeFilters({ ...readFilters(new URLSearchParams()), view, lat, lng })
-    })
+    const { view, lat, lng } = latestRef.current
+    const next = { ...readFilters(new URLSearchParams()), view, lat, lng }
+    latestRef.current = next
+    setParams(writeFilters(next))
   }
 
-  const current = load?.key === key ? load : null
+  const current = dateRangeError ? null : load?.key === key ? load : null
   const page = current?.kind === 'ok' ? current.page : null
-  const fieldErrors = current?.kind === 'error' ? current.fields : {}
+  const fieldErrors: Record<string, string> = {
+    ...(current?.kind === 'error' ? current.fields : {}),
+    ...(dateRangeError && { to: dateRangeError }),
+  }
   const pages = page ? Math.max(1, Math.ceil(page.totalItems / PAGE_SIZE.list)) : 1
   const selected = page?.items.find((item) => item.id === selectedId) ?? null
   const panelOpen = filtersOpen ?? Object.keys(fieldErrors).some((field) => field !== 'q')
@@ -150,12 +177,11 @@ export default function DiscoverPage() {
         </p>
       </div>
 
-      {/* URL değişince (ör. "Clear filters") metin kutuları da yeni değerle başlasın. */}
       <Filters
-        key={`${filters.q}|${filters.maxCost}`}
         filters={filters}
         categories={categories}
         onChange={update}
+        onToggleCategory={toggleCategory}
         errors={fieldErrors}
         open={panelOpen}
         onToggle={() => setFiltersOpen(!panelOpen)}
@@ -201,7 +227,8 @@ export default function DiscoverPage() {
 
       {filters.view === 'list' && !hasFilters(filters) && filters.page === 1 && <RecommendationsSection />}
 
-      {!current && <p className="text-sm text-muted-foreground">Loading activities…</p>}
+      {dateRangeError && <Alert>{dateRangeError}</Alert>}
+      {!dateRangeError && !current && <p className="text-sm text-muted-foreground">Loading activities…</p>}
       {current?.kind === 'error' && <Alert>{current.message}</Alert>}
 
       {page && page.items.length === 0 && (

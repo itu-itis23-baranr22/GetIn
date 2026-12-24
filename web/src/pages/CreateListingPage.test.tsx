@@ -130,6 +130,64 @@ describe('CreateListingPage', () => {
       expect(screen.getByRole('button', { name: 'Publish listing' })).toBeEnabled(),
     )
   })
+
+  it('hatalı gönderimde ilk hatalı alana kaydırır ve odaklanır', async () => {
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    })
+    try {
+      await openForm()
+      await fillValidForm()
+      const duration = screen.getByLabelText('Duration (minutes)')
+      await userEvent.clear(duration)
+      await userEvent.type(duration, '30.5')
+
+      await publish()
+
+      expect(
+        screen.getByText('Duration must be a whole number of minutes (15–1440).'),
+      ).toBeInTheDocument()
+      expect(duration).toHaveFocus()
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
+  it('form doluyken Discover bağlantısına tıklayınca taslak uyarısı verir', async () => {
+    await openForm({
+      'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
+    })
+
+    await userEvent.type(screen.getByLabelText('Title'), 'Unsaved draft hike')
+    await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
+
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Leave without publishing?')
+    expect(dialog).toHaveTextContent('You have unsaved changes in this listing.')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stay on page' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('Unsaved draft hike')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
+    const leaveDialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(leaveDialog).getByRole('button', { name: 'Leave page' }))
+
+    expect(await screen.findByRole('heading', { name: 'Find your next activity' })).toBeInTheDocument()
+  })
+
+  it('dokunulmamış formdan Discover sayfasına uyarı vermeden geçer', async () => {
+    await openForm({
+      'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
+    })
+
+    await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Find your next activity' })).toBeInTheDocument()
+  })
 })
 
 // ───────── açıklamadan doldurma (US-27) ─────────

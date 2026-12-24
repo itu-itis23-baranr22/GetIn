@@ -66,8 +66,8 @@ async function open(
   return { fetchMock, router }
 }
 
-const section = (name: 'Upcoming' | 'Past') => screen.getByRole('region', { name })
-const titlesIn = (name: 'Upcoming' | 'Past') =>
+const section = (name: 'Upcoming' | 'Past' | 'Cancelled') => screen.getByRole('region', { name })
+const titlesIn = (name: 'Upcoming' | 'Past' | 'Cancelled') =>
   within(section(name))
     .queryAllByRole('article')
     .map((item) => item.getAttribute('aria-label'))
@@ -125,8 +125,9 @@ describe('MyActivitiesPage (#166)', () => {
       'Football match',
       'Jazz concert',
     ])
-    // Geçmişler en yeni önce; iptal edilen ilandaki katılım da burada.
-    expect(titlesIn('Past')).toEqual(['Coastal ride', 'Bursa trip', 'Chess night'])
+    // Geçmişler yalnızca tamamlananlar; iptal edilen etkinlikler ayrı "Cancelled" bölümünde.
+    expect(titlesIn('Past')).toEqual(['Bursa trip', 'Chess night'])
+    expect(titlesIn('Cancelled')).toEqual(['Coastal ride'])
     expect(screen.queryByText('Draft idea')).not.toBeInTheDocument()
 
     const item = (name: string) => screen.getByRole('article', { name })
@@ -206,12 +207,14 @@ describe('MyActivitiesPage (#166)', () => {
     expect(screen.getByRole('button', { name: 'Joined' })).toHaveAttribute('aria-pressed', 'true')
     expect(router.state.location.search).toBe('?filter=joined')
     expect(titlesIn('Upcoming')).toEqual(['Belgrad Forest walk', 'Board games', 'Bouldering', 'Jazz concert'])
-    expect(titlesIn('Past')).toEqual(['Coastal ride', 'Bursa trip'])
+    expect(titlesIn('Past')).toEqual(['Bursa trip'])
+    expect(titlesIn('Cancelled')).toEqual(['Coastal ride'])
 
     await user.click(screen.getByRole('button', { name: 'Organized' }))
     expect(router.state.location.search).toBe('?filter=organized')
     expect(titlesIn('Upcoming')).toEqual(['Night ride', 'Football match'])
     expect(titlesIn('Past')).toEqual(['Chess night'])
+    expect(screen.queryByRole('region', { name: 'Cancelled' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'All' }))
     expect(router.state.location.search).toBe('')
@@ -311,6 +314,18 @@ describe('MyActivitiesPage (#166)', () => {
     expect(screen.getByText('No past activities yet.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Find an activity' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: 'create a listing' })).toHaveAttribute('href', '/listings/new')
+  })
+
+  it('ileri tarihli iptal edilen etkinlik Past değil Cancelled altında görünür', async () => {
+    await open(
+      () => pageOf([mine('l-future-cancel', 'Winter hike', '2027-01-23T09:00:00+03:00', 'cancelled')]),
+      () => pageOf([]),
+    )
+
+    await screen.findByRole('article', { name: 'Winter hike' })
+    expect(titlesIn('Upcoming')).toEqual([])
+    expect(titlesIn('Past')).toEqual([])
+    expect(titlesIn('Cancelled')).toEqual(['Winter hike'])
   })
 
   it('hata olursa mesajı gösterir; "Try again" yeniden yükler', async () => {

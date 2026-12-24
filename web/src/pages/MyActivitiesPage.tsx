@@ -210,31 +210,41 @@ export default function MyActivitiesPage() {
           </Button>
         </div>
       ) : (
-        <>
-          <Section
-            title="Upcoming"
-            items={filterActivities(current.data.upcoming, filter)}
-            empty={EMPTY.upcoming[filter]}
-          />
-          <Section
-            title="Past"
-            items={filterActivities(current.data.past, filter)}
-            empty={EMPTY.past[filter]}
-            hint="Open a finished activity to mark attendance or rate the other attendees."
-          />
-          {current.data.upcoming.length === 0 && current.data.past.length === 0 && (
-            <p className="text-sm">
-              <Link to="/" className="font-medium underline underline-offset-4">
-                Find an activity
-              </Link>{' '}
-              or{' '}
-              <Link to="/listings/new" className="font-medium underline underline-offset-4">
-                create a listing
-              </Link>
-              .
-            </p>
-          )}
-        </>
+        (() => {
+          const cancelledItems = filterActivities(current.data.cancelled, filter)
+          return (
+            <>
+              <Section
+                title="Upcoming"
+                items={filterActivities(current.data.upcoming, filter)}
+                empty={EMPTY.upcoming[filter]}
+              />
+              <Section
+                title="Past"
+                items={filterActivities(current.data.past, filter)}
+                empty={EMPTY.past[filter]}
+                hint="Open a finished activity to mark attendance or rate the other attendees."
+              />
+              {cancelledItems.length > 0 && (
+                <Section title="Cancelled" items={cancelledItems} empty="" />
+              )}
+              {current.data.upcoming.length === 0 &&
+                current.data.past.length === 0 &&
+                current.data.cancelled.length === 0 && (
+                  <p className="text-sm">
+                    <Link to="/" className="font-medium underline underline-offset-4">
+                      Find an activity
+                    </Link>{' '}
+                    or{' '}
+                    <Link to="/listings/new" className="font-medium underline underline-offset-4">
+                      create a listing
+                    </Link>
+                    .
+                  </p>
+                )}
+            </>
+          )
+        })()
       )}
     </section>
   )

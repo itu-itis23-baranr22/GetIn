@@ -171,6 +171,7 @@ def test_us12_s2_approved_participant_sees_the_exact_point(client, people):
         "role": "applicant",
         "joinRequestId": request["id"],
         "joinRequestStatus": "pending",
+        "removalReason": None,
     }
 
     act(client, organizer, request["id"], "approve")

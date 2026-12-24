@@ -206,6 +206,8 @@ class ViewerRelation(CamelModel):
     role: Literal["organizer", "participant", "applicant", "none"]
     join_request_id: uuid.UUID | None = None
     join_request_status: str | None = None
+    # Yalnızca tekrarlanan işaretli mesajlar nedeniyle otomatik çıkarılmada dolu.
+    removal_reason: str | None = None
 
 
 class ClubBadge(CamelModel):

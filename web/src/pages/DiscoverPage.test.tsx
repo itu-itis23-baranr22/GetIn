@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CurrentUser } from '@/lib/auth-api'
@@ -396,6 +396,66 @@ describe('US-16: keşif listesi', () => {
     await openDiscover()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Search is not available right now.')
+  })
+
+  it('Max cost yazıp hemen kategoriye tıklayınca iki filtre de korunur (300 ve -50)', async () => {
+    const queries = fakeApi()
+    const router = await openDiscover()
+    await activities()
+    await openFilters()
+
+    const maxCost = screen.getByLabelText('Max cost (₺)')
+    const chess = await screen.findByRole('checkbox', { name: 'Chess' })
+    await userEvent.type(maxCost, '300')
+    await userEvent.click(chess)
+
+    await waitFor(() =>
+      expect(last(queries)).toEqual({
+        category: CHESS,
+        maxCost: '300',
+        page: '1',
+        pageSize: '20',
+      }),
+    )
+    expect(router.state.location.search).toBe(`?category=${CHESS}&maxCost=300`)
+    expect(chess).toBeChecked()
+    expect(maxCost).toHaveValue(300)
+
+    const hiking = screen.getByRole('checkbox', { name: 'Hiking' })
+    await userEvent.clear(maxCost)
+    await userEvent.type(maxCost, '-50')
+    await userEvent.click(hiking)
+
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(`?category=${CHESS}&category=${HIKING}&maxCost=-50`),
+    )
+    expect(hiking).toBeChecked()
+    expect(maxCost).toHaveValue(-50)
+    // Etiketler panelin altında; panel yerinde ve açık kalır.
+    const panel = screen.getByRole('region', { name: 'Filter options' })
+    expect(panel).toBeVisible()
+    expect(panel.compareDocumentPosition(screen.getByRole('list', { name: 'Active filters' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('ters tarih aralığında (From > To) uyarı gösterir ve "No activities found" göstermez', async () => {
+    const queries = fakeApi()
+    await openDiscover()
+    await activities()
+    await openFilters()
+    const callsBefore = queries.length
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2027-01-10' } })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-25' } })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'End date must be on or after the start date.',
+    )
+    expect(screen.getByLabelText('To')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('No activities found')).not.toBeInTheDocument()
+    // Geçerli aralık verilmeden fazladan ters sorgu gitmez (From tek başına 1 kez sorulur).
+    expect(queries.length).toBe(callsBefore + 1)
   })
 })
 
