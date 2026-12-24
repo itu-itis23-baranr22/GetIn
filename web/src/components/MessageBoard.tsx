@@ -96,13 +96,18 @@ function Board({ listingId, listing: pageListing }: MessageBoardProps) {
     )
   }
   if (state.phase === 'denied') {
-    return embedded ? (
-      <EmbeddedSection>
-        <p className="text-sm text-muted-foreground">{DENIED}</p>
-      </EmbeddedSection>
-    ) : (
-      <Alert>{DENIED}</Alert>
-    )
+    if (embedded) {
+      return (
+        <EmbeddedSection>
+          {state.reason ? (
+            <Alert>{state.reason}</Alert>
+          ) : (
+            <p className="text-sm text-muted-foreground">{DENIED}</p>
+          )}
+        </EmbeddedSection>
+      )
+    }
+    return <Alert>{state.reason ?? DENIED}</Alert>
   }
   if (state.phase === 'failed') {
     const alert = <RetryAlert message={state.error} onRetry={state.retryable ? retry : undefined} />

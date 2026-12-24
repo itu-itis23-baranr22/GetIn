@@ -140,6 +140,32 @@ it('closes the board when access is lost', async () => {
   expect(await screen.findByText('Only the organizer and approved participants can see the message board.')).toBeVisible();
 });
 
+it('closes the board with the server reason when removed for repeated flagged messages', async () => {
+  const detail = 'Your message was rejected and you were removed from this activity after repeated flagged messages.';
+  setup('participant', [message('m1', mertAuthor, 'Earlier')], {
+    [`POST ${listingPath}/messages`]: problemResponse(`${listingPath}/messages`, 403, 'REMOVED_FOR_FLAGGED_MESSAGES', 'Removed from activity', detail),
+  });
+  await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+  expect(await screen.findByText('Earlier')).toBeVisible();
+  await fireEvent.changeText(screen.getByLabelText('New message'), 'Spam');
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText(detail)).toBeVisible();
+  expect(screen.queryByText('Earlier')).toBeNull();
+});
+
+it('shows an error and keeps the board open when an organizer message is rejected', async () => {
+  const detail = 'Your message was rejected after repeated flagged messages.';
+  setup('organizer', [message('m1', mertAuthor, 'Earlier')], {
+    [`POST ${listingPath}/messages`]: problemResponse(`${listingPath}/messages`, 403, 'MESSAGE_REJECTED', 'Message rejected', detail),
+  });
+  await renderRouter('./src/app', { initialUrl: `/activity/${listingId}` });
+  expect(await screen.findByText('Earlier')).toBeVisible();
+  await fireEvent.changeText(screen.getByLabelText('New message'), 'Spam');
+  await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText(detail)).toBeVisible();
+  expect(screen.getByText('Earlier')).toBeVisible();
+});
+
 it('hides delete after the time window and explains a late attempt (#164)', async () => {
   const path = `${listingPath}/messages/m3`;
   const detail = 'Messages can only be deleted within 3 hours after they are sent.';

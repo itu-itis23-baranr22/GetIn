@@ -2016,7 +2016,15 @@ paths:
       tags: [message-board]
       operationId: postMessage
       summary: Post a message
-      description: '**FR:** FR-30, FR-44, FR-45, FR-27. **Detaylandırılacak.**'
+      description: |
+        **FR:** FR-30, FR-44, FR-45, FR-27.
+
+        Normal messages are published immediately (`visible`). The first 3 consecutive flagged
+        messages by a user across all boards are saved as `under_review` and queued for
+        moderation. On the 4th consecutive flagged message (with no `visible` message in between),
+        the message is rejected without opening a moderation case: approved participants are
+        removed from the activity (`403 REMOVED_FOR_FLAGGED_MESSAGES`), while the organizer's
+        message is rejected (`403 MESSAGE_REJECTED`).
       x-requirements: [FR-30, FR-44, FR-45, FR-27]
       requestBody:
         required: true
@@ -3400,6 +3408,8 @@ components:
         - LAST_ADMIN
         - BOARD_ACCESS_DENIED
         - DELETE_WINDOW_PASSED
+        - MESSAGE_REJECTED
+        - REMOVED_FOR_FLAGGED_MESSAGES
         - CASE_CLOSED
         - ATTENDANCE_WINDOW_CLOSED
         - RATING_WINDOW_CLOSED

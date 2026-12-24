@@ -17,7 +17,7 @@ const CHANGE_OVERLAP_MS = 5_000;
 export type BoardState =
   | { phase: 'loading' }
   | { phase: 'failed'; error: string }
-  | { phase: 'denied' }
+  | { phase: 'denied'; reason?: string }
   | { phase: 'ready'; messages: BoardMessage[]; pollError: string | null };
 
 function overlap(syncedAt: string): string {
@@ -76,10 +76,18 @@ export function useMessageBoard(listingId: string, viewerId: string) {
 
   /** Panoyu kapatan hata (erişim kalktı); kapattıysa true. 401 ve askı AuthProvider'da işlenir. */
   const closeOn = useCallback((error: unknown): boolean => {
-    if (problemCode(error) !== 'BOARD_ACCESS_DENIED') return false;
-    pollerRef.current?.stop();
-    setState({ phase: 'denied' });
-    return true;
+    const code = problemCode(error);
+    if (code === 'BOARD_ACCESS_DENIED') {
+      pollerRef.current?.stop();
+      setState({ phase: 'denied' });
+      return true;
+    }
+    if (code === 'REMOVED_FOR_FLAGGED_MESSAGES') {
+      pollerRef.current?.stop();
+      setState({ phase: 'denied', reason: errorMessage(error) });
+      return true;
+    }
+    return false;
   }, []);
 
   useEffect(() => {

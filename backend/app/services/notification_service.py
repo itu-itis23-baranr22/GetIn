@@ -221,6 +221,16 @@ def participant_removed(db: Session, listing: Listing, request: JoinRequest) -> 
     )
 
 
+def participant_removed_for_moderation(db: Session, listing: Listing, request: JoinRequest) -> None:
+    _for_request(
+        db,
+        request,
+        T.PARTICIPANT_REMOVED,
+        "Removed from the activity",
+        f'You were removed from "{listing.title}" after repeated flagged messages.',
+    )
+
+
 def participant_left(db: Session, listing: Listing, request: JoinRequest) -> None:
     notify(
         db,

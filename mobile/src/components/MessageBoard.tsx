@@ -52,7 +52,11 @@ export function MessageBoard({ listingId, myId, isOrganizer }: { listingId: stri
   if (state.phase === 'denied') {
     return (
       <Section title="Message board">
-        <Body muted>Only the organizer and approved participants can see the message board.</Body>
+        {state.reason ? (
+          <Alert>{state.reason}</Alert>
+        ) : (
+          <Body muted>Only the organizer and approved participants can see the message board.</Body>
+        )}
       </Section>
     );
   }

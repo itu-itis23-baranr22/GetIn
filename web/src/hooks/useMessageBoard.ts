@@ -22,7 +22,7 @@ export type BoardState =
   | { phase: 'loading' }
   /** `retryable` değilse (ilan yok) yeniden denemenin anlamı yoktur. */
   | { phase: 'failed'; error: string; retryable: boolean }
-  | { phase: 'denied' }
+  | { phase: 'denied'; reason?: string }
   /** `listing`, `loadListing` kapalıysa null'dur. */
   | {
       phase: 'ready'
@@ -83,10 +83,17 @@ export function useMessageBoard(listingId: string, loadListing = true) {
   /** Panonun tamamını kapatan hatalar; kapattıysa true. 401 ve askı AuthProvider'da işlenir. */
   const closeOn = useCallback((error: unknown): boolean => {
     const problem = toProblem(error)
-    if (problem?.code !== 'BOARD_ACCESS_DENIED') return false
-    pollerRef.current?.stop()
-    setState({ phase: 'denied' }) // mesajlar da ekrandan kalkar
-    return true
+    if (problem?.code === 'BOARD_ACCESS_DENIED') {
+      pollerRef.current?.stop()
+      setState({ phase: 'denied' }) // mesajlar da ekrandan kalkar
+      return true
+    }
+    if (problem?.code === 'REMOVED_FOR_FLAGGED_MESSAGES') {
+      pollerRef.current?.stop()
+      setState({ phase: 'denied', reason: errorMessage(error) })
+      return true
+    }
+    return false
   }, [])
 
   useEffect(() => {
