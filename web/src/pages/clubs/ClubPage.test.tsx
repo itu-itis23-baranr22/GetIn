@@ -325,12 +325,46 @@ describe('US-14: kulüp yöneticisi', () => {
     )
   })
 
-  it('US-14-S5: son yönetici rolünü bırakamaz ve ayrılamaz; nedeni gösterilir', async () => {
+  it('US-14-S5: tek yönetici kendi rolünü bırakamaz ve kendini çıkaramaz; düğmeler kapalı, nedeni yazılı', async () => {
+    const sent = signedIn({
+      [CLUB]: jsonResponse(club(ADMIN_VIEWER)),
+      [REQUESTS]: page([]),
+      [MEMBERS]: page([ME_ADMIN, member(CAN, 'member')]),
+    })
+    await openClub()
+
+    const demote = await screen.findByRole('button', { name: 'Make Ada Lovelace a regular member' })
+    const remove = screen.getByRole('button', { name: 'Remove Ada Lovelace' })
+    expect(demote).toBeDisabled()
+    expect(remove).toBeDisabled()
+    expect(demote).toHaveAccessibleDescription(
+      'You are the only administrator. Make another member an administrator first.',
+    )
+    // Diğer üyelerin düğmeleri etkilenmez.
+    expect(screen.getByRole('button', { name: 'Make Can Student an administrator' })).toBeEnabled()
+    expect(sent).toEqual([])
+  })
+
+  it('US-14-S5: başka yönetici varken kendi rolünü bırakma düğmesi açıktır', async () => {
+    signedIn({
+      [CLUB]: jsonResponse(club(ADMIN_VIEWER)),
+      [REQUESTS]: page([]),
+      [MEMBERS]: page([ME_ADMIN, member(ELIF, 'admin')]),
+    })
+    await openClub()
+
+    expect(await screen.findByRole('button', { name: 'Make Ada Lovelace a regular member' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Remove Ada Lovelace' })).toBeEnabled()
+    expect(screen.queryByText(/You are the only administrator/)).not.toBeInTheDocument()
+  })
+
+  it('US-14-S5: sunucu LAST_ADMIN dönerse uyarı çıkar, rol değişmez ve oturum açık kalır', async () => {
+    // Liste eskiyse (öteki yönetici bu arada rolünü bıraktı) düğme açık görünür; karar backend'in.
     const NEEDS_ADMIN = 'A club needs at least one administrator. Appoint another administrator first.'
     signedIn({
       [CLUB]: jsonResponse(club(ADMIN_VIEWER)),
       [REQUESTS]: page([]),
-      [MEMBERS]: page([ME_ADMIN]),
+      [MEMBERS]: page([ME_ADMIN, member(ELIF, 'admin')]),
       [`PATCH /clubs/${CLUB_ID}/members/${USER.id}`]: problem(409, 'LAST_ADMIN', NEEDS_ADMIN),
       [`DELETE /clubs/${CLUB_ID}/members/me`]: problem(409, 'LAST_ADMIN', NEEDS_ADMIN),
     })
@@ -339,9 +373,13 @@ describe('US-14: kulüp yöneticisi', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Make Ada Lovelace a regular member' }))
     const members = screen.getByRole('list', { name: 'Members' }).parentElement!
     expect(await within(members).findByRole('alert')).toHaveTextContent(NEEDS_ADMIN)
+    expect(within(members).getAllByText('Admin')).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'ITU Outdoor Club' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Leave club' }))
     await userEvent.click(screen.getByRole('button', { name: 'Confirm leaving' }))
     expect(await within(membership()).findByRole('alert')).toHaveTextContent(NEEDS_ADMIN)
+    expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 })

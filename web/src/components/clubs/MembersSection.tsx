@@ -66,6 +66,11 @@ export default function MembersSection({ clubId, canManage, version, onChanged }
     })
 
   const pages = list ? Math.max(1, Math.ceil(list.totalItems / PAGE_SIZE)) : 1
+  // FR-15.5: son yönetici rolünü bırakamaz, kendini çıkaramaz. Liste önce yöneticileri verir:
+  // ilk sayfada tek yönetici varsa kulübün tek yöneticisi odur. Backend yine LAST_ADMIN döner.
+  const adminsOnPage = list?.items.filter((member) => member.role === 'admin').length ?? 0
+  const isOnlyAdmin = (member: ClubMember) =>
+    member.user.id === me?.id && member.role === 'admin' && page === 1 && adminsOnPage === 1
 
   return (
     <section aria-labelledby="club-members" className="grid gap-3">
@@ -78,6 +83,8 @@ export default function MembersSection({ clubId, canManage, version, onChanged }
         <ul aria-label="Members" className="grid gap-2">
           {list.items.map((member) => {
             const name = member.user.id === me?.id ? `${member.user.displayName} (you)` : member.user.displayName
+            const onlyAdmin = isOnlyAdmin(member)
+            const hintId = `last-admin-${member.user.id}`
             return (
               <li key={member.user.id} className="grid gap-2 rounded-xl border px-4 py-2 text-sm">
                 <span className="flex flex-wrap items-center gap-2">
@@ -100,7 +107,7 @@ export default function MembersSection({ clubId, canManage, version, onChanged }
                       </Button>
                     </span>
                   ) : (
-                    <span className="flex flex-wrap gap-2">
+                    <span className="flex flex-wrap items-center gap-2">
                       {member.role === 'member' ? (
                         <Button
                           size="sm"
@@ -115,7 +122,8 @@ export default function MembersSection({ clubId, canManage, version, onChanged }
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={busy}
+                          disabled={busy || onlyAdmin}
+                          aria-describedby={onlyAdmin ? hintId : undefined}
                           aria-label={`Make ${member.user.displayName} a regular member`}
                           onClick={() => changeRole(member, 'member')}
                         >
@@ -125,12 +133,18 @@ export default function MembersSection({ clubId, canManage, version, onChanged }
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={busy}
+                        disabled={busy || onlyAdmin}
+                        aria-describedby={onlyAdmin ? hintId : undefined}
                         aria-label={`Remove ${member.user.displayName}`}
                         onClick={() => setConfirmRemove(member.user.id)}
                       >
                         Remove
                       </Button>
+                      {onlyAdmin && (
+                        <span id={hintId} className="text-xs text-muted-foreground">
+                          You are the only administrator. Make another member an administrator first.
+                        </span>
+                      )}
                     </span>
                   ))}
               </li>
