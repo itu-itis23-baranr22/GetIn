@@ -43,6 +43,8 @@ export default function DiscoverPage() {
   const [load, setLoad] = useState<Load | null>(null)
   const [location, setLocation] = useState<LocationState>('idle')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // null: kullanıcı henüz açıp kapatmadı; panel yalnızca içindeki bir alanda hata varsa açılır.
+  const [filtersOpen, setFiltersOpen] = useState<boolean | null>(null)
   const hasPoint = filters.lat !== null && filters.lng !== null
 
   useEffect(() => {
@@ -131,6 +133,7 @@ export default function DiscoverPage() {
   const fieldErrors = current?.kind === 'error' ? current.fields : {}
   const pages = page ? Math.max(1, Math.ceil(page.totalItems / PAGE_SIZE.list)) : 1
   const selected = page?.items.find((item) => item.id === selectedId) ?? null
+  const panelOpen = filtersOpen ?? Object.keys(fieldErrors).some((field) => field !== 'q')
 
   return (
     <section className="grid gap-6 py-10">
@@ -148,6 +151,8 @@ export default function DiscoverPage() {
         categories={categories}
         onChange={update}
         errors={fieldErrors}
+        open={panelOpen}
+        onToggle={() => setFiltersOpen(!panelOpen)}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

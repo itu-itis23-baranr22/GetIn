@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Category } from '@/lib/auth-api'
-import { DIFFICULTIES, DISTANCES_KM, type DiscoverFilters } from '@/lib/discover'
+import { activeFilterCount, DIFFICULTIES, DISTANCES_KM, type DiscoverFilters } from '@/lib/discover'
 import type { Difficulty } from '@/lib/listings-api'
+import { cn } from '@/lib/utils'
 
 const SELECT =
   'h-11 w-full rounded-xl border bg-card px-3 text-sm text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-invalid:border-primary'
@@ -15,6 +17,9 @@ interface FiltersProps {
   onChange: (patch: Partial<DiscoverFilters>) => void
   /** Alan adına göre sunucu hataları (422): `q`, `from`, `to`, `maxCost`, `radiusKm`… */
   errors: Record<string, string>
+  /** "Filters" paneli açık mı; sayfada tutulur, böylece metin kutuları yeniden kurulunca kapanmaz. */
+  open: boolean
+  onToggle: () => void
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -22,14 +27,16 @@ function FieldError({ message }: { message?: string }) {
 }
 
 /**
- * Keşif filtreleri (US-16, US-35; FR-19, FR-21). Seçimler hemen uygulanır; arama metni ve en
- * yüksek ücret "Search" ile. Mesafe, bir nokta seçilene kadar kapalıdır (US-17-S2).
+ * Keşif filtreleri (US-16, US-35; FR-19, FR-21). Arama kutusunun yanındaki "Filters" düğmesi
+ * diğer tüm filtreleri bir panelde toplar. Seçimler hemen uygulanır; arama metni ve en yüksek
+ * ücret "Search" ile. Mesafe, bir nokta seçilene kadar kapalıdır (US-17-S2).
  */
-export default function Filters({ filters, categories, onChange, errors }: FiltersProps) {
+export default function Filters({ filters, categories, onChange, errors, open, onToggle }: FiltersProps) {
   // Yazılan metin URL'den gelen değerle başlar; sayfa URL'si değişince bileşen yeniden kurulur.
   const [q, setQ] = useState(filters.q)
   const [maxCost, setMaxCost] = useState(filters.maxCost)
   const hasPoint = filters.lat !== null && filters.lng !== null
+  const active = activeFilterCount(filters)
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -45,23 +52,50 @@ export default function Filters({ filters, categories, onChange, errors }: Filte
 
   return (
     <form role="search" aria-label="Filter activities" noValidate onSubmit={submit} className="grid gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid min-w-64 flex-1 gap-1.5 text-sm font-semibold">
-          Search
-          <Input
-            type="search"
-            placeholder="Hiking, laser tag, chess…"
-            value={q}
-            maxLength={100}
-            aria-invalid={Boolean(errors.q)}
-            onChange={(event) => setQ(event.target.value)}
-          />
-          <FieldError message={errors.q} />
-        </label>
-        <Button type="submit">Search</Button>
+      <div className="grid gap-1.5">
+        <div className="flex items-end gap-2">
+          <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-semibold">
+            Search
+            <Input
+              type="search"
+              placeholder="Hiking, laser tag, chess…"
+              value={q}
+              maxLength={100}
+              aria-invalid={Boolean(errors.q)}
+              onChange={(event) => setQ(event.target.value)}
+            />
+          </label>
+          <Button type="submit" className="h-11">
+            Search
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={active > 0 ? `Filters (${active} active)` : 'Filters'}
+            aria-expanded={open}
+            aria-controls="discover-filters"
+            onClick={onToggle}
+            title="Filters"
+            className={cn('h-11 max-sm:px-3.5', open && 'bg-muted')}
+          >
+            <SlidersHorizontal aria-hidden />
+            {/* Dar ekranda yalnızca simge ve rozet; ad aria-label'da. */}
+            <span className="max-sm:hidden">Filters</span>
+            {active > 0 && (
+              <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground">
+                {active}
+              </span>
+            )}
+          </Button>
+        </div>
+        <FieldError message={errors.q} />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div
+        id="discover-filters"
+        hidden={!open}
+        className="grid gap-4 rounded-card border bg-card p-4 md:grid-cols-2 lg:grid-cols-4"
+      >
         <div className="grid content-start gap-1.5">
           <label htmlFor="filter-from" className="text-sm font-semibold">
             From

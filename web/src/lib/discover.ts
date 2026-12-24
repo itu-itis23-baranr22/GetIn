@@ -134,6 +134,16 @@ export function hasFilters(filters: DiscoverFilters): boolean {
   )
 }
 
+/** Search dışındaki etkin filtre sayısı (keşifteki "Filters" düğmesinin rozeti). */
+export function activeFilterCount(filters: DiscoverFilters): number {
+  return (
+    filters.categories.length +
+    [filters.from, filters.to, filters.difficulty, filters.maxCost.trim()].filter(Boolean).length +
+    Number(filters.freeOnly) +
+    Number(filters.radiusKm !== null)
+  )
+}
+
 /** Listede 20, haritada 100 ilan istenir (backend sınırı 100). */
 export const PAGE_SIZE: Record<View, number> = { list: 20, map: 100 }
 
