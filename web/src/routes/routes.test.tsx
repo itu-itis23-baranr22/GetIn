@@ -177,7 +177,7 @@ describe('routes (giriş yapmış)', () => {
     expect(new Headers(init?.headers).has('Authorization')).toBe(false)
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create new account' })).toBeInTheDocument()
   })
 
   it('token süresi dolduğu anda, istek beklemeden oturum kapanır', async () => {

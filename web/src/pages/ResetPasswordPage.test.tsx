@@ -88,7 +88,7 @@ describe('ResetPasswordPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Sign up' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create new account' })).toBeInTheDocument()
   })
 
   it('US-32-S2: kullanılmış ya da süresi dolmuş linkte nedenini söyler ve yeni link bağlantısı verir', async () => {

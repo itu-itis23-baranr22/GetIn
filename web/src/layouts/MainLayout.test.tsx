@@ -26,8 +26,8 @@ describe('MainLayout atlama bağlantısı (#54)', () => {
         'GET /categories': jsonResponse({ items: [] }),
         'GET /listings': jsonResponse({ page: 1, pageSize: 20, totalItems: 0, items: [] }),
       })
-      renderApp('/login')
-      await screen.findByRole('heading', { name: 'Welcome back' })
+      renderApp('/register')
+      await screen.findByRole('heading', { name: 'Create your account' })
       scrollTo.mockClear()
 
       await userEvent.click(screen.getByRole('link', { name: 'Discover' }))

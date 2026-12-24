@@ -11,15 +11,44 @@ async function fillForm() {
 
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-/** Giriş hatasından sonra kullanıcı hâlâ anonim: oturum yok, navbar'da Sign up, form yerinde. */
+/** Giriş hatasından sonra kullanıcı hâlâ anonim: oturum yok, kayıt bağlantısı ve form yerinde. */
 function expectStillSignedOut() {
   expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull()
-  expect(screen.getByRole('link', { name: 'Sign up' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Create new account' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
 }
 
 describe('LoginPage', () => {
+  it('tam ekran iki sütunlu düzen: navbar yok; ana sayfa, keşif ve kayıt bağlantıları var', async () => {
+    stubApi({})
+    renderApp('/login')
+
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'About GetIn' })).toBeInTheDocument()
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('button', { name: 'Sign in' }))
+
+    // Sol paneldeki ve dar ekrandaki logo ana sayfaya gider.
+    for (const link of screen.getAllByRole('link', { name: 'GetIn home' })) {
+      expect(link).toHaveAttribute('href', '/')
+    }
+    expect(screen.getByRole('link', { name: 'Browse activities' })).toHaveAttribute('href', '/discover')
+    expect(screen.getByRole('link', { name: 'Create new account' })).toHaveAttribute('href', '/register')
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password')
+  })
+
+  it('etiketler alanın içinde durur ama alanlar hâlâ etiketleriyle bulunur', async () => {
+    stubApi({})
+    renderApp('/login')
+
+    const email = screen.getByLabelText('Email')
+    expect(email).toHaveAttribute('type', 'email')
+    expect(email).toHaveAttribute('placeholder', ' ')
+    await userEvent.type(email, 'ada@example.com')
+    expect(email).toHaveValue('ada@example.com')
+  })
+
   it('boş formda alan hatalarını gösterir ve istek göndermez', async () => {
     const fetchMock = stubApi({})
     renderApp('/login')
