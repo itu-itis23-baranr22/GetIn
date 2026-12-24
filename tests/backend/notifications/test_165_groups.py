@@ -156,7 +156,7 @@ def test_unread_by_group(client, deniz):
 
     assert page["unreadByGroup"] == {
         "requests": 8,
-        "activities": 6,
+        "activities": 7,
         "messages": 1,
         "ratings": 3,
         "account": 7,
