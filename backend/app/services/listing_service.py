@@ -39,6 +39,8 @@ DAILY_LISTING_LIMIT = 5
 # FR-37: başlamasına 24 saatten az kala, onaylı katılımcısı olan ilanın iptali geç iptaldir.
 LATE_CANCELLATION_WINDOW = timedelta(hours=24)
 
+MAX_START_AHEAD = timedelta(days=365)
+START_TOO_FAR_MESSAGE = "The start time can be at most one year from now."
 START_IN_PAST_MESSAGE = "The start time must be in the future"
 
 
@@ -137,6 +139,10 @@ def _get_own_listing(db: Session, listing_id: uuid.UUID, user: User) -> Listing:
 def _check_start_time(start_time: datetime, now: datetime) -> None:
     if start_time <= now:
         raise field_error("startTime", "start_time_in_past", START_IN_PAST_MESSAGE)
+    # Yanlış yazılan yılı yakalar. Ayrıca 9999 yılının sonundaki bir başlangıç İstanbul saatine
+    # çevrilemez ve ilanı gösteren her sayfa (Discover dahil) 500 verirdi.
+    if start_time > now + MAX_START_AHEAD:
+        raise field_error("startTime", "start_time_too_far", START_TOO_FAR_MESSAGE)
 
 
 def _check_category(db: Session, category_id: uuid.UUID) -> None:

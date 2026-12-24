@@ -188,3 +188,13 @@ def test_us10_changing_only_the_time_does_not_recheck_text(client, organizer, mo
     patch(client, organizer, listing["id"], {"startTime": "2026-11-29T09:00:00+03:00"})
 
     assert calls == []
+
+
+def test_start_time_cannot_move_more_than_a_year_ahead(client, organizer):
+    listing = created(client, organizer)
+
+    response = patch(client, organizer, listing["id"], {"startTime": "9999-12-31T23:59:59Z"})
+
+    assert field_errors(response) == {
+        "startTime": "The start time can be at most one year from now."
+    }
