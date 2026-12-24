@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Check, Compass, Crown, MapPin, Mountain, Star, Target, Users, type LucideIcon } from 'lucide-react'
+import { Check, Crown, MapPin, Mountain, Star, Target, Users, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/auth/useAuth'
 import PasswordField from '@/components/PasswordField'
 import TextField from '@/components/TextField'
@@ -104,7 +104,8 @@ function Showcase() {
 
 /**
  * Giriş sayfası: tam ekran, iki sütun. Solda tanıtım (dar ekranda gizlenir), sağda form.
- * Navbar'sız durduğu için ana sayfaya logo, keşfe "Browse activities" ile dönülür.
+ * Navbar'sız durduğu için ana sayfaya logo ile dönülür. Keşif bağlantısı bilerek yok: oturum
+ * açmadan Discover ve Clubs ekranlarına yönlendirilmez (#226 ile aynı karar).
  */
 export default function LoginPage() {
   const { signIn } = useAuth()
@@ -192,12 +193,6 @@ export default function LoginPage() {
           </form>
 
           <div className="mt-10 grid gap-3">
-            <Button asChild size="lg" variant="ghost" className="w-full bg-muted text-foreground hover:bg-muted/70">
-              <Link to="/discover">
-                <Compass aria-hidden />
-                Browse activities
-              </Link>
-            </Button>
             <Button
               asChild
               size="lg"
