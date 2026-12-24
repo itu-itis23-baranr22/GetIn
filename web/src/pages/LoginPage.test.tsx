@@ -20,7 +20,7 @@ function expectStillSignedOut() {
 }
 
 describe('LoginPage', () => {
-  it('tam ekran iki sütunlu düzen: navbar yok; ana sayfa, keşif ve kayıt bağlantıları var', async () => {
+  it('tam ekran iki sütunlu düzen: navbar yok; ana sayfa ve kayıt bağlantıları var, keşif bağlantısı yok', async () => {
     stubApi({})
     renderApp('/login')
 
@@ -33,7 +33,9 @@ describe('LoginPage', () => {
     for (const link of screen.getAllByRole('link', { name: 'GetIn home' })) {
       expect(link).toHaveAttribute('href', '/')
     }
-    expect(screen.getByRole('link', { name: 'Browse activities' })).toHaveAttribute('href', '/discover')
+    // Oturum açmadan Discover/Clubs ekranlarına yönlendirilmez.
+    expect(screen.queryByRole('link', { name: 'Browse activities' })).not.toBeInTheDocument()
+    expect(document.querySelector('a[href="/discover"], a[href="/clubs"]')).toBeNull()
     expect(screen.getByRole('link', { name: 'Create new account' })).toHaveAttribute('href', '/register')
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password')
   })
