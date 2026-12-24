@@ -136,6 +136,31 @@ def test_us09_invalid_values_are_refused(client, organizer, overrides, field, se
     assert listing_count(session_factory) == 0
 
 
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"title": "x" * 3},
+        {"title": "x" * 100},
+        {"capacity": 2},
+        {"capacity": 100},
+        {"durationMinutes": 15},
+        {"durationMinutes": 1440},
+    ],
+    ids=["title-3", "title-100", "capacity-2", "capacity-100", "duration-15", "duration-1440"],
+)
+def test_us09_boundary_values_are_accepted(client, organizer, overrides):
+    listing = created(client, organizer, **overrides)
+
+    assert {key: listing[key] for key in overrides} == overrides
+
+
+def test_us09_title_over_100_characters_is_refused(client, organizer, session_factory):
+    response = create_listing(client, organizer, title="x" * 101)
+
+    assert "title" in field_errors(response)
+    assert listing_count(session_factory) == 0
+
+
 def test_us09_unknown_category(client, organizer):
     response = create_listing(client, organizer, categoryId="00000000-0000-4000-8000-000000000000")
 
