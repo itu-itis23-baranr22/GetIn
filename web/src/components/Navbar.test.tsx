@@ -80,7 +80,8 @@ describe('Navbar (US-22)', () => {
     expect(await within(nav).findByRole('link', { name: 'Sign up' })).not.toHaveAttribute('aria-current')
   })
 
-  it.each(['/login', '/register', '/forgot-password'])(
+  // /login navbar'sız tam ekran sayfadır (LoginPage.test); diğer kimlik ekranları navbar'lıdır.
+  it.each(['/register', '/forgot-password'])(
     '%s ekranında Discover ve Clubs bağlantıları gösterilmez',
     async (path) => {
       stubApi({})

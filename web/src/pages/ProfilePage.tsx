@@ -23,8 +23,9 @@ export default function ProfilePage() {
   if (!user) return null
 
   async function handleSignOut() {
+    // Önce ana sayfaya; yoksa ProtectedRoute'un /login yönlendirmesiyle yarışır (Navbar'daki gibi).
+    await navigate('/', { replace: true })
     await signOut()
-    navigate('/', { replace: true })
   }
 
   return (

@@ -78,8 +78,10 @@ export default function Navbar() {
 
   async function handleSignOut() {
     closeMenu()
+    // Önce ana sayfaya: oturum korumalı bir sayfada kapanırsa ProtectedRoute /login'e
+    // yönlendirir ve iki gezinti yarışır (kullanıcı bazen giriş sayfasında kalır).
+    await navigate('/', { replace: true })
     await signOut()
-    navigate('/', { replace: true })
   }
 
   // Dar/orta ekranda (< lg) açılır menü kullanılır: 360px'te tek satır (~56px), 900px'te de
